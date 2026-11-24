@@ -1,62 +1,47 @@
 #!/usr/bin/env python3
-"""TrayIconImage measures a tray icon and lifts a near-black one on the dark bar / lowers a white one on the light bar (offscreen)."""
+"""Render tray icons and verify contrast, theme changes and icon fallback."""
 import os
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 source = root / 'desktop/config/quickshell/default'
-
-def make(path, background, glyph):
-    image = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    draw.ellipse((6, 6, 58, 58), fill=background)
-    draw.rectangle((22, 20, 42, 26), fill=glyph); draw.rectangle((22, 30, 42, 36), fill=glyph); draw.rectangle((22, 40, 42, 46), fill=glyph)
-    image.save(path)
-
 with tempfile.TemporaryDirectory(prefix='wdn-tray-icon-') as tmp:
     base = Path(tmp)
-    shutil.copy(source / 'TrayIconImage.qml', base / 'TrayIconImage.qml')
-    make(base / 'dark.png', (24, 24, 24, 255), (12, 12, 12, 255))        # Spotify-like: dark disc, darker bars
-    make(base / 'normal.png', (235, 120, 40, 255), (255, 255, 255, 255))  # colourful, bright
-    make(base / 'white.png', (250, 250, 250, 255), (235, 235, 235, 255))  # white glyph
-    (base / 'shell.qml').write_text('''import QtQuick
-import QtQuick.Window
-import Quickshell
-ShellRoot {
- Window { id: win; visible: true; width: 200; height: 60
-  property bool dark: true
-  Row { spacing: 4
-   TrayIconImage { id: dark; source: "file://''' + str(base) + '''/dark.png"; darkBar: win.dark }
-   TrayIconImage { id: normal; source: "file://''' + str(base) + '''/normal.png"; darkBar: win.dark }
-   TrayIconImage { id: white; source: "file://''' + str(base) + '''/white.png"; darkBar: win.dark }
-   TrayIconImage { id: off; source: "file://''' + str(base) + '''/dark.png"; darkBar: win.dark; autoContrast: false }
-  }
-  property int step: 0
-  Timer { interval: 700; running: true; repeat: true; onTriggered: {
-    if (!dark.measured || !normal.measured || !white.measured) { console.log("WAIT"); return }
-    if (win.step === 0) {
-      console.log("DARKBAR", dark.luminance.toFixed(2), dark.adjusted, normal.adjusted, white.adjusted, off.adjusted)
-      win.dark = false
-    } else if (win.step === 1) {
-      console.log("LIGHTBAR", dark.adjusted, normal.adjusted, white.adjusted, white.adjustment < 0)
-      console.log("TRAY_DONE"); Qt.quit(); return
-    }
-    win.step++
-  } }
- }
-}''')
-    runtime = base / 'run'; runtime.mkdir(mode=0o700)
-    env = {**os.environ, 'HOME': str(base), 'XDG_RUNTIME_DIR': str(runtime), 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software',
-           'QT_QPA_PLATFORMTHEME': 'basic', 'DISPLAY': '', 'WAYLAND_DISPLAY': '', 'DBUS_SESSION_BUS_ADDRESS': ''}
-    result = subprocess.run(['quickshell', '--no-color', '-p', str(base / 'shell.qml')], env=env, text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, timeout=15)
-    print(result.stdout)
-    lines = {line.split()[2]: line.split()[3:] for line in result.stdout.splitlines() if ' qml: DARKBAR' in line or ' qml: LIGHTBAR' in line}
-    assert 'TRAY_DONE' in result.stdout, 'test did not finish'
-    d = lines['DARKBAR']; assert float(d[0]) < 0.30 and d[1:] == ['true', 'false', 'false', 'false'], d
-    l = lines['LIGHTBAR']; assert l == ['false', 'false', 'true', 'true'], l
-print('PASS: tray icons: dark icons lifted on the dark bar, white ones lowered on the light bar, normal ones untouched')
+    for name, color in [('dark', (0, 0, 0, 255)), ('white', (255, 255, 255, 255)),
+                        ('normal', (230, 110, 40, 255))]:
+        Image.new('RGBA', (40, 40), color).save(base / (name + '.png'))
+    output = base / 'result.png'
+    qml = '''import QtQuick
+import "%s" as Shell
+Item {
+    id: root
+    width: 200; height: 40
+    Shell.TrayIconImage { x: 0; iconSize: 40; source: "file://%s/dark.png"; darkBar: true }
+    Shell.TrayIconImage { x: 40; iconSize: 40; source: "file://%s/white.png"; darkBar: false }
+    Shell.TrayIconImage { x: 80; iconSize: 40; source: "file://%s/normal.png"; darkBar: true }
+    Shell.TrayIconImage { x: 120; iconSize: 40; source: "image://icon/white?path=%s"; darkBar: false }
+    Shell.TrayIconImage { id: switching; x: 160; iconSize: 40; source: "file://%s/dark.png"; darkBar: false }
+    Timer { interval: 400; running: true; onTriggered: switching.darkBar = true }
+    Timer { interval: 1200; running: true; onTriggered: root.grabToImage(function(result) {
+        if (!result.saveToFile("%s")) console.error("Failed to save test image")
+        Qt.quit()
+    }) }
+}''' % (source.as_uri(), base, base, base, base, base, output)
+    (base / 'test.qml').write_text(qml)
+    env = {**os.environ, 'QT_QPA_PLATFORMTHEME': 'basic'}
+    result = subprocess.run(['qmlscene6', '--apptype', 'gui', str(base / 'test.qml')],
+                            env=env, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=20)
+    if result.returncode or not output.exists():
+        raise RuntimeError('Rendering failed: ' + result.stdout)
+    pixels = Image.open(output).convert('RGBA')
+    dark, white, normal, fallback, switched = [pixels.getpixel((x, 20)) for x in (20, 60, 100, 140, 180)]
+    assert dark[0] >= 180 and dark[3] >= 250, dark
+    assert white[0] <= 100 and white[3] >= 250, white
+    assert all(abs(normal[i] - (230, 110, 40)[i]) < 10 for i in range(3)), normal
+    assert fallback[0] <= 100 and fallback[3] >= 250, fallback
+    assert switched[0] >= 180 and switched[3] >= 250, switched
+print('PASS: tray icon contrast, fallback and live theme switch')
