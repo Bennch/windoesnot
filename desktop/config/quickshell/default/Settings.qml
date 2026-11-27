@@ -934,7 +934,7 @@ FloatingWindow {
         }
     }
 
-    onFirefoxFollowsDesktopChanged: {
+    onBrowsersFollowDesktopChanged: {
         if (!isLoadingSettings) {
             saveSettings()
             updateBrowserTheme()

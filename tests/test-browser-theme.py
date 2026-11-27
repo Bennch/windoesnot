@@ -97,5 +97,11 @@ settings = (ROOT / 'desktop/config/quickshell/default/Settings.qml').read_text()
 for needle in ('property bool browsersFollowDesktop: true', 'function updateBrowserTheme()', '"windoesnot-browser-theme"',
                'key === "browsersFollowDesktop"', '"browsersFollowDesktop=" +', "settingsMenu.updateBrowserTheme(); "):
     assert needle in settings, needle
+# the shell failed to start once because a renamed property kept an old change handler: handlers must match their properties
+import re
+assert 'onBrowsersFollowDesktopChanged' in settings and 'irefoxFollows' not in settings
+for handler in set(re.findall(r'^    on([A-Z]\w*)Changed:', settings, re.M)):
+    prop = handler[0].lower() + handler[1:]
+    assert re.search(r'^    (readonly )?property \w+ %s\b|^    property alias %s\b' % (prop, prop), settings, re.M) or prop in ('visible', 'color', 'width', 'height', 'title'), 'handler without property: on%sChanged' % handler
 assert '"windoesnot-browser-theme auto"' in (ROOT / 'desktop/config/hypr/lua/reference.lua').read_text()
 print('PASS: browsers follow the desktop (Firefox block, Chromium prefs, Flatpak paths, running browsers skipped, auto mode)')
