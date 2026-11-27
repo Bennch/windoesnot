@@ -204,8 +204,8 @@ Column {
         height: 200
         x: 16
         radius: 8
-        color: darkMode ? "#1a1a1a" : "#f0f0f0"
-        border.color: darkMode ? "#333333" : "#cccccc"
+        color: darkMode ? "#1a1a1a" : "#e4e4e4"
+        border.color: darkMode ? "#333333" : "#b5b5b5"
         border.width: 1
         clip: true
 
@@ -246,36 +246,65 @@ Column {
                     color: {
                         if (!monDelegate.m) return "transparent"
                         return monDelegate.m.disabled
-                            ? (monitorsCategory.darkMode ? "#222222" : "#dddddd")
-                            : (monitorsCategory.darkMode ? "#2d2d2d" : "#e8e8e8")
+                            ? (monitorsCategory.darkMode ? "#222222" : "#c4c4c4")
+                            : (monitorsCategory.darkMode ? "#2d2d2d" : "#d2d2d2")
                     }
+                    clip: true
                     // Per-tile border — fixes selection bug (each tile owns its border)
                     border.width: monDelegate.isPrimary ? 2.5 : (monDelegate.isSelected ? 2 : 1)
                     border.color: monDelegate.isPrimary
                         ? monitorsCategory.accentColor
                         : (monDelegate.isSelected
-                           ? "#888888"
-                           : (monitorsCategory.darkMode ? "#444444" : "#bbbbbb"))
+                           ? (monitorsCategory.darkMode ? "#cccccc" : "#444444")
+                           : (monitorsCategory.darkMode ? "#444444" : "#8e8e8e"))
 
-                    Text {
-                        anchors.centerIn: parent
-                        anchors.verticalCenterOffset: -7
-                        text: monDelegate.m ? monDelegate.m.name : ""
-                        color: monitorsCategory.darkMode ? "#eeeeee" : "#222222"
-                        font.pixelSize: UiI.UiScale.px(10)
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        width: parent.width - 4
+                    // The monitor's own wallpaper, like on the Background page
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: monDelegate.isSelected ? 3 : 1
+                        source: monDelegate.m && monitorsCategory.monitorWallpapers[monDelegate.m.name]
+                                ? "file://" + monitorsCategory.monitorWallpapers[monDelegate.m.name] : ""
+                        fillMode: Image.PreserveAspectCrop
+                        smooth: true
+                        visible: source !== ""
+                        opacity: monDelegate.m && monDelegate.m.disabled ? 0.25 : 0.8
+                        asynchronous: true
+                        cache: true
+                        sourceSize.width: 480
+                        retainWhileLoading: true
                     }
 
-                    Text {
+                    Rectangle {
                         anchors.centerIn: parent
-                        anchors.verticalCenterOffset: 7
-                        text: monDelegate.m ? monDelegate.m.width + "x" + monDelegate.m.height : ""
-                        color: monitorsCategory.darkMode ? "#888888" : "#666666"
-                        font.pixelSize: UiI.UiScale.px(8)
-                        horizontalAlignment: Text.AlignHCenter
+                        width: Math.min(parent.width - 6, Math.max(nameText.implicitWidth, sizeText.implicitWidth) + 14)
+                        height: nameText.implicitHeight + sizeText.implicitHeight + 8
+                        radius: 4
+                        color: "#000000"
+                        opacity: 0.7
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 1
+
+                            Text {
+                                id: nameText
+                                text: monDelegate.m ? monDelegate.m.name : ""
+                                color: "#ffffff"
+                                font.pixelSize: UiI.UiScale.px(10)
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+
+                            Text {
+                                id: sizeText
+                                text: monDelegate.m ? monDelegate.m.width + "x" + monDelegate.m.height : ""
+                                color: "#d0d0d0"
+                                font.pixelSize: UiI.UiScale.px(8)
+                                horizontalAlignment: Text.AlignHCenter
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
+                        }
                     }
 
                     // Primary star badge

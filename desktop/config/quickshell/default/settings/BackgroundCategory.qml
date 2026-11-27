@@ -681,6 +681,12 @@ Item {
                                 smooth: true
                                 visible: source !== ""
                                 opacity: 0.5
+                                // A 4K wallpaper decoded in full on the UI thread froze the page for a moment when a monitor was clicked:
+                                // decode small, in the background, and keep the old picture until the new one is there.
+                                asynchronous: true
+                                cache: true
+                                sourceSize.width: 480
+                                retainWhileLoading: true
 
                                 Behavior on anchors.margins { NumberAnimation { duration: 200 } }
                             }
@@ -812,6 +818,7 @@ Item {
                             sourceSize.width: 360
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
+                            cache: true
                             smooth: true
                         }
 
@@ -897,6 +904,10 @@ Item {
                         fillMode: Image.PreserveAspectCrop
                         smooth: true
                         visible: source !== ""
+                        asynchronous: true
+                        cache: true
+                        sourceSize.width: 640
+                        retainWhileLoading: true
                     }
 
                     // "Current" label
@@ -973,6 +984,10 @@ Item {
                             fillMode: Image.PreserveAspectCrop
                             smooth: true
                             visible: source !== ""
+                            asynchronous: true
+                            cache: true
+                            sourceSize.width: 640
+                            retainWhileLoading: true
                         }
 
                         // Placeholder

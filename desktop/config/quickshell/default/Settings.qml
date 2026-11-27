@@ -1226,7 +1226,7 @@ FloatingWindow {
             return enabled ? "dark" : "light"
         }
         function setCategory(category: string): string {
-            var valid = ["desktop", "background", "appearance", "alignment", "input", "accessibility", "power", "apps", "maintenance", "backups", "security", "updates"]
+            var valid = ["desktop", "monitors", "background", "appearance", "alignment", "input", "accessibility", "power", "apps", "maintenance", "backups", "security", "updates", "info"]
             if (valid.indexOf(category) < 0) return "unsupported"
             settingsMenu.currentCategory = category
             return category

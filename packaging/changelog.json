@@ -27,7 +27,8 @@
         "Suche: Ordner zeigen wieder ihr Ordnersymbol.",
         "Einstellungen > Aussehen: Glas-Deckkraft und Glas-Unschärfe lassen sich einstellen. Im hellen Modus sind Fenster deckender und schwache Grautöne in Texten dunkler, damit alles lesbar bleibt.",
         "Browser folgen dem Erscheinungsmodus live: Firefox, Chrome, Chromium, Brave, Edge und Vivaldi (auch als Flatpak) wechseln ohne Neustart mit hell/dunkel mit. Das Profil wird auf System gestellt, festgeschriebene Werte werden entfernt. Abschaltbar unter Einstellungen > Aussehen.",
-        "Angeheftete Programme starten auch dann, wenn ihr Befehl nicht mehr existiert (zum Beispiel Chrome als Flatpak): Der Start läuft über den Desktop-Eintrag."
+        "Angeheftete Programme starten auch dann, wenn ihr Befehl nicht mehr existiert (zum Beispiel Chrome als Flatpak): Der Start läuft über den Desktop-Eintrag.",
+        "Einstellungen > Monitore: Die Kacheln zeigen das Wallpaper des jeweiligen Monitors, im hellen Modus mit kräftigeren Flächen. Auf der Hintergrund-Seite flackert die Auswahl eines Monitors nicht mehr."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -51,7 +52,8 @@
         "Search: folders show their folder icon again.",
         "Settings > Appearance: glass opacity and glass blur can be set. In the light theme windows are more opaque and weak grey text is darker, so everything stays readable.",
         "Browsers follow the appearance mode live: Firefox, Chrome, Chromium, Brave, Edge and Vivaldi (Flatpak too) switch with light/dark without a restart. The profile is set to System and pinned values are removed. Switchable in Settings > Appearance.",
-        "Pinned apps also start when their command no longer exists (for example Chrome as a Flatpak): they start through their desktop entry."
+        "Pinned apps also start when their command no longer exists (for example Chrome as a Flatpak): they start through their desktop entry.",
+        "Settings > Monitors: the tiles show each monitor's wallpaper, with stronger surfaces in the light theme. Picking a monitor on the Background page no longer flickers."
       ]
     },
     {
