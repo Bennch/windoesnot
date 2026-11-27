@@ -21,7 +21,10 @@
         "Leertaste zeigt in Dateien eine Vorschau (sushi).",
         "GTK-Programme zeichnen auf emulierten Grafikkarten (QEMU, VMware) wieder Text.",
         "Bluetooth: Das Standardgerät verbindet sich nach der Anmeldung auch, wenn es keinen Kopplungsschlüssel speichert (manche Lautsprecher).",
-        "Controller in der Taskleiste: Symbol und Fenster für verbundene Gamepads mit Akkustand, Rumble-Test und Trennen."
+        "Controller in der Taskleiste: Symbol und Fenster für verbundene Gamepads mit Akkustand, Rumble-Test und Trennen.",
+        "Menüs, Einstellungen und Taskleisten-Fenster haben einen unscharfen Hintergrund statt durchscheinendem Text.",
+        "Einstellungen: Die Suche ist beim Öffnen aktiv, Schalter und Farbfelder stehen überall rechts.",
+        "Suche: Ordner zeigen wieder ihr Ordnersymbol."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -39,7 +42,10 @@
         "Space bar previews a file in Files (sushi).",
         "GTK apps draw text again on emulated graphics cards (QEMU, VMware).",
         "Bluetooth: the default device connects after login even when it keeps no pairing key (some speakers).",
-        "Controllers in the taskbar: icon and popup for connected gamepads with battery level, rumble test and disconnect."
+        "Controllers in the taskbar: icon and popup for connected gamepads with battery level, rumble test and disconnect.",
+        "Menus, Settings and taskbar windows have a blurred background instead of see-through text.",
+        "Settings: the search is active when the window opens, switches and colour fields sit on the right everywhere.",
+        "Search: folders show their folder icon again."
       ]
     },
     {
