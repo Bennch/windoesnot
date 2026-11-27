@@ -3715,9 +3715,12 @@ class MonitorWindow:
         debug(f"Updated label lines to {new_lines} on {self.monitor_id}")
 
     def save_monitor_state(self):
-        self.global_state.setdefault("monitors", {})[self.monitor_id] = {
-            "icons": [icon.to_dict() for icon in self.icons]
-        }
+        icons = [icon.to_dict() for icon in self.icons]
+        # A hidden trash is not in self.icons: keep its remembered position, otherwise hide + show put it somewhere else.
+        if not any(i.get("name") == "Papierkorb" for i in icons):
+            old = self.global_state.get("monitors", {}).get(self.monitor_id, {}).get("icons", [])
+            icons += [i for i in old if i.get("name") == "Papierkorb"]
+        self.global_state.setdefault("monitors", {})[self.monitor_id] = {"icons": icons}
         save_state(self.global_state)
 
     def _dismiss_context_menu(self):
