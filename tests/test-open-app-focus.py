@@ -89,6 +89,16 @@ with tempfile.TemporaryDirectory() as tmp:
     result = run('--cmd', 'started-app', '--name', 'Discord', '--desktop', str(apps / 'discord.desktop'))
     import time; time.sleep(1)
     assert (tmp / 'started.log').exists(), 'a closed app is started'
+# --new starts without looking for a running window, and still resolves a stale pin
+started = []
+real_popen, real_json = mod.subprocess.Popen, mod.hyprctl_json
+mod.subprocess.Popen = lambda cmd, **kw: started.append(cmd)
+mod.hyprctl_json = lambda *a: (_ for _ in ()).throw(AssertionError('--new must not ask the compositor'))
+try:
+    mod.main(['--new', '--cmd', 'sh -c true', '--name', 'x'])
+finally:
+    mod.subprocess.Popen, mod.hyprctl_json = real_popen, real_json
+assert started and 'sh -c true' in started[0][-1], started
 print('PASS: open-app helper focuses a running app (restores minimized, raises floating, newest window) and starts a closed one')
 
 # the Start menu and the search call the helper (no direct launch of an app that may already run)

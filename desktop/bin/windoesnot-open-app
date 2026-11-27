@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Start menu and search: open an app, or bring it to the front when it is already running.
 
-  windoesnot-open-app --cmd '<command line>' [--name 'Name'] [--desktop /path/app.desktop]
+  windoesnot-open-app [--new] --cmd '<command line>' [--name 'Name'] [--desktop /path/app.desktop]
+
+A command whose program does not exist (a pin that still says `google-chrome` while only the Flatpak is installed) is replaced by the
+Exec line of the matching desktop entry. --new always starts the app: Shift/middle click and "New window" of the taskbar.
 
 The running window is found through the app's desktop entry (StartupWMClass, desktop id, executable). A minimized window is
 brought back to the current workspace, a floating one is raised, the most recently used window wins when there are several.
@@ -199,13 +202,14 @@ def main(argv=None):
     parser.add_argument('--cmd', required=True)
     parser.add_argument('--name', default='')
     parser.add_argument('--desktop', default='')
+    parser.add_argument('--new', action='store_true', help='always start the app (a deliberate new window), do not look for a running one')
     args = parser.parse_args(argv)
     desktop = args.desktop if args.desktop and Path(args.desktop).is_file() else None
     if desktop is None and args.name:
         found = find_desktop_by_name(args.name)
         desktop = str(found) if found else None
     args.cmd, desktop = resolve(args.cmd, args.name, desktop)
-    keys = app_keys(desktop, args.cmd, args.name)
+    keys = set() if args.new else app_keys(desktop, args.cmd, args.name)
     if keys:
         try:
             client = pick_window(hyprctl_json('clients'), keys)

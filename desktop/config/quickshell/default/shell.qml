@@ -2945,7 +2945,7 @@ PanelWindow {
                                     if (shiftClick && !taskbarAppItem.isWeatherItem
                                             && !taskbarAppItem.isInternalCopilotApp && model.cmd !== "") {
                                         var shiftInstanceProc = Qt.createQmlObject('import Quickshell.Io; Process { }', panelWindow)
-                                        shiftInstanceProc.command = ["bash", "-c", model.cmd + " & disown"]
+                                        shiftInstanceProc.command = ["windoesnot-open-app", "--new", "--cmd", String(model.cmd), "--name", String(model.name || "")]
                                         shiftInstanceProc.running = true
                                         newInstanceStarted = true
                                     }
@@ -3064,7 +3064,7 @@ PanelWindow {
                                     if ((mouse.button === Qt.MiddleButton || (mouse.button === Qt.LeftButton && shiftClick))
                                             && !taskbarAppItem.isWeatherItem && !taskbarAppItem.isInternalCopilotApp && model.cmd !== "") {
                                         var newInstanceProc = Qt.createQmlObject('import Quickshell.Io; Process { }', panelWindow)
-                                        newInstanceProc.command = ["bash", "-c", model.cmd + " & disown"]
+                                        newInstanceProc.command = ["windoesnot-open-app", "--new", "--cmd", String(model.cmd), "--name", String(model.name || "")]
                                         newInstanceProc.running = true
                                     } else if (mouse.button === Qt.RightButton && !taskbarAppItem.isWeatherItem && !taskbarAppItem.isInternalCopilotApp) {
                                         // Right click: open context menu
@@ -3184,7 +3184,7 @@ PanelWindow {
                                             if (model.cmd === panelWindow.internalCopilotCmd) {
                                                 panelWindow.openCopilotPopup(taskbarDragArea)
                                             } else {
-                                                launchProc.command = ["bash", "-c", model.cmd + " & disown"]
+                                                launchProc.command = ["windoesnot-open-app", "--new", "--cmd", String(model.cmd), "--name", String(model.name || "")]
                                                 launchProc.running = true
                                             }
                                         }
@@ -7560,7 +7560,7 @@ FloatingWindow {
                     onEntered: parent.hovered = true; onExited: parent.hovered = false
                     onClicked: {
                         var proc = Qt.createQmlObject('import Quickshell.Io; Process { }', appContextMenu)
-                        proc.command = ["bash", "-c", appContextMenu.ctxAppCmd + " & disown"]
+                        proc.command = ["windoesnot-open-app", "--new", "--cmd", String(appContextMenu.ctxAppCmd), "--name", String(appContextMenu.ctxAppName || "")]
                         proc.running = true
                         appContextMenu.visible = false
                     }
