@@ -3565,19 +3565,6 @@ class MonitorWindow:
         hat sein eigenes Flag: wurde nur dieses Fenster umgeschaltet, blieb der Papierkorb auf dem anderen Monitor sichtbar bzw. weg)."""
         new_value = not self.show_trash
         windows = getattr(self.app, "windows", None) or [self]
-        if new_value:
-            # Showing: the trash has exactly one place, the primary monitor. A saved position on another monitor
-            # would keep it there, so it is removed from every saved state and the primary monitor draws it again.
-            state = load_state()
-            changed = False
-            for mon_data in state.get("monitors", {}).values():
-                before = len(mon_data.get("icons", []))
-                mon_data["icons"] = [i for i in mon_data.get("icons", []) if i.get("name") != "Papierkorb"]
-                changed = changed or len(mon_data["icons"]) != before
-            if changed:
-                save_state(state)
-            for win in windows:
-                win.global_state = state
         for win in windows:
             win.show_trash = new_value
         for win in windows:
