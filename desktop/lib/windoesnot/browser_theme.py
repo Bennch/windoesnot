@@ -6,7 +6,7 @@ that, and a running browser reads the system setting only when it feels like it.
 
     dark    dark browser theme, websites asked for dark
     light   light browser theme, websites asked for light
-    system  the browser follows the system again
+    system  the browser follows the system again, live (Firefox: "System" theme, websites automatic, no pinned dark flag)
 
 Firefox: a managed block at the end of each profile's user.js (a start applies user.js over prefs.js). Only the block is ours;
 older lines for the same preferences elsewhere in user.js are taken out (the first change keeps user.js.windoesnot-backup).
@@ -34,7 +34,12 @@ VALUES = {
               'browser.theme.toolbar-theme': '1', 'browser.theme.content-theme': '1',
               'extensions.activeThemeID': '"firefox-compact-light@mozilla.org"'},
 }
+# system: browser theme "System", websites "automatic", and no ui.systemUsesDarkTheme at all, so Firefox follows the desktop
+# (the portal setting) by itself, live, without a restart. The pin is removed from user.js here and from prefs.js in prune_prefs().
+VALUES['system'] = {'layout.css.prefers-color-scheme.content-override': '2', 'browser.theme.toolbar-theme': '2',
+                    'browser.theme.content-theme': '2', 'extensions.activeThemeID': '"default-theme@mozilla.org"'}
 MANAGED_KEYS = tuple(VALUES['dark'])
+PIN = 'ui.systemUsesDarkTheme'
 
 
 def firefox_roots(home=None):
@@ -79,12 +84,31 @@ def strip(text):
     return '\n'.join(kept).rstrip('\n') + ('\n' if kept else '')
 
 
+def prune_prefs(profile):
+    """Drop the ui.systemUsesDarkTheme pin from prefs.js (it is persisted there from an earlier explicit start); only while
+    Firefox is closed, a running Firefox writes prefs.js again when it quits. True when the file changed."""
+    path = Path(profile) / 'prefs.js'
+    try:
+        text = path.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return False
+    kept = [line for line in text.splitlines() if not re.match(r'\s*user_pref\(\s*"%s"\s*,' % re.escape(PIN), line)]
+    new = '\n'.join(kept) + ('\n' if text.endswith('\n') else '')
+    if new == text:
+        return False
+    shutil.copy2(path, Path(profile) / 'prefs.js.windoesnot-backup') if not (Path(profile) / 'prefs.js.windoesnot-backup').exists() else None
+    temporary = path.with_name('prefs.js.windoesnot-tmp')
+    temporary.write_text(new, encoding='utf-8')
+    os.replace(temporary, path)
+    return True
+
+
 def apply_profile(profile, mode):
     """Write the block for `mode` into one profile; True when user.js changed."""
     user_js = Path(profile) / 'user.js'
     old = user_js.read_text(encoding='utf-8', errors='replace') if user_js.is_file() else ''
     base = strip(old)
-    new = base + (render_block(mode) if mode in VALUES else '')
+    new = base + render_block(mode)
     if new == old or (not old and not new):
         return False
     backup = Path(profile) / BACKUP
@@ -210,6 +234,10 @@ def apply(mode, home=None, notify_user=True):
     if mode not in MODES:
         raise ValueError('mode must be one of: ' + ', '.join(MODES) + ' or auto')
     firefox = [str(profile) for profile in profiles(home) if apply_profile(profile, mode)]
+    if mode == 'system' and not firefox_running():
+        for profile in profiles(home):
+            if prune_prefs(profile) and str(profile) not in firefox:
+                firefox.append(str(profile))
     chromium, skipped = apply_chromium(mode, home)
     if notify_user and firefox and firefox_running():
         notify('Firefox übernimmt das neue Erscheinungsbild nach einem Neustart.', 'Firefox applies the new appearance after it restarts.', 'firefox')

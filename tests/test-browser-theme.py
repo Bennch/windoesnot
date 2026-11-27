@@ -41,9 +41,20 @@ with tempfile.TemporaryDirectory() as t:
     text = (active / 'user.js').read_text()
     assert text.count(bt.BEGIN) == 1 and 'firefox-compact-light@mozilla.org' in text and 'compact-dark' not in text
     assert 'user_pref("ui.systemUsesDarkTheme", 0);' in text and (active / bt.BACKUP).read_text() == original
+    (active / 'prefs.js').write_text('user_pref("ui.systemUsesDarkTheme", 1);\nuser_pref("browser.sidebar.width", 300);\n')
+    bt.firefox_running = lambda: False
     bt.apply('system', home, notify_user=False)
     text = (active / 'user.js').read_text()
-    assert bt.BEGIN not in text and 'ui.systemUsesDarkTheme' not in text and 'browser.startup.homepage' in text
+    assert text.count(bt.BEGIN) == 1 and 'ui.systemUsesDarkTheme' not in text and 'browser.startup.homepage' in text
+    assert 'user_pref("layout.css.prefers-color-scheme.content-override", 2);' in text and 'default-theme@mozilla.org' in text
+    assert 'user_pref("browser.theme.toolbar-theme", 2);' in text and 'compact' not in text
+    prefs = (active / 'prefs.js').read_text()
+    assert 'systemUsesDarkTheme' not in prefs and 'browser.sidebar.width' in prefs          # the pin is gone from prefs.js, the rest stays
+    assert (active / 'prefs.js.windoesnot-backup').is_file()
+    (active / 'prefs.js').write_text('user_pref("ui.systemUsesDarkTheme", 0);\n')
+    bt.firefox_running = lambda: True                                                      # a running Firefox rewrites prefs.js: leave it
+    bt.apply('system', home, notify_user=False)
+    assert 'systemUsesDarkTheme' in (active / 'prefs.js').read_text()
 
     # ---- Chromium family: native Chrome, Flatpak Chrome, Brave; a running one is skipped
     def make(directory, scheme=0):
