@@ -81,6 +81,8 @@ PanelWindow {
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton
+            // Draw straight away: crosshair in region mode, move cursor over a rectangle that is already there.
+            cursorShape: win.ctl && win.ctl.mode === "region" ? (win.ctl.hasSel && win.ctl.insideSelection(mouseX + win.ox, mouseY + win.oy) ? Qt.SizeAllCursor : Qt.CrossCursor) : Qt.PointingHandCursor
             property real lastX: 0
             property real lastY: 0
             property bool dragging: false

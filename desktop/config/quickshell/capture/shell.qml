@@ -99,24 +99,8 @@ ShellRoot {
             hoverWindow = null
             hoverMonitor = ""
             openMenu = ""
-            if (m === "region") presetRegion()
         }
 
-        // A rectangle is there from the start (60 % of the focused screen, centred, with handles): Enter takes it,
-        // the handles resize it, a drag inside moves it, a click outside starts a new one.
-        function presetRegion() {
-            var m = monitorByName(focusedName)
-            if (!m) return
-            selBounds = { x: m.x, y: m.y, w: m.width, h: m.height }
-            selW = Math.round(m.width * 0.6)
-            selH = Math.round(m.height * 0.6)
-            selX = m.x + Math.round((m.width - selW) / 2)
-            selY = m.y + Math.round((m.height - selH) / 2)
-            anchorX = selX
-            anchorY = selY
-            selMonitor = ""
-            hasSel = true
-        }
         function insideSelection(gx, gy) {
             return hasSel && selW >= 4 && selH >= 4 && gx >= selX && gx <= selX + selW && gy >= selY && gy <= selY + selH
         }
@@ -287,7 +271,6 @@ ShellRoot {
                     if (ctl.focusedName === "" && data.monitors.length > 0) ctl.focusedName = data.monitors[0].name
                     ctl.pillMonitor = ctl.focusedName
                     ctl.ready = true
-                    if (ctl.mode === "region") ctl.presetRegion()
                     console.log("[capture] ready: " + data.monitors.length + " monitors, " + data.windows.length + " windows, tab " + ctl.tab)
                 } catch (e) {
                     console.log("[capture] bad snapshot data: " + e)
