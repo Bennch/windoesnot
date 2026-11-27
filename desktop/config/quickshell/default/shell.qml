@@ -4841,7 +4841,7 @@ FloatingWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - 40
                         font.pixelSize: UiI.UiScale.px(14)
-                        color: "#ccc"
+                        color: settingsMenu.darkMode ? "#ccc" : "#1a1a1a"
                         text: startMenu.searchText
                         onTextChanged: startMenu.searchText = text
 
