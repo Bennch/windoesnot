@@ -375,6 +375,7 @@ def parse_quickshell_settings():
         "desktopShowTrash": True,  # Default
         "desktopLabelLines": 2,  # Default
         "uiLanguage": "de",  # Default
+        "glassOpacity": 62,  # Settings > Appearance > Glass opacity (percent)
     }
 
     if not QUICKSHELL_SETTINGS.exists():
@@ -386,6 +387,11 @@ def parse_quickshell_settings():
                 line = line.strip()
                 if line.startswith("accentColor="):
                     settings["accentColor"] = line.split("=", 1)[1]
+                elif line.startswith("glassOpacity="):
+                    try:
+                        settings["glassOpacity"] = int(line.split("=", 1)[1])
+                    except ValueError:
+                        pass
                 elif line.startswith("borderRadius="):
                     try:
                         settings["borderRadius"] = int(line.split("=", 1)[1])
@@ -943,9 +949,12 @@ def clipboard_clear():
         debug(f"clipboard clear failed: {e}")
 
 
-def context_menu_css(r, g, b, border_radius, dark):
+def context_menu_css(r, g, b, border_radius, dark, glass_opacity=62):
     """CSS of the desktop context menu: light/dark, accent colour (r, g, b) and corner radius from the settings."""
-    bg = "rgba(32, 32, 32, 0.95)" if dark else "rgba(243, 243, 243, 0.98)"
+    # Glass like the Quickshell popups: the glass opacity from Settings > Appearance (glassOpacity, percent); light themes get
+    # a little more body (same rule as i18n/Glass.qml). The blur of the compositor shows through.
+    alpha = max(0.3, min(1.0, glass_opacity / 100))
+    bg = f"rgba(32, 32, 32, {alpha:.2f})" if dark else f"rgba(243, 243, 243, {min(1.0, alpha + 0.10):.2f})"
     fg = "#ffffff" if dark else "#1a1a1a"
     # Same grey as the swaync popups (_build_swaync_css) and the Quickshell popups.
     border = "rgba(58, 58, 63, 1)" if dark else "rgba(192, 192, 192, 1)"
@@ -2272,7 +2281,7 @@ class MonitorWindow:
                 text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
                 margin-top: -20px;
             }}
-            {context_menu_css(r, g, b, border_radius, menu_dark)}
+            {context_menu_css(r, g, b, border_radius, menu_dark, settings.get("glassOpacity", 62))}
         """
         # Gleichen Provider mit neuen Daten laden
         self.app._global_css_provider.load_from_data(css.encode())
