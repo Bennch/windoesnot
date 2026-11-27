@@ -27,6 +27,36 @@ class FakeRunner:
 
 
 class CaptureTests(unittest.TestCase):
+    def test_german_user_dirs_are_followed(self):
+        with tempfile.TemporaryDirectory() as home:
+            home = Path(home)
+            self.assertEqual(c.screenshot_dir(home), home / 'Pictures/Screenshots')     # no user-dirs.dirs: English default
+            (home / '.config').mkdir()
+            (home / '.config/user-dirs.dirs').write_text('XDG_PICTURES_DIR="$HOME/Bilder"\nXDG_VIDEOS_DIR="$HOME/Videos"\n')
+            self.assertEqual(c.screenshot_dir(home), home / 'Bilder/Screenshots')
+            self.assertEqual(c.recording_dir(home), home / 'Videos/Recordings')
+            (home / '.config/user-dirs.dirs').write_text('XDG_PICTURES_DIR="$HOME/"\n')   # xdg: unset directory points at $HOME
+            self.assertEqual(c.screenshot_dir(home), home / 'Pictures/Screenshots')
+
+    def test_clipboard_is_detached_and_click_notification_opens_the_picture(self):
+        calls = []
+        def runner(argv, **kwargs):
+            calls.append((argv, kwargs))
+            return subprocess.CompletedProcess(argv, 0, '', '')
+        with tempfile.TemporaryDirectory() as home:
+            png = Path(home) / 'a.png'
+            png.write_bytes(b'png')
+            self.assertTrue(c.copy_to_clipboard(runner, png))
+            argv, kwargs = calls[0]
+            self.assertEqual(argv, ['wl-copy', '--type', 'image/png'])
+            self.assertTrue(kwargs['start_new_session'])
+            self.assertIs(kwargs['stdout'], subprocess.DEVNULL)
+            cmd = c.notify_click_command(png, 'T', 'B')
+            self.assertEqual(cmd[:3], ['setsid', '-f', 'bash'])
+            self.assertIn(str(png), cmd)
+            self.assertIn(str(png.parent), cmd)
+            self.assertIn('xdg-open', cmd[4])
+
     def test_filenames_with_injected_clock(self):
         home = Path('/home/u')
         self.assertEqual(c.screenshot_path(NOW, home), home / 'Pictures/Screenshots/Screenshot_2026-03-04_05-06-07.png')
@@ -62,7 +92,7 @@ class CaptureTests(unittest.TestCase):
                     self.assertEqual(got, path)
                     self.assertEqual(sleeps, [delay] if delay else [])
                     names = [call[0] for call in runner.calls]
-                    self.assertEqual(names, [('hyprshot' if mode in ('region', 'window') else 'grim'), 'wl-copy', 'notify-send'])
+                    self.assertEqual(names, [('hyprshot' if mode in ('region', 'window') else 'grim'), 'wl-copy', 'setsid'])
                     self.assertIn(str(path), runner.calls[-1])
 
     def test_cancelled_selection_and_failure(self):
@@ -222,7 +252,7 @@ class OverlayBackendTests(unittest.TestCase):
             kw = dict(now=NOW, home=tmp, runner=runner, sleep=sleeps.append, tool='magick')
             path = c.shoot('0,0 960x540', snapshot=out, copy=True, **kw)
             self.assertEqual(calls[0], ['magick', str(out), '-crop', '1920x1080+2160+400', '+repage', str(path)])
-            self.assertEqual([x[0] for x in calls], ['magick', 'wl-copy', 'notify-send'])
+            self.assertEqual([x[0] for x in calls], ['magick', 'wl-copy', 'setsid'])
             self.assertEqual(sleeps, [])
             calls.clear()
             c.shoot('0,0 960x540', snapshot=out, delay=3, settle=0.5, **kw)

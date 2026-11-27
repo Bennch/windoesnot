@@ -84,6 +84,7 @@ PanelWindow {
             property real lastX: 0
             property real lastY: 0
             property bool dragging: false
+            property bool moving: false
 
             onPressed: function(mouse) {
                 win.ctl.openMenu = ""
@@ -91,7 +92,9 @@ PanelWindow {
                 var gx = mouse.x + win.ox
                 var gy = mouse.y + win.oy
                 if (win.ctl.mode === "region") {
-                    win.ctl.beginRegion(gx, gy, win.ox, win.oy, win.width, win.height)
+                    // A press inside the rectangle that is already there moves it; outside starts a new one.
+                    moving = win.ctl.insideSelection(gx, gy)
+                    if (!moving) win.ctl.beginRegion(gx, gy, win.ox, win.oy, win.width, win.height)
                     lastX = gx
                     lastY = gy
                     dragging = true
@@ -101,7 +104,7 @@ PanelWindow {
                 var gx = mouse.x + win.ox
                 var gy = mouse.y + win.oy
                 if (dragging && win.ctl.mode === "region") {
-                    if (win.ctl.spaceHeld) win.ctl.moveRegion(gx - lastX, gy - lastY)
+                    if (moving || win.ctl.spaceHeld) win.ctl.moveRegion(gx - lastX, gy - lastY)
                     else win.ctl.dragRegion(gx, gy)
                     lastX = gx
                     lastY = gy
@@ -114,7 +117,8 @@ PanelWindow {
                 var gy = mouse.y + win.oy
                 if (win.ctl.mode === "region") {
                     dragging = false
-                    win.ctl.endRegion()
+                    if (!moving) win.ctl.endRegion()
+                    moving = false
                 } else if (win.ctl.mode === "window") {
                     win.ctl.pickWindowAt(gx, gy)
                 } else if (win.ctl.mode === "screen") {

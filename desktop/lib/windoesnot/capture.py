@@ -57,12 +57,30 @@ def timestamp(now=None):
     return (now or datetime.datetime.now()).strftime('%Y-%m-%d_%H-%M-%S')
 
 
+def user_dir(name, fallback, home=None):
+    """XDG user directory (PICTURES, VIDEOS) from user-dirs.dirs, as xdg-user-dir reports it; the English default otherwise.
+    The German desktop keeps screenshots in ~/Bilder/Screenshots, so a fixed ~/Pictures would split them over two folders."""
+    home = Path(home or Path.home())
+    config = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config') if home == Path.home() else home / '.config'
+    try:
+        for line in (config / 'user-dirs.dirs').read_text(encoding='utf-8', errors='replace').splitlines():
+            line = line.strip()
+            if line.startswith('XDG_%s_DIR=' % name):
+                value = line.split('=', 1)[1].strip().strip('"')
+                value = value.replace('$HOME', str(home))
+                if value.startswith('/') and Path(value) != home:
+                    return Path(value)
+    except OSError:
+        pass
+    return home / fallback
+
+
 def screenshot_dir(home=None):
-    return Path(home or Path.home()) / 'Pictures/Screenshots'
+    return user_dir('PICTURES', 'Pictures', home) / 'Screenshots'
 
 
 def recording_dir(home=None):
-    return Path(home or Path.home()) / 'Videos/Recordings'
+    return user_dir('VIDEOS', 'Videos', home) / 'Recordings'
 
 
 def screenshot_path(now=None, home=None):
@@ -116,6 +134,40 @@ def _notify(runner, title, body, icon):
         pass
 
 
+CLICK_SCRIPT = (
+    'action=$(notify-send -a Capture -i "$1" -A "default=$3" -A "open=$3" -A "folder=$4" --wait "$5" "$6" 2>/dev/null) || exit 0\n'
+    'case $action in default|open) xdg-open "$1" ;; folder) xdg-open "$2" ;; esac')
+
+
+def notify_click_command(path, title, body):
+    """Detached notification that opens the picture on a click (card or Open) or its folder: the old screenshot tool did the same.
+    setsid -f returns at once, the notification waits for the click on its own."""
+    path = Path(path)
+    return ['setsid', '-f', 'bash', '-c', CLICK_SCRIPT, '_', str(path), str(path.parent),
+            tr('Öffnen', 'Open'), tr('Ordner', 'Folder'), str(title), str(body)]
+
+
+def _notify_saved(runner, path, copied):
+    body = tr('In der Zwischenablage. Klicke zum Öffnen.', 'Copied to the clipboard. Click to open.') if copied \
+        else tr('Klicke zum Öffnen.', 'Click to open.')
+    try:
+        runner(notify_click_command(path, tr('Bildschirmfoto gespeichert', 'Screenshot saved'), body), timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        _notify(runner, tr('Bildschirmfoto gespeichert', 'Screenshot saved'), str(path), path)
+
+
+def copy_to_clipboard(runner, path):
+    """Put the picture on the clipboard; True when wl-copy accepted it. wl-copy stays behind as the clipboard owner, so it is
+    detached from our pipes and session (the overlay reads them and quits right after)."""
+    try:
+        with open(path, 'rb') as image:
+            result = runner(clipboard_command(), stdin=image, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True, timeout=10, check=False)
+        return getattr(result, 'returncode', 0) == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def take_screenshot(mode, delay=0, clipboard=False, monitor=None, now=None, home=None,
                     runner=subprocess.run, sleep=time.sleep):
     """Run one screenshot; returns the saved Path, or None when the selection was cancelled."""
@@ -132,10 +184,8 @@ def take_screenshot(mode, delay=0, clipboard=False, monitor=None, now=None, home
         raise CaptureError(tr('Aufnahme fehlgeschlagen.', 'Capture failed.'))
     if not path.is_file() or path.stat().st_size == 0:
         return None
-    if clipboard:
-        with open(path, 'rb') as image:
-            runner(clipboard_command(), stdin=image, timeout=10, check=False)
-    _notify(runner, tr('Bildschirmfoto gespeichert', 'Screenshot saved'), str(path), path)
+    copied = copy_to_clipboard(runner, path) if clipboard else False
+    _notify_saved(runner, path, copied)
     return path
 
 
@@ -407,10 +457,8 @@ def shoot(geometry, snapshot=None, delay=0, copy=False, pointer=False, settle=0.
     result = runner(argv, timeout=60, check=False)
     if getattr(result, 'returncode', 1) != 0 or not path.is_file() or path.stat().st_size == 0:
         raise CaptureError(tr('Aufnahme fehlgeschlagen.', 'Capture failed.'))
-    if copy:
-        with open(path, 'rb') as image:
-            runner(clipboard_command(), stdin=image, timeout=10, check=False)
-    _notify(runner, tr('Bildschirmfoto gespeichert', 'Screenshot saved'), str(path), path)
+    copied = copy_to_clipboard(runner, path) if copy else False
+    _notify_saved(runner, path, copied)
     return path
 
 
