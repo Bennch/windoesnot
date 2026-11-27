@@ -246,7 +246,7 @@ def pinned_profiles(home=None):
     return found
 
 
-def prune_when_closed(home=None, poll=3.0, settle=2.0, limit=7 * 24 * 3600, running=None, sleep=time.sleep):
+def prune_when_closed(home=None, poll=0.2, settle=0.3, limit=7 * 24 * 3600, running=None, sleep=time.sleep):
     """Wait until Firefox is closed, then drop the pin from prefs.js; one watcher at a time. A running Firefox cannot be edited (it
     writes prefs.js when it quits), so this is what makes the live following work after the first normal quit. Returns the profiles
     changed."""
@@ -264,8 +264,8 @@ def prune_when_closed(home=None, poll=3.0, settle=2.0, limit=7 * 24 * 3600, runn
             if not running():
                 changed = [str(p) for p in pinned_profiles(home) if prune_prefs(p)]
                 if changed:
-                    notify('Firefox folgt jetzt live dem Erscheinungsmodus (ab dem nächsten Start).',
-                           'Firefox now follows the appearance mode live (from its next start).', 'firefox')
+                    notify('Firefox ist bereit: Du kannst ihn jetzt starten, er folgt dann live dem Erscheinungsmodus.',
+                           'Firefox is ready: start it now, it then follows the appearance mode live.', 'firefox')
                 return changed
         sleep(poll)
         waited += poll
