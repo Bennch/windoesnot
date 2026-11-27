@@ -8,7 +8,7 @@ Rectangle {
     width: 360
     height: 340
     radius: 12
-    color: Qt.rgba(0.125, 0.125, 0.125, 0.95)
+    color: Qt.rgba(0.125, 0.125, 0.125, 0.62)
     border.color: "#3a3a3f"
     border.width: 1
 

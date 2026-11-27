@@ -187,8 +187,8 @@ FloatingWindow {
         bottomRightRadius: 0
         color: taskbarPreview.settingsMenu
             ? (taskbarPreview.settingsMenu.darkMode
-                ? Qt.rgba(0.10, 0.10, 0.10, 0.97)
-                : Qt.rgba(0.97, 0.97, 0.97, 0.97))
+                ? Qt.rgba(0.10, 0.10, 0.10, 0.66)
+                : Qt.rgba(0.97, 0.97, 0.97, 0.68))
             : "#1a1a1a"
         border.color: taskbarPreview.settingsMenu
             ? (taskbarPreview.settingsMenu.darkMode ? "#3a3a3a" : "#cccccc")

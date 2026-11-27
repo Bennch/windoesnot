@@ -102,8 +102,8 @@ Item {
         bottomLeftRadius: 0
         bottomRightRadius: 0
         color: dockerPanel.darkMode
-            ? Qt.rgba(0.125, 0.125, 0.125, 0.93)
-            : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            ? Qt.rgba(0.125, 0.125, 0.125, 0.62)
+            : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         border.color: dockerPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
     }

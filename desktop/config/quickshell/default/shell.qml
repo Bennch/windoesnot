@@ -3435,7 +3435,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         }
 
         Column {
@@ -3631,7 +3631,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         }
 
         Flickable {
@@ -3803,7 +3803,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         }
 
         Flickable {
@@ -4575,7 +4575,7 @@ FloatingWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
             topLeftRadius: settingsMenu.borderRadius
@@ -5886,7 +5886,7 @@ PopupWindow {
         Rectangle {
             anchors.fill: parent
             radius: settingsMenu.borderRadius
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.96) : Qt.rgba(0.95, 0.95, 0.95, 0.98)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -6008,7 +6008,7 @@ FloatingWindow {
         Rectangle {
             anchors.fill: parent
             radius: settingsMenu.borderRadius
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.95) : Qt.rgba(0.95, 0.95, 0.95, 0.95)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
             border.color: settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0"
             border.width: 1
         }
@@ -6955,7 +6955,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6; bottomMargin: 8 }
@@ -7336,7 +7336,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6 }
@@ -7508,7 +7508,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6 }
@@ -7745,7 +7745,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         }
 
         Column {
@@ -7970,7 +7970,7 @@ FloatingWindow {
             height: weatherPopupCol.height + 30
             topLeftRadius: settingsMenu.borderRadius; topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0; bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.97) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }

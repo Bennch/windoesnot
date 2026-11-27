@@ -333,8 +333,8 @@ Item {
         topRightRadius: ollamaPanel.borderRadius
         bottomLeftRadius: 0; bottomRightRadius: 0
         color: ollamaPanel.darkMode
-            ? Qt.rgba(0.125, 0.125, 0.125, 0.93)
-            : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            ? Qt.rgba(0.125, 0.125, 0.125, 0.62)
+            : Qt.rgba(0.95, 0.95, 0.95, 0.68)
         border.color: ollamaPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
     }
@@ -1118,7 +1118,7 @@ Item {
             x: ollamaPanel.width - 44  // far right
             y: 140  // Below header
             width: 32; height: 32; radius: 16
-            color: ollamaPanel.darkMode ? Qt.rgba(0.18, 0.18, 0.18, 0.95) : Qt.rgba(0.95, 0.95, 0.95, 0.95)
+            color: ollamaPanel.darkMode ? Qt.rgba(0.18, 0.18, 0.18, 0.95) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
             border.width: 1; border.color: ollamaPanel.darkMode ? "#444" : "#ccc"
             visible: ollamaPanel.showScrollButtons && modelsList.contentY > 50 && modelsList.visible
             opacity: visible ? 1.0 : 0.0
@@ -1143,7 +1143,7 @@ Item {
             x: ollamaPanel.width - 44  // far right
             y: ollamaPanel.height - 48
             width: 32; height: 32; radius: 16
-            color: ollamaPanel.darkMode ? Qt.rgba(0.18, 0.18, 0.18, 0.95) : Qt.rgba(0.95, 0.95, 0.95, 0.95)
+            color: ollamaPanel.darkMode ? Qt.rgba(0.18, 0.18, 0.18, 0.95) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
             border.width: 1; border.color: ollamaPanel.darkMode ? "#444" : "#ccc"
             visible: ollamaPanel.showScrollButtons && !modelsList.atYEnd && modelsList.visible
             opacity: visible ? 1.0 : 0.0

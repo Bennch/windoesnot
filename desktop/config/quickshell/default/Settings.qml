@@ -2335,7 +2335,7 @@ FloatingWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.93) : Qt.rgba(0.95, 0.95, 0.95, 0.97)
+            color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
             border.color: darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
             topLeftRadius: settingsMenu.borderRadius
@@ -2358,29 +2358,11 @@ FloatingWindow {
                 // Main background with full radius (wird unten abgeschnitten)
                 Rectangle {
                     anchors.fill: parent
-                    color: darkMode ? Qt.rgba(0.09, 0.09, 0.09, 1) : Qt.rgba(0.90, 0.90, 0.90, 1)
+                    color: darkMode ? Qt.rgba(0.05, 0.05, 0.05, 0.45) : Qt.rgba(0.85, 0.85, 0.85, 0.45)
                     topLeftRadius: settingsMenu.borderRadius
                     topRightRadius: 0
                     bottomLeftRadius: 0
                     bottomRightRadius: 0
-                }
-
-                // Cover right side to make corners square
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    width: 12
-                    color: darkMode ? Qt.rgba(0.09, 0.09, 0.09, 1) : Qt.rgba(0.90, 0.90, 0.90, 1)
-                }
-
-                // Cover bottom to make corners square
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 12
-                    color: darkMode ? Qt.rgba(0.09, 0.09, 0.09, 1) : Qt.rgba(0.90, 0.90, 0.90, 1)
                 }
 
                 Column {

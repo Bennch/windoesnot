@@ -226,9 +226,9 @@ FloatingWindow {
             anchors.fill: parent
             radius: parent.radius
             gradient: Gradient {
-                GradientStop { position: 0.0; color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.95) : Qt.rgba(0.95, 0.95, 0.95, 0.95) }
+                GradientStop { position: 0.0; color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68) }
                 GradientStop { position: 0.3; color: Qt.darker(mediaPlayerWindow.accentColor, darkMode ? 3.5 : 1.8) }
-                GradientStop { position: 1.0; color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.95) : Qt.rgba(0.95, 0.95, 0.95, 0.95) }
+                GradientStop { position: 1.0; color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68) }
             }
             opacity: 0.8
         }
@@ -241,9 +241,9 @@ FloatingWindow {
             anchors.topMargin: -1
             height: 2
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0.125, 0.125, 0.125, 0.95) }
+                GradientStop { position: 0.0; color: Qt.rgba(0.125, 0.125, 0.125, 0.62) }
                 GradientStop { position: 0.5; color: Qt.darker(mediaPlayerWindow.accentColor, 3.5) }
-                GradientStop { position: 1.0; color: Qt.rgba(0.125, 0.125, 0.125, 0.95) }
+                GradientStop { position: 1.0; color: Qt.rgba(0.125, 0.125, 0.125, 0.62) }
             }
             z: 1
         }
