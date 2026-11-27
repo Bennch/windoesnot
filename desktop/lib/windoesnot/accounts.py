@@ -77,6 +77,18 @@ def regular_accounts(entries=None, groups=None):
     return accounts
 
 
+def avatar_of(account):
+    """Path of the account's profile picture, or '' (same lookup order as the start menu: ~/.face, ~/.face.icon, AccountsService)."""
+    for candidate in (Path(account['home']) / '.face', Path(account['home']) / '.face.icon',
+                      ACCOUNTS_SERVICE / 'icons' / account['name']):
+        try:
+            if candidate.is_file() and os.access(candidate, os.R_OK):
+                return str(candidate)
+        except OSError:
+            continue
+    return ''
+
+
 def list_accounts(current_uid=None, entries=None, groups=None, run_dir=Path('/run/user'), uids=None):
     """Accounts for the page: every regular user with flags for the interface (you, logged in, administrator, deletable)."""
     current_uid = os.getuid() if current_uid is None else current_uid
@@ -88,6 +100,7 @@ def list_accounts(current_uid=None, entries=None, groups=None, run_dir=Path('/ru
         account['logged_in'] = logged_in(account['uid'], run_dir, uids)
         last_admin = account['admin'] and len(admins) <= 1
         account['home_exists'] = Path(account['home']).is_dir()
+        account['avatar'] = avatar_of(account)
         account['deletable'] = not account['current'] and not account['logged_in'] and not last_admin
         account['reason'] = ('current' if account['current'] else 'logged_in' if account['logged_in']
                              else 'last_admin' if last_admin else '')

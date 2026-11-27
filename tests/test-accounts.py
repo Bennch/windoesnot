@@ -24,6 +24,16 @@ GROUPS = [NS(gr_name='wheel', gr_gid=998, gr_mem=['benni', 'test']), NS(gr_name=
 
 with tempfile.TemporaryDirectory() as t:
     run_dir = Path(t)
+    # --- profile pictures: ~/.face first, then AccountsService; unreadable or missing means no picture
+    home = Path(t) / 'home'; (home / 'face').mkdir(parents=True)
+    (home / 'face/.face').write_bytes(b'png')
+    icons = Path(t) / 'AccountsService/icons'; icons.mkdir(parents=True)
+    (icons / 'kid').write_bytes(b'png')
+    accounts.ACCOUNTS_SERVICE = Path(t) / 'AccountsService'
+    assert accounts.avatar_of({'name': 'x', 'home': str(home / 'face')}) == str(home / 'face/.face')
+    assert accounts.avatar_of({'name': 'kid', 'home': str(home / 'nothing')}) == str(icons / 'kid')
+    assert accounts.avatar_of({'name': 'nobody-here', 'home': str(home / 'nothing')}) == ''
+
     # --- list: regular accounts with a login shell only
     listed = accounts.list_accounts(1000, ENTRIES, GROUPS, run_dir, set())
     assert [a['name'] for a in listed] == ['benni', 'test', 'kid', 'shared'], [a['name'] for a in listed]
@@ -32,6 +42,7 @@ with tempfile.TemporaryDirectory() as t:
     assert by['benni']['admin'] and by['test']['admin'] and not by['kid']['admin']
     assert by['benni']['fullname'] == 'Benni' and by['test']['fullname'] == 'Test User'
     assert by['test']['deletable'] and by['kid']['deletable'] and by['test']['reason'] == ''
+    assert by['kid']['avatar'] == str(icons / 'kid') and by['test']['avatar'] == '' and 'avatar' in by['benni']
     # logged in (a /run/user/<uid> folder, or any running process of that uid)
     (run_dir / '1002').mkdir()
     listed = {a['name']: a for a in accounts.list_accounts(1000, ENTRIES, GROUPS, run_dir, set())}
@@ -74,7 +85,7 @@ with tempfile.TemporaryDirectory() as t:
 
     # --- delete: the right command, errors, AccountsService leftovers
     service = Path(t) / 'AccountsService'
-    (service / 'users').mkdir(parents=True); (service / 'icons').mkdir()
+    (service / 'users').mkdir(parents=True, exist_ok=True); (service / 'icons').mkdir(exist_ok=True)
     (service / 'users/test').write_text('x'); (service / 'icons/test').write_text('x')
     accounts.ACCOUNTS_SERVICE = service
     calls = []

@@ -218,15 +218,32 @@ Item {
                         radius: settingsMenu ? Math.max(4, settingsMenu.borderRadius - 2) : 8
                         color: page.dark ? "#1e1e1e" : "#ebebeb"
                         border.width: 1; border.color: page.lineColor
+                        // Profile picture (the same rounded tile as the one above); the initial of the name when the account has none.
                         Rectangle {
                             id: initial
                             x: 10; anchors.verticalCenter: parent.verticalCenter
-                            width: 32; height: 32; radius: 16
+                            width: 36; height: 36
+                            radius: settingsMenu ? Math.min(10, settingsMenu.borderRadius) : 8
+                            clip: true
                             color: page.dark ? "#2f2f2f" : "#d8d8d8"
-                            Text { anchors.centerIn: parent; text: modelData.name.charAt(0).toUpperCase(); color: page.foreground; font.pixelSize: UiI.UiScale.px(14); font.bold: true }
+                            border.width: 1; border.color: page.lineColor
+                            Image {
+                                id: accountPicture
+                                anchors.fill: parent
+                                source: modelData.avatar ? "file://" + modelData.avatar : ""
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize.width: 72; sourceSize.height: 72
+                                asynchronous: true; cache: false
+                                visible: status === Image.Ready
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                visible: accountPicture.status !== Image.Ready
+                                text: modelData.name.charAt(0).toUpperCase(); color: page.foreground; font.pixelSize: UiI.UiScale.px(15); font.bold: true
+                            }
                         }
                         Column {
-                            x: 52; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 52 - delButton.width - 22; spacing: 2
+                            x: 56; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 56 - delButton.width - 22; spacing: 2
                             Text {
                                 width: parent.width; elide: Text.ElideRight; color: page.foreground; font.pixelSize: UiI.UiScale.px(13); font.bold: true
                                 text: modelData.fullname && modelData.fullname !== modelData.name ? modelData.fullname + "  (" + modelData.name + ")" : modelData.name
