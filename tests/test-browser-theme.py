@@ -88,6 +88,27 @@ with tempfile.TemporaryDirectory() as t:
     (native / 'Default/Preferences').write_text('not json')
     assert bt.apply_chromium_profile(native / 'Default', 'dark') is False                      # a broken file is left alone
 
+    # ---- the watcher: a running Firefox keeps its pin in prefs.js until it is closed, then the pin is dropped
+    (active / 'prefs.js').write_text('user_pref("ui.systemUsesDarkTheme", 1);\nuser_pref("browser.sidebar.width", 300);\n')
+    assert bt.pinned_profiles(home) == [active]
+    import os
+    os.environ['XDG_RUNTIME_DIR'] = str(home)
+    states = iter([True, True, False, False])            # running, running, closed, still closed after the settle time
+    notified = []
+    bt.notify = lambda *args, **kwargs: notified.append(args)
+    changed = bt.prune_when_closed(home, poll=0, settle=0, running=lambda: next(states), sleep=lambda seconds: None)
+    assert changed == [str(active)] and 'systemUsesDarkTheme' not in (active / 'prefs.js').read_text() and notified
+    assert 'browser.sidebar.width' in (active / 'prefs.js').read_text()
+    (active / 'prefs.js').write_text('user_pref("ui.systemUsesDarkTheme", 1);\n')
+    states = iter([False, True, True, False, False])     # Firefox starts again during the settle time: wait on
+    assert bt.prune_when_closed(home, poll=0, settle=0, running=lambda: next(states), sleep=lambda seconds: None) == [str(active)]
+    import fcntl
+    held = open(home / 'windoesnot-browser-theme.lock', 'w'); fcntl.flock(held, fcntl.LOCK_EX)    # another watcher waits already
+    (active / 'prefs.js').write_text('user_pref("ui.systemUsesDarkTheme", 1);\n')
+    assert bt.prune_when_closed(home, poll=0, settle=0, running=lambda: False, sleep=lambda seconds: None) == []
+    assert 'systemUsesDarkTheme' in (active / 'prefs.js').read_text()
+    held.close()
+
     # ---- off: the Firefox block goes, the Chromium family is left alone
     bt.firefox_running = lambda: False
     bt.apply('dark', home, notify_user=False)

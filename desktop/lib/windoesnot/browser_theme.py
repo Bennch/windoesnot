@@ -18,12 +18,15 @@ file when it quits, so a running browser is left alone and the change is made at
 A running Firefox picks its change up at its next start.
 """
 import configparser
+import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
+import time
 
 BEGIN = '// >>> WinDoesNot appearance (managed, do not edit) >>>'
 END = '// <<< WinDoesNot appearance <<<'
@@ -230,6 +233,56 @@ def desktop_mode(home=None):
     return 'system' if values.get('browsersFollowDesktop', 'true') == 'true' else 'off'
 
 
+def pinned_profiles(home=None):
+    """Firefox profiles whose prefs.js still carries the ui.systemUsesDarkTheme pin."""
+    found = []
+    for profile in profiles(home):
+        try:
+            text = (Path(profile) / 'prefs.js').read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        if re.search(r'user_pref\(\s*"%s"\s*,' % re.escape(PIN), text):
+            found.append(profile)
+    return found
+
+
+def prune_when_closed(home=None, poll=3.0, settle=2.0, limit=7 * 24 * 3600, running=None, sleep=time.sleep):
+    """Wait until Firefox is closed, then drop the pin from prefs.js; one watcher at a time. A running Firefox cannot be edited (it
+    writes prefs.js when it quits), so this is what makes the live following work after the first normal quit. Returns the profiles
+    changed."""
+    running = running or firefox_running
+    runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or '/tmp')
+    lock = open(runtime / 'windoesnot-browser-theme.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return []                                  # another watcher is already waiting
+    waited = 0.0
+    while waited < limit:
+        if not running():
+            sleep(settle)                          # let Firefox finish writing
+            if not running():
+                changed = [str(p) for p in pinned_profiles(home) if prune_prefs(p)]
+                if changed:
+                    notify('Firefox folgt jetzt live dem Erscheinungsmodus (ab dem nächsten Start).',
+                           'Firefox now follows the appearance mode live (from its next start).', 'firefox')
+                return changed
+        sleep(poll)
+        waited += poll
+    return []
+
+
+def start_watcher():
+    """Detached `windoesnot-browser-theme prune-when-closed`; failures are not an error."""
+    try:
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve().parent.parent.parent / 'bin/windoesnot-browser-theme'), 'prune-when-closed']
+                         if (Path(__file__).resolve().parent.parent.parent / 'bin/windoesnot-browser-theme').is_file()
+                         else ['windoesnot-browser-theme', 'prune-when-closed'],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
 def apply(mode, home=None, notify_user=True):
     """Apply to all browsers; returns {'firefox': [...], 'chromium': [...], 'skipped': [...]}."""
     if mode == 'auto':
@@ -237,10 +290,13 @@ def apply(mode, home=None, notify_user=True):
     if mode not in MODES:
         raise ValueError('mode must be one of: ' + ', '.join(MODES) + ' or auto')
     firefox = [str(profile) for profile in profiles(home) if apply_profile(profile, mode)]
-    if mode == 'system' and not firefox_running():
-        for profile in profiles(home):
-            if prune_prefs(profile) and str(profile) not in firefox:
-                firefox.append(str(profile))
+    if mode == 'system':
+        if not firefox_running():
+            for profile in profiles(home):
+                if prune_prefs(profile) and str(profile) not in firefox:
+                    firefox.append(str(profile))
+        elif pinned_profiles(home) and notify_user:
+            start_watcher()                        # prefs.js is cleaned the moment Firefox is closed
     chromium, skipped = apply_chromium(mode, home)
     if notify_user and firefox and firefox_running():
         notify('Firefox übernimmt das neue Erscheinungsbild nach einem Neustart.', 'Firefox applies the new appearance after it restarts.', 'firefox')

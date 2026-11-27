@@ -9,6 +9,9 @@ if not (LIB / 'browser_theme.py').is_file():
 sys.path.insert(0, str(LIB))
 import browser_theme
 
+if len(sys.argv) == 2 and sys.argv[1] == 'prune-when-closed':      # started by `system` while Firefox is still running
+    browser_theme.prune_when_closed()
+    raise SystemExit(0)
 if len(sys.argv) != 2 or sys.argv[1] not in browser_theme.MODES + ('auto',):
     print('Usage: windoesnot-browser-theme dark|light|system|off|auto', file=sys.stderr)
     raise SystemExit(2)
