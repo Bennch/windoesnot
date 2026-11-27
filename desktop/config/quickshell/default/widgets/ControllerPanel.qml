@@ -23,7 +23,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: controllerPanel.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+        color: controllerPanel.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         border.color: controllerPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
         topLeftRadius: controllerPanel.borderRadius

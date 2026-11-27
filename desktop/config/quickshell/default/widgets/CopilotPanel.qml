@@ -247,7 +247,7 @@ Item {
     }
 
     // ── Derived colours ────────────────────────────────────────────────────
-    readonly property color bgColor: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.97, 0.97, 0.97, 0.68)
+    readonly property color bgColor: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.97, 0.97, 0.97, UiI.Glass.light)
     readonly property color sidebarColor: darkMode ? Qt.rgba(0.09, 0.09, 0.09, 0.95) : Qt.rgba(0.93, 0.93, 0.93, 0.95)
     readonly property color borderColor: darkMode ? "#2a2a2f" : "#c0c0c0"
     readonly property color surfaceColor: darkMode ? Qt.rgba(0.18, 0.18, 0.18, 1) : Qt.rgba(0.92, 0.92, 0.92, 1)
@@ -3700,7 +3700,7 @@ Item {
                 width: 300
                 height: Math.min(dropdownCol.implicitHeight + 16, 320)
                 radius: 8
-                color: copilotPanel.darkMode ? Qt.rgba(0.13, 0.13, 0.13, 0.98) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+                color: copilotPanel.darkMode ? Qt.rgba(0.13, 0.13, 0.13, 0.98) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
                 border.color: copilotPanel.borderColor; border.width: 1
                 layer.enabled: true
 
@@ -3938,7 +3938,7 @@ Item {
                             Text {
                                 anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                                 text: Lang.get("copilot.inputHint") + " …"
-                                font.pixelSize: UiI.UiScale.px(15); color: copilotPanel.darkMode ? "#444" : "#bbb"
+                                font.pixelSize: UiI.UiScale.px(15); color: copilotPanel.darkMode ? "#444" : "#707070"
                                 visible: inputEdit.text === ""
                                 renderType: Text.NativeRendering
                             }

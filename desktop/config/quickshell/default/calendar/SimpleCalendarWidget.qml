@@ -49,7 +49,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+        color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         border.color: darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
         topLeftRadius: borderRadius
@@ -138,7 +138,7 @@ Item {
                     anchors.centerIn: parent
                     text: Lang.get("calendar.weekShort", uiLanguage)
                     font.pixelSize: UiI.UiScale.px(10)
-                    color: darkMode ? "#777" : "#999"
+                    color: darkMode ? "#777" : "#6e6e6e"
                 }
             }
 

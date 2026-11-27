@@ -26,7 +26,7 @@ Column {
         Text {
             text: Lang.get("desktop.iconSizeDesc", _lang)
             font.pixelSize: UiI.UiScale.px(12)
-            color: settingsMenu.darkMode ? "#666" : "#888"
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             wrapMode: Text.WordWrap
         }
 
@@ -112,7 +112,7 @@ Column {
         Text {
             text: Lang.get("desktop.gridDesc", _lang)
             font.pixelSize: UiI.UiScale.px(12)
-            color: settingsMenu.darkMode ? "#666" : "#888"
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             wrapMode: Text.WordWrap
         }
 
@@ -198,7 +198,7 @@ Column {
         Text {
             text: Lang.get("desktop.labelLinesDesc", _lang)
             font.pixelSize: UiI.UiScale.px(12)
-            color: settingsMenu.darkMode ? "#666" : "#888"
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             wrapMode: Text.WordWrap
         }
 
@@ -266,7 +266,7 @@ Column {
             Text {
                 text: Lang.get("desktop.showTrashDesc", _lang)
                 font.pixelSize: UiI.UiScale.px(12)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                 wrapMode: Text.WordWrap
             }
         }

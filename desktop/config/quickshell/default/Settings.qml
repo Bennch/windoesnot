@@ -153,6 +153,10 @@ FloatingWindow {
     property string inactiveBorderColor: "#595959"
     property int borderRadius: 10
     property int windowGaps: 5
+    // Glass: how see-through menus and windows are (percent, the dark theme; light themes get a little more) and how
+    // strongly Hyprland blurs what lies behind them (0 = off, 20 = strongest). See i18n/Glass.qml.
+    property int glassOpacity: 62
+    property int glassBlur: 10
     property bool workspaceToggleEnabled: true
     property bool showSearchButton: true
     property bool showSettingsButton: true
@@ -928,12 +932,28 @@ FloatingWindow {
         }
     }
 
+    onGlassOpacityChanged: {
+        UiI.Glass.alpha = Math.max(0.3, Math.min(1.0, glassOpacity / 100))
+        if (!isLoadingSettings) saveSettings()
+    }
+
+    onGlassBlurChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateHyprlandGlass()
+        }
+    }
+
     function updateHyprlandBorders() {
         requestHyprState("borders", {active: accentColor, inactive: inactiveBorderColor})
     }
 
     function updateHyprlandAppearance() {
         requestHyprState("appearance", {radius: borderRadius, gaps: windowGaps})
+    }
+
+    function updateHyprlandGlass() {
+        requestHyprState("glass", {blur: glassBlur})
     }
 
     Process {
@@ -1055,6 +1075,8 @@ FloatingWindow {
             'else if (key === "inactiveBorderColor") settingsMenu.inactiveBorderColor = value; ' +
             'else if (key === "borderRadius") settingsMenu.borderRadius = parseInt(value); ' +
             'else if (key === "windowGaps") settingsMenu.windowGaps = parseInt(value); ' +
+            'else if (key === "glassOpacity") settingsMenu.glassOpacity = parseInt(value); ' +
+            'else if (key === "glassBlur") settingsMenu.glassBlur = parseInt(value); ' +
             'else if (key === "workspaceToggle") { ' +
             'settingsMenu.workspaceToggleEnabled = (value === "true"); ' +
             'workspaceContainer.visible = settingsMenu.workspaceToggleEnabled; ' +
@@ -1239,6 +1261,8 @@ FloatingWindow {
                       "inactiveBorderColor=" + inactiveBorderColor + "\\n" +
                       "borderRadius=" + borderRadius + "\\n" +
                       "windowGaps=" + windowGaps + "\\n" +
+                      "glassOpacity=" + glassOpacity + "\\n" +
+                      "glassBlur=" + glassBlur + "\\n" +
                       "workspaceToggle=" + (workspaceToggleEnabled ? "true" : "false") + "\\n" +
                       "showSearchButton=" + (showSearchButton ? "true" : "false") + "\\n" +
                       "showSettingsButton=" + (showSettingsButton ? "true" : "false") + "\\n" +
@@ -2335,7 +2359,7 @@ FloatingWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
             border.color: darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
             topLeftRadius: settingsMenu.borderRadius
@@ -2358,7 +2382,7 @@ FloatingWindow {
                 // Main background with full radius (wird unten abgeschnitten)
                 Rectangle {
                     anchors.fill: parent
-                    color: darkMode ? Qt.rgba(0.05, 0.05, 0.05, 0.45) : Qt.rgba(0.85, 0.85, 0.85, 0.45)
+                    color: darkMode ? Qt.rgba(0.05, 0.05, 0.05, UiI.Glass.alpha * 0.72) : Qt.rgba(0.85, 0.85, 0.85, UiI.Glass.light * 0.8)
                     topLeftRadius: settingsMenu.borderRadius
                     topRightRadius: 0
                     bottomLeftRadius: 0

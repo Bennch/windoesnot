@@ -27,7 +27,7 @@ Column {
             text: Lang.get("appearance.startOrbDesc", orbSettings._lang)
             wrapMode: Text.WordWrap
             font.pixelSize: UiI.UiScale.px(12)
-            color: orbSettings.settingsMenu.darkMode ? "#666" : "#888"
+            color: orbSettings.settingsMenu.darkMode ? "#666" : "#6e6e6e"
         }
     }
     Row {

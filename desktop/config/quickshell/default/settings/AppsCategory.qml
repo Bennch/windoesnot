@@ -202,7 +202,7 @@ Column {
             Text {
                 text: Lang.get("apps.fileManagerHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 
@@ -315,7 +315,7 @@ Column {
             Text {
                 text: Lang.get("apps.textEditorHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 
@@ -428,7 +428,7 @@ Column {
             Text {
                 text: Lang.get("apps.imageViewerHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 
@@ -541,7 +541,7 @@ Column {
             Text {
                 text: Lang.get("apps.pdfViewerHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 
@@ -654,7 +654,7 @@ Column {
             Text {
                 text: Lang.get("apps.webBrowserHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 
@@ -751,7 +751,7 @@ Column {
             Text {
                 text: Lang.get("apps.terminalHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
     }
@@ -778,7 +778,7 @@ Column {
         Text {
             text: Lang.get("apps.iconOverridesDesc", _lang)
             font.pixelSize: UiI.UiScale.px(12)
-            color: settingsMenu.darkMode ? "#666" : "#888"
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             wrapMode: Text.WordWrap
             width: parent.width
         }
@@ -810,7 +810,7 @@ Column {
                     Text {
                         visible: parent.text.length === 0
                         text: Lang.get("apps.searchApp", _lang)
-                        color: settingsMenu.darkMode ? "#666" : "#888"
+                        color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                         font.pixelSize: UiI.UiScale.px(13)
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -821,7 +821,7 @@ Column {
                 id: appCountText
                 text: "0 " + Lang.get("apps.appsCount", _lang)
                 font.pixelSize: UiI.UiScale.px(12)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                 anchors.verticalCenter: parent.verticalCenter
             }
         }

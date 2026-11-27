@@ -26,7 +26,7 @@ Item {
         + "/.claude/projects/" + workingDirectory.replace(/[^a-zA-Z0-9]/g, "-")
 
 
-    readonly property color bgColor: darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.97, 0.97, 0.97, 0.68)
+    readonly property color bgColor: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.97, 0.97, 0.97, UiI.Glass.light)
     readonly property color sidebarColor: darkMode ? Qt.rgba(0.09, 0.09, 0.09, 0.95) : Qt.rgba(0.93, 0.93, 0.93, 0.95)
     readonly property color borderColor: darkMode ? "#2a2a2f" : "#c0c0c0"
     readonly property color surfaceColor: darkMode ? Qt.rgba(0.18, 0.18, 0.18, 1) : Qt.rgba(0.92, 0.92, 0.92, 1)
@@ -2118,7 +2118,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                     width: 260
                     height: Math.min(agentDropdownCol.implicitHeight + 16, 280)
                     radius: 8
-                    color: terminalPanel.darkMode ? Qt.rgba(0.13, 0.13, 0.13, 0.98) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+                    color: terminalPanel.darkMode ? Qt.rgba(0.13, 0.13, 0.13, 0.98) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
                     border.color: terminalPanel.borderColor; border.width: 1
                     layer.enabled: true
 

@@ -63,7 +63,7 @@ Column {
                 text: Lang.get("about.office365Joke", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
                 font.italic: true
-                color: settingsMenu.darkMode ? "#666666" : "#aaaaaa"
+                color: settingsMenu.darkMode ? "#666666" : "#6e6e6e"
                 width: parent.width
                 wrapMode: Text.WordWrap
                 lineHeight: 1.4
@@ -202,7 +202,7 @@ Column {
         Text {
             text: installedVersion !== "" ? Lang.get("about.version", _lang).replace("{}", installedVersion) : Lang.get("about.versionDev", _lang)
             font.pixelSize: UiI.UiScale.px(12)
-            color: settingsMenu.darkMode ? "#666666" : "#999999"
+            color: settingsMenu.darkMode ? "#666666" : "#6e6e6e"
         }
     }
 
@@ -286,7 +286,7 @@ Column {
     Text {
         text: Lang.get("about.builtWith", _lang)
         font.pixelSize: UiI.UiScale.px(12)
-        color: settingsMenu.darkMode ? "#555555" : "#aaaaaa"
+        color: settingsMenu.darkMode ? "#555555" : "#6e6e6e"
     }
 
 }

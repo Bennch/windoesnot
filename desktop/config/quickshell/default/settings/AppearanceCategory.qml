@@ -40,7 +40,7 @@ Column {
             Text {
                 text: Lang.get("appearance.modeDesc", _lang)
                 font.pixelSize: UiI.UiScale.px(12)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                 wrapMode: Text.WordWrap
             }
         }
@@ -107,7 +107,7 @@ Column {
             Text {
                 text: Lang.get("appearance.windowModeDesc", _lang)
                 font.pixelSize: UiI.UiScale.px(12)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                 wrapMode: Text.WordWrap
             }
         }
@@ -218,7 +218,7 @@ Column {
                     width: parent.width
                     text: Lang.get("appearance.avoidOverlapDesc", _lang)
                     font.pixelSize: UiI.UiScale.px(12)
-                    color: settingsMenu.darkMode ? "#666" : "#888"
+                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap
                 }
             }
@@ -406,6 +406,144 @@ Column {
 
             Text {
                 text: (settingsMenu ? settingsMenu.windowGaps : 0) + "px"
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+                width: 48
+                horizontalAlignment: Text.AlignRight
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+    }
+
+    Column {
+        width: parent.width
+        spacing: 10
+
+        Text {
+            text: Lang.get("appearance.glassOpacity", _lang)
+            font.pixelSize: UiI.UiScale.px(18)
+            font.bold: true
+            color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+        }
+
+        Row {
+            width: parent.width
+            spacing: 12
+
+            Slider {
+                id: glassOpacitySlider
+                width: parent.width - 60
+                from: 30
+                to: 100
+                stepSize: 1
+                value: settingsMenu ? settingsMenu.glassOpacity : 30
+
+                background: Rectangle {
+                    x: glassOpacitySlider.leftPadding
+                    y: glassOpacitySlider.topPadding + glassOpacitySlider.availableHeight / 2 - height / 2
+                    implicitWidth: 200
+                    implicitHeight: 4
+                    width: glassOpacitySlider.availableWidth
+                    height: implicitHeight
+                    radius: 2
+                    color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
+
+                    Rectangle {
+                        width: glassOpacitySlider.visualPosition * parent.width
+                        height: parent.height
+                        color: settingsMenu ? settingsMenu.accentColor : "#FE6F2D"
+                        radius: 2
+                    }
+                }
+
+                handle: Rectangle {
+                    x: glassOpacitySlider.leftPadding + glassOpacitySlider.visualPosition * (glassOpacitySlider.availableWidth - width)
+                    y: glassOpacitySlider.topPadding + glassOpacitySlider.availableHeight / 2 - height / 2
+                    implicitWidth: 20
+                    implicitHeight: 20
+                    radius: 10
+                    color: glassOpacitySlider.pressed ? Qt.darker(settingsMenu ? settingsMenu.accentColor : "#FE6F2D", 1.2) : (settingsMenu ? settingsMenu.accentColor : "#FE6F2D")
+                    border.color: settingsMenu.darkMode ? "#2a2a2a" : "#f0f0f0"
+                    border.width: 2
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                }
+
+                onMoved: {
+                    if (settingsMenu) settingsMenu.glassOpacity = Math.round(value)
+                }
+            }
+
+            Text {
+                text: (settingsMenu ? settingsMenu.glassOpacity : 62) + "%"
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+                width: 48
+                horizontalAlignment: Text.AlignRight
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+    }
+
+    Column {
+        width: parent.width
+        spacing: 10
+
+        Text {
+            text: Lang.get("appearance.glassBlur", _lang)
+            font.pixelSize: UiI.UiScale.px(18)
+            font.bold: true
+            color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+        }
+
+        Row {
+            width: parent.width
+            spacing: 12
+
+            Slider {
+                id: glassBlurSlider
+                width: parent.width - 60
+                from: 0
+                to: 20
+                stepSize: 1
+                value: settingsMenu ? settingsMenu.glassBlur : 0
+
+                background: Rectangle {
+                    x: glassBlurSlider.leftPadding
+                    y: glassBlurSlider.topPadding + glassBlurSlider.availableHeight / 2 - height / 2
+                    implicitWidth: 200
+                    implicitHeight: 4
+                    width: glassBlurSlider.availableWidth
+                    height: implicitHeight
+                    radius: 2
+                    color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
+
+                    Rectangle {
+                        width: glassBlurSlider.visualPosition * parent.width
+                        height: parent.height
+                        color: settingsMenu ? settingsMenu.accentColor : "#FE6F2D"
+                        radius: 2
+                    }
+                }
+
+                handle: Rectangle {
+                    x: glassBlurSlider.leftPadding + glassBlurSlider.visualPosition * (glassBlurSlider.availableWidth - width)
+                    y: glassBlurSlider.topPadding + glassBlurSlider.availableHeight / 2 - height / 2
+                    implicitWidth: 20
+                    implicitHeight: 20
+                    radius: 10
+                    color: glassBlurSlider.pressed ? Qt.darker(settingsMenu ? settingsMenu.accentColor : "#FE6F2D", 1.2) : (settingsMenu ? settingsMenu.accentColor : "#FE6F2D")
+                    border.color: settingsMenu.darkMode ? "#2a2a2a" : "#f0f0f0"
+                    border.width: 2
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                }
+
+                onMoved: {
+                    if (settingsMenu) settingsMenu.glassBlur = Math.round(value)
+                }
+            }
+
+            Text {
+                text: (settingsMenu && settingsMenu.glassBlur === 0) ? Lang.get("appearance.glassBlurOff", _lang) : ((settingsMenu ? settingsMenu.glassBlur : 10) + "px")
                 font.pixelSize: UiI.UiScale.px(14)
                 color: settingsMenu.darkMode ? "#aaa" : "#555"
                 width: 48
@@ -754,7 +892,7 @@ Column {
         Text {
             text: Lang.get("common.tip", _lang) + " " + Lang.get("appearance.gtkTip", _lang)
             font.pixelSize: UiI.UiScale.px(11)
-            color: settingsMenu.darkMode ? "#666" : "#888"
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             wrapMode: Text.WordWrap
             width: parent.width
         }
@@ -855,7 +993,7 @@ Column {
         Text {
             text: Lang.get("common.tip", _lang) + " " + Lang.get("appearance.cursorTip", _lang)
             font.pixelSize: UiI.UiScale.px(11)
-            color: settingsMenu.darkMode ? "#666" : "#888"
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             wrapMode: Text.WordWrap
             width: parent.width
         }
@@ -983,7 +1121,7 @@ Column {
                 Text {
                     text: "Aktiviert/deaktiviert die Titelleiste komplett (setzt bar_height auf 0)"
                     font.pixelSize: UiI.UiScale.px(12)
-                    color: settingsMenu.darkMode ? "#666" : "#888"
+                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap
                 }
             }
@@ -1054,7 +1192,7 @@ Column {
                 Text {
                     text: Lang.get("appearance.titlebarButtonsDesc", _lang)
                     font.pixelSize: UiI.UiScale.px(12)
-                    color: settingsMenu.darkMode ? "#666" : "#888"
+                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap
                 }
             }
@@ -2000,7 +2138,7 @@ Column {
                 Text {
                     text: "px"
                     font.pixelSize: UiI.UiScale.px(13)
-                    color: settingsMenu.darkMode ? "#666" : "#888"
+                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
@@ -2092,7 +2230,7 @@ Column {
                 Text {
                     text: "px"
                     font.pixelSize: UiI.UiScale.px(13)
-                    color: settingsMenu.darkMode ? "#666" : "#888"
+                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
@@ -2184,7 +2322,7 @@ Column {
                 Text {
                     text: "px"
                     font.pixelSize: UiI.UiScale.px(13)
-                    color: settingsMenu.darkMode ? "#666" : "#888"
+                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
@@ -2240,7 +2378,7 @@ Column {
             Text {
                 text: Lang.get("appearance.textSizeRange", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 

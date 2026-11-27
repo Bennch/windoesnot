@@ -570,7 +570,7 @@ Column {
             Text {
                 text: Lang.get("input.sensitivityHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 
@@ -828,7 +828,7 @@ Column {
             Text {
                 text: Lang.get("input.repeatRateHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 
@@ -882,7 +882,7 @@ Column {
             Text {
                 text: Lang.get("input.repeatDelayHint", _lang)
                 font.pixelSize: UiI.UiScale.px(11)
-                color: settingsMenu.darkMode ? "#666" : "#888"
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             }
         }
 

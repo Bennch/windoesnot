@@ -192,7 +192,7 @@ Column {
         topPadding: 8
         bottomPadding: 8
         text: Lang.get("monitors.dragHint", uiLanguage)
-        color: darkMode ? "#888888" : "#999999"
+        color: darkMode ? "#888888" : "#6e6e6e"
         font.pixelSize: UiI.UiScale.px(11)
         wrapMode: Text.WordWrap
     }
@@ -368,7 +368,7 @@ Column {
         Text {
             anchors.centerIn: parent
             text: Lang.get("monitors.noMonitors", monitorsCategory.uiLanguage)
-            color: monitorsCategory.darkMode ? "#666666" : "#aaaaaa"
+            color: monitorsCategory.darkMode ? "#666666" : "#6e6e6e"
             font.pixelSize: UiI.UiScale.px(13)
             visible: monitorsCategory.editedMonitors.length === 0
         }
@@ -431,7 +431,7 @@ Column {
         topPadding: 14
         bottomPadding: 14
         text: Lang.get("monitors.selectMonitor", uiLanguage)
-        color: darkMode ? "#888888" : "#999999"
+        color: darkMode ? "#888888" : "#6e6e6e"
         font.pixelSize: UiI.UiScale.px(12)
         visible: monitorsCategory.selectedIndex < 0 || monitorsCategory.editedMonitors.length === 0
     }

@@ -70,7 +70,7 @@ Column {
                 ? "Startet die Shell neu — neue Instanz läuft zuerst, dann wird die alte beendet. Einstellungen, Pins und Taskbar bleiben erhalten."
                 : "Restarts the shell — new instance starts first, then the old one exits. Settings, pins and taskbar are preserved."
             font.pixelSize: UiI.UiScale.px(12)
-            color: settingsMenu.darkMode ? "#777" : "#888"
+            color: settingsMenu.darkMode ? "#777" : "#6e6e6e"
             wrapMode: Text.WordWrap
             width: parent.width
             lineHeight: 1.5

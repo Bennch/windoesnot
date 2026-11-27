@@ -196,7 +196,7 @@ Column {
                 }
                 Text {
                     text: Lang.get("alignment.workspaceToggleDesc", _lang)
-                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#888"
+                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap; width: parent.width
                 }
             }
@@ -238,7 +238,7 @@ Column {
                 }
                 Text {
                     text: Lang.get("alignment.searchButtonDesc", _lang)
-                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#888"
+                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap; width: parent.width
                 }
             }
@@ -277,7 +277,7 @@ Column {
                 }
                 Text {
                     text: Lang.get("alignment.storeButtonDesc", _lang)
-                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#888"
+                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap; width: parent.width
                 }
             }
@@ -316,7 +316,7 @@ Column {
                 }
                 Text {
                     text: Lang.get("alignment.settingsButtonDesc", _lang)
-                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#888"
+                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap; width: parent.width
                 }
             }
@@ -366,7 +366,7 @@ Column {
                 }
                 Text {
                     text: Lang.get("alignment.weatherEnableDesc", _lang)
-                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#888"
+                    font.pixelSize: UiI.UiScale.px(12); color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap; width: parent.width
                 }
             }

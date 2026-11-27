@@ -333,7 +333,7 @@ Column {
             width: parent.width
             wrapMode: Text.WordWrap
             font.pixelSize: UiI.UiScale.px(11)
-            color: settingsMenu.darkMode ? "#666" : "#888"
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
             font.italic: true
         }
 }

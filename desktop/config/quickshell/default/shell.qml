@@ -3435,7 +3435,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         }
 
         Column {
@@ -3631,7 +3631,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         }
 
         Flickable {
@@ -3803,7 +3803,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         }
 
         Flickable {
@@ -4575,7 +4575,7 @@ FloatingWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
             topLeftRadius: settingsMenu.borderRadius
@@ -5633,7 +5633,7 @@ FloatingWindow {
                                 Text {
                                     text: Lang.get("shell.comingLater", settingsMenu.uiLanguage)
                                     font.pixelSize: UiI.UiScale.px(12)
-                                    color: settingsMenu.darkMode ? "#555" : "#aaa"
+                                    color: settingsMenu.darkMode ? "#555" : "#6e6e6e"
                                     font.italic: true
                                     leftPadding: 20
                                     bottomPadding: 20
@@ -5886,7 +5886,7 @@ PopupWindow {
         Rectangle {
             anchors.fill: parent
             radius: settingsMenu.borderRadius
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -6008,7 +6008,7 @@ FloatingWindow {
         Rectangle {
             anchors.fill: parent
             radius: settingsMenu.borderRadius
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
             border.color: settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0"
             border.width: 1
         }
@@ -6955,7 +6955,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6; bottomMargin: 8 }
@@ -7336,7 +7336,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6 }
@@ -7508,7 +7508,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6 }
@@ -7745,7 +7745,7 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
         }
 
         Column {
@@ -7862,7 +7862,7 @@ FloatingWindow {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: settingsMenu.uiLanguage === "en" ? "Hidden Windows" : "Versteckte Fenster"
                     font.pixelSize: UiI.UiScale.px(11)
-                    color: settingsMenu.darkMode ? "#666" : "#999"
+                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                 }
             }
 
@@ -7875,7 +7875,7 @@ FloatingWindow {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: settingsMenu.uiLanguage === "en" ? "No hidden windows" : "Keine versteckten Fenster"
                     font.pixelSize: UiI.UiScale.px(13)
-                    color: settingsMenu.darkMode ? "#555" : "#aaa"
+                    color: settingsMenu.darkMode ? "#555" : "#6e6e6e"
                 }
             }
 
@@ -7970,7 +7970,7 @@ FloatingWindow {
             height: weatherPopupCol.height + 30
             topLeftRadius: settingsMenu.borderRadius; topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0; bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, 0.62) : Qt.rgba(0.95, 0.95, 0.95, 0.68)
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -7995,7 +7995,7 @@ FloatingWindow {
                 Text {
                     text: panelWindow.weatherUpdateTime.length > 0 ? Lang.get("weather.updated", settingsMenu.uiLanguage) + " " + panelWindow.weatherUpdateTime : ""
                     font.pixelSize: UiI.UiScale.px(11)
-                    color: settingsMenu.darkMode ? "#666" : "#999"
+                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -8245,7 +8245,7 @@ FloatingWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: modelData.tempMin + "°"
                             font.pixelSize: UiI.UiScale.px(11)
-                            color: settingsMenu.darkMode ? "#888" : "#888"
+                            color: settingsMenu.darkMode ? "#888" : "#6e6e6e"
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter

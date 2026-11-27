@@ -57,6 +57,9 @@ def update(state, payload):
             radius = number(values['radius'], 0, 20)
             gaps = number(values['gaps'], 0, 100)
             options.update({'decoration.rounding': radius, 'general.gaps_in': gaps, 'general.gaps_out': {'top': 15, 'right': gaps * 2, 'bottom': gaps * 2, 'left': gaps * 2}})
+        elif group == 'glass':
+            blur = number(values['blur'], 0, 20)
+            options.update({'decoration.blur.enabled': blur > 0, 'decoration.blur.size': max(blur, 1)})
         elif group == 'input':
             options.update({
                 'input.sensitivity': number(values['sensitivity'], -1, 1, False),
