@@ -7,7 +7,10 @@ Rectangle {
     id: quickSettings
     width: 360
     height: 340
-    radius: 12
+    topLeftRadius: 12
+    topRightRadius: 12
+    bottomLeftRadius: 0
+    bottomRightRadius: 0
     color: Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha)
     border.color: "#3a3a3f"
     border.width: 1

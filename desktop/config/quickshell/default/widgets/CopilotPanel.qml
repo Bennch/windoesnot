@@ -2711,8 +2711,8 @@ Item {
         border.width: 1
         topLeftRadius: copilotPanel.borderRadius
         topRightRadius: copilotPanel.borderRadius
-        bottomLeftRadius: 0
-        bottomRightRadius: 0
+        bottomLeftRadius: copilotPanel.borderRadius
+        bottomRightRadius: copilotPanel.borderRadius
         clip: true
 
         // Global dismiss for input context menu

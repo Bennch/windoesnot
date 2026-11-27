@@ -3265,7 +3265,6 @@ PanelWindow {
             var mx = Math.min(mouse.x, monW - menuW - 4)
             var proc = Qt.createQmlObject('import Quickshell.Io; Process {}', panelWindow)
             proc.command = ["windoesnot-bounded", "8", "bash", "-c",
-                "windoesnot-hyprctl keyword 'windowrule[tbgmenu]:size " + menuW + " " + menuH + "' ; " +
                 "windoesnot-hyprctl keyword 'windowrule[tbgmenu]:move " + Math.round(mx) + " " + (monH - 45 - menuH) + "'"]
             proc.exited.connect(function() {
                 if (requestSerial === desktopShell.contextMenuRequestSerial)
@@ -3361,7 +3360,6 @@ FloatingWindow {
         var mx = Math.max(4, Math.min(iconPos.x + iconItem.width / 2 - menuW / 2, monW - menuW - 4))
         var proc = Qt.createQmlObject('import Quickshell.Io; Process {}', panelWindow)
         proc.command = ["windoesnot-bounded", "8", "bash", "-c",
-            "windoesnot-hyprctl keyword 'windowrule[tbgmenu]:size " + menuW + " " + menuH + "' ; " +
             "windoesnot-hyprctl keyword 'windowrule[tbgmenu]:move " + Math.round(mx) + " " + (monH - 45 - menuH) + "'"]
         proc.exited.connect(function() {
             if (requestSerial === desktopShell.contextMenuRequestSerial)
@@ -3445,6 +3443,8 @@ FloatingWindow {
             bottomLeftRadius: 0
             bottomRightRadius: 0
             color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
+            border.width: 1
         }
 
         Column {
@@ -3600,7 +3600,6 @@ FloatingWindow {
         menuTop = mon.h - 45 - menuH
         var proc = Qt.createQmlObject('import Quickshell.Io; Process {}', panelWindow)
         proc.command = ["windoesnot-bounded", "8", "bash", "-c",
-            "windoesnot-hyprctl keyword 'windowrule[tbgmenu]:size " + menuW + " " + menuH + "' ; " +
             "windoesnot-hyprctl keyword 'windowrule[tbgmenu]:move " + Math.round(menuX) + " " + menuTop + "'"]
         proc.exited.connect(function() {
             if (serial === desktopShell.contextMenuRequestSerial) trayMenuWindow.visible = true
@@ -3641,6 +3640,8 @@ FloatingWindow {
             bottomLeftRadius: 0
             bottomRightRadius: 0
             color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
+            border.width: 1
         }
 
         Flickable {
@@ -3813,6 +3814,8 @@ FloatingWindow {
             bottomLeftRadius: 0
             bottomRightRadius: 0
             color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
+            border.width: 1
         }
 
         Flickable {
@@ -6172,7 +6175,7 @@ FloatingWindow {
     id: calendarWindow
     visible: false
     implicitWidth: 320
-    implicitHeight: batteryPanelLoader.item ? batteryPanelLoader.item.height : 150
+    implicitHeight: 360
     color: "transparent"
     title: "quickshell-calendar"
     screen: {
@@ -6965,6 +6968,8 @@ FloatingWindow {
             bottomLeftRadius: 0
             bottomRightRadius: 0
             color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
+            border.width: 1
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6; bottomMargin: 8 }
@@ -7346,6 +7351,8 @@ FloatingWindow {
             bottomLeftRadius: 0
             bottomRightRadius: 0
             color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
+            border.width: 1
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6 }
@@ -7474,7 +7481,6 @@ FloatingWindow {
         var mx = Math.max(4, Math.min(iconPos.x + iconItem.width / 2 - menuW / 2, monW - menuW - 4))
         var proc = Qt.createQmlObject('import Quickshell.Io; Process {}', panelWindow)
         proc.command = ["windoesnot-bounded", "8", "bash", "-c",
-            "windoesnot-hyprctl keyword 'windowrule[tbgmenu]:size " + menuW + " " + menuH + "' ; " +
             "windoesnot-hyprctl keyword 'windowrule[tbgmenu]:move " + Math.round(mx) + " " + (monH - 45 - menuH) + "'"]
         proc.exited.connect(function() {
             if (requestSerial === desktopShell.contextMenuRequestSerial)
@@ -7518,6 +7524,8 @@ FloatingWindow {
             bottomLeftRadius: 0
             bottomRightRadius: 0
             color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
+            border.width: 1
         }
         Column {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6 }
@@ -7755,6 +7763,8 @@ FloatingWindow {
             bottomLeftRadius: 0
             bottomRightRadius: 0
             color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
+            border.width: 1
         }
 
         Column {

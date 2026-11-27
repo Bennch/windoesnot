@@ -380,40 +380,49 @@ Item {
         }
 
         // Switch between the per-app mixer and the output devices (saves space)
-        Row {
+        Rectangle {
             id: tabRow
             width: parent.width
-            spacing: 6
+            height: 32
+            radius: 8
+            color: darkMode ? Qt.rgba(0.1, 0.1, 0.1, 0.5) : Qt.rgba(0.9, 0.9, 0.9, 0.8)
+            border.width: 1
+            border.color: darkMode ? Qt.rgba(0.23, 0.23, 0.23, 0.5) : Qt.rgba(0.7, 0.7, 0.7, 0.8)
 
-            Repeater {
-                model: [ { key: "audio.outputDevice", index: 0 }, { key: "audio.apps", index: 1 } ]
+            Row {
+                anchors.fill: parent
+                spacing: 6
 
-                delegate: Rectangle {
-                    width: (tabRow.width - 6) / 2
-                    height: 32
-                    radius: 8
-                    property bool active: audioPanel.tab === modelData.index
-                    color: active ? Qt.rgba(audioPanel.accentColor.r, audioPanel.accentColor.g, audioPanel.accentColor.b, 0.2)
-                                  : (tabMouse.containsMouse ? (darkMode ? Qt.rgba(0.16, 0.16, 0.16, 0.6) : Qt.rgba(0.85, 0.85, 0.85, 0.8)) : "transparent")
-                    border.width: 1
-                    border.color: active ? audioPanel.accentColor : (darkMode ? Qt.rgba(0.23, 0.23, 0.23, 0.8) : Qt.rgba(0.7, 0.7, 0.7, 0.8))
+                Repeater {
+                    model: [ { key: "audio.outputDevice", index: 0 }, { key: "audio.apps", index: 1 } ]
 
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    delegate: Rectangle {
+                        width: (tabRow.width - 6) / 2
+                        height: 32
+                        radius: 8
+                        property bool active: audioPanel.tab === modelData.index
+                        color: active ? (darkMode ? Qt.rgba(0.28, 0.28, 0.29, 0.8) : Qt.rgba(1, 1, 1, 0.85))
+                                      : (tabMouse.containsMouse ? (darkMode ? Qt.rgba(0.2, 0.2, 0.21, 0.6) : Qt.rgba(0.85, 0.85, 0.85, 0.8)) : "transparent")
+                        border.width: active ? 1 : 0
+                        border.color: active ? audioPanel.accentColor : "transparent"
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: Lang.get(modelData.key, uiLanguage)
-                        font.pixelSize: UiI.UiScale.px(12)
-                        font.weight: active ? Font.DemiBold : Font.Normal
-                        color: active ? audioPanel.accentColor : (darkMode ? "#cccccc" : "#333333")
-                    }
+                        Behavior on color { ColorAnimation { duration: 150 } }
 
-                    MouseArea {
-                        id: tabMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: audioPanel.tab = modelData.index
+                        Text {
+                            anchors.centerIn: parent
+                            text: Lang.get(modelData.key, uiLanguage)
+                            font.pixelSize: UiI.UiScale.px(12)
+                            font.weight: active ? Font.DemiBold : Font.Normal
+                            color: active ? (darkMode ? "#ffffff" : "#202124") : (darkMode ? "#cccccc" : "#333333")
+                        }
+
+                        MouseArea {
+                            id: tabMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: audioPanel.tab = modelData.index
+                        }
                     }
                 }
             }
