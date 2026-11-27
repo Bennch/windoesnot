@@ -116,6 +116,11 @@ def main():
         changes=[change for change in changes if str(change[0].relative_to(home)) in selected]
         unknown=selected-{str(change[0].relative_to(home)) for change in changes}
         if unknown:raise SystemExit('Unknown deploy target(s): '+', '.join(sorted(unknown)))
+    # The host keeps its own layout below a symlink that points nowhere (e.g. an icon theme folder
+    # linked to a directory that does not exist): creating directories there would abort the deploy.
+    def under_broken_link(target):
+        return any(parent.is_symlink() and not parent.exists() for parent in target.parents)
+    changes=[c for c in changes if not under_broken_link(c[0])]
     changes=[c for c in changes if not c[0].exists() or c[0].read_bytes()!=c[1]]
     with tempfile.TemporaryDirectory(prefix='windoesnot-host-check-') as temporary:
         candidate=Path(temporary)/'.config/hypr'
