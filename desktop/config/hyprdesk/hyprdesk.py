@@ -443,6 +443,20 @@ def save_state(global_state):
     os.replace(tmp, STATE_PATH)
     debug(f"state saved -> {STATE_PATH}")
 
+def configured_primary(monitors, default):
+    """Primary monitor as chosen in Quickshell (Settings > Monitors: primaryMonitor=NAME). GDK's first monitor is only the
+    fallback: it is not necessarily the main monitor (it was HDMI-A-1 here, so the trash went there)."""
+    try:
+        for line in QUICKSHELL_SETTINGS.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("primaryMonitor="):
+                name = line.split("=", 1)[1].strip()
+                if name and any(get_monitor_connector_name(monitors.get_item(i)) == name for i in range(monitors.get_n_items())):
+                    return name
+    except OSError:
+        pass
+    return default
+
+
 def get_monitor_connector_name(monitor: Gdk.Monitor) -> str:
     """Holt den Connector-Namen (z.B. HDMI-A-1, DP-1) aus Hyprctl.
 
@@ -4038,7 +4052,7 @@ class HyprDeskApp(Gtk.Application):
 
         # Primärmonitor-ID stabil setzen (erster Monitor der aktuellen Topologie)
         if n > 0:
-            self.primary_monitor_id = get_monitor_connector_name(monitors.get_item(0))
+            self.primary_monitor_id = configured_primary(monitors, get_monitor_connector_name(monitors.get_item(0)))
 
         # Neue MonitorWindows erstellen
         for i in range(n):
@@ -4187,7 +4201,7 @@ class HyprDeskApp(Gtk.Application):
         # Keep disconnected monitor state, including during a remote session.
 
         # Primärmonitor-ID stabil setzen (erster Monitor der aktuellen Topologie)
-        self.primary_monitor_id = get_monitor_connector_name(monitors.get_item(0))
+        self.primary_monitor_id = configured_primary(monitors, get_monitor_connector_name(monitors.get_item(0)))
 
         # Monitore initialisieren
         for i in range(n):
