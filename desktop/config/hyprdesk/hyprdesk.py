@@ -3547,9 +3547,14 @@ class MonitorWindow:
             debug(f"failed to open wallpaper settings: {e}", file=sys.stderr)
 
     def on_toggle_trash(self, action, param):
-        """Zeigt/Versteckt Papierkorb."""
-        self.show_trash = not self.show_trash
-        self.reload_icons()
+        """Zeigt/Versteckt Papierkorb auf allen Monitoren gleichzeitig (der Papierkorb liegt nur auf einem Monitor, jedes Fenster
+        hat sein eigenes Flag: wurde nur dieses Fenster umgeschaltet, blieb der Papierkorb auf dem anderen Monitor sichtbar bzw. weg)."""
+        new_value = not self.show_trash
+        windows = getattr(self.app, "windows", None) or [self]
+        for win in windows:
+            win.show_trash = new_value
+        for win in windows:
+            win.reload_icons()
 
     def _unique_desktop_path(self, base_name, suffix=""):
         """Gibt einen freien Pfad im Desktop-Ordner zurück (z.B. 'Neuer Ordner 2')."""
