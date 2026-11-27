@@ -1127,7 +1127,7 @@ Column {
                         text: Lang.get("appearance.closeButton", _lang)
                         font.pixelSize: UiI.UiScale.px(13)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: parent.width - 80
+                        width: parent.width - 70
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
@@ -1170,7 +1170,7 @@ Column {
                         text: Lang.get("appearance.maxButton", _lang)
                         font.pixelSize: UiI.UiScale.px(13)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: parent.width - 80
+                        width: parent.width - 70
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
@@ -1213,7 +1213,7 @@ Column {
                         text: Lang.get("appearance.minButton", _lang)
                         font.pixelSize: UiI.UiScale.px(13)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: parent.width - 80
+                        width: parent.width - 70
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
@@ -1376,12 +1376,13 @@ Column {
 
                 // Bar Farbe
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: Lang.get("appearance.barColor", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 60
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
@@ -1412,12 +1413,13 @@ Column {
 
                 // Bar Blur
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: Lang.get("appearance.barBlur", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 70
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
@@ -1464,12 +1466,13 @@ Column {
 
                 // Text Farbe
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: Lang.get("appearance.textColor", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 60
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
@@ -1641,12 +1644,13 @@ Column {
 
                 // Title Enabled
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: Lang.get("appearance.showTitle", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 70
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
@@ -1693,12 +1697,13 @@ Column {
 
                 // Close Button
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: "Close (X)"
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 60
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
@@ -1729,12 +1734,13 @@ Column {
 
                 // Maximize Button
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: "Maximize (□)"
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 60
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
@@ -1765,12 +1771,13 @@ Column {
 
                 // Minimize Button
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: "Minimize (—)"
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 60
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
@@ -1814,12 +1821,13 @@ Column {
 
                 // Close Button Text Color
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: "Close Text"
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 60
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
@@ -1850,12 +1858,13 @@ Column {
 
                 // Neutral Button Text Color (Max/Min)
                 Row {
+                    width: parent.width
                     spacing: 15
                     Text {
                         text: "Max/Min Text"
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
-                        width: 150
+                        width: parent.width - 60
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
