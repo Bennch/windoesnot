@@ -32,11 +32,24 @@ def js_name(node):
 def event_node(node, sys_class_input=Path('/sys/class/input')):
     base = Path(sys_class_input) / js_name(node) / 'device'
     for entry in sorted(base.glob('event*')):
-        return '/dev/input/' + entry.name
+        if entry.is_dir():
+            return '/dev/input/' + entry.name
     return None
 
 
+def is_physical(node, sys_class_input=Path('/sys/class/input')):
+    """A persistent uinput pad is not evidence of a connected controller."""
+    entry = Path(sys_class_input) / js_name(node)
+    try:
+        path = entry.resolve(strict=True)
+    except OSError:
+        return False
+    return 'virtual' not in path.parts
+
+
 def supports_rumble(node, sys_class_input=Path('/sys/class/input')):
+    if not is_physical(node, sys_class_input):
+        return False
     event = event_node(node, sys_class_input)
     if event is None:
         return False
@@ -54,10 +67,13 @@ def supports_rumble(node, sys_class_input=Path('/sys/class/input')):
         os.close(fd)
 
 
-def rumble(node, seconds=0.6):
+def rumble(node, seconds=0.4):
+    # Keep even direct CLI calls bounded; the kernel replay timer is a second stop.
+    seconds = min(max(seconds, 0.05), 0.5)
     event = event_node(node)
     if event is None or not supports_rumble(node):
         return 3
+    effect_id = None
     try:
         fd = os.open(event, os.O_RDWR | os.O_CLOEXEC)
     except OSError:
@@ -69,12 +85,20 @@ def rumble(node, seconds=0.6):
         fcntl.ioctl(fd, EVIOCSFF, effect)
         effect_id = struct.unpack_from('=h', effect, 2)[0]
         os.write(fd, struct.pack('@llHHi', 0, 0, EV_FF, effect_id, 1))
-        time.sleep(seconds + 0.1)
-        fcntl.ioctl(fd, EVIOCRMFF, effect_id)
+        time.sleep(seconds)
         return 0
     except OSError:
         return 4
     finally:
+        if effect_id is not None:
+            try:
+                os.write(fd, struct.pack('@llHHi', 0, 0, EV_FF, effect_id, 0))
+            except OSError:
+                pass
+            try:
+                fcntl.ioctl(fd, EVIOCRMFF, effect_id)
+            except OSError:
+                pass
         os.close(fd)
 
 

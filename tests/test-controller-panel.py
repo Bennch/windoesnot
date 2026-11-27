@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import struct
 from unittest import mock
 
 sys.dont_write_bytecode = True
@@ -35,14 +36,62 @@ with tempfile.TemporaryDirectory(prefix='wdn-controller-') as temp:
     (pad / 'manufacturer').write_text('Acme\n')
     (pad / 'power_supply/BAT0').mkdir(parents=True)
     (pad / 'power_supply/BAT0/capacity').write_text('87\n')
+    (pad / 'event24').mkdir()
+    virtual = base / 'devices/virtual/input/input35/js1'
+    (virtual / 'device/id').mkdir(parents=True)
+    (virtual / 'device/name').write_text('DSTX Virtual Xpad #1\n')
+    (virtual / 'device/id/bustype').write_text('0003\n')
+    (virtual / 'device/event21').mkdir()
+    (tree / 'js1').symlink_to(virtual, target_is_directory=True)
+    assert actions.is_physical('/dev/input/js0', tree)
+    assert not actions.is_physical('/dev/input/js1', tree)
+    assert actions.event_node('/dev/input/js0', tree) == '/dev/input/event24'
+    with mock.patch.object(actions.os, 'open') as opened:
+        assert not actions.supports_rumble('/dev/input/js1', tree)
+        opened.assert_not_called()
     with mock.patch.object(inventory, 'supports_rumble', return_value=False):
         devices = inventory.list_controllers(tree)
     assert devices == [{'name': 'Acme USB Gamepad', 'node': '/dev/input/js0',
                         'transport': 'usb', 'rumble': False, 'battery': 87}], devices
-    (tree / 'js1/device').mkdir(parents=True)
+    (tree / 'js2/device').mkdir(parents=True)
     assert len(inventory.list_controllers(tree)) == 1, 'hot-unplug/missing name tolerated'
     shutil.rmtree(tree / 'js0')
-    assert inventory.list_controllers(tree) == [], 'hot unplug removes icon'
+    assert inventory.list_controllers(tree) == [], 'virtual pad remains, but tray inventory is empty'
+    assert (tree / 'js1').exists(), 'virtual pad persists after physical unplug'
+
+    # Stub the event device: verify bounded replay and stop + erase in finally.
+    calls = []
+    def fake_ioctl(fd, request, arg):
+        calls.append(('ioctl', request))
+        if request == actions.EVIOCSFF:
+            assert struct.unpack_from('=H', arg, 10)[0] == 400
+            struct.pack_into('=h', arg, 2, 7)
+    def fake_write(fd, data):
+        value = struct.unpack('@llHHi', data)[-1]
+        calls.append(('write', value))
+        return len(data)
+    with mock.patch.object(actions, 'event_node', return_value='/dev/input/event24'), \
+         mock.patch.object(actions, 'supports_rumble', return_value=True), \
+         mock.patch.object(actions.os, 'open', return_value=42), \
+         mock.patch.object(actions.os, 'write', side_effect=fake_write), \
+         mock.patch.object(actions.os, 'close') as closed, \
+         mock.patch.object(actions.fcntl, 'ioctl', side_effect=fake_ioctl), \
+         mock.patch.object(actions.time, 'sleep') as slept:
+        assert actions.rumble('/dev/input/js0') == 0
+        slept.assert_called_once_with(0.4)
+        closed.assert_called_once_with(42)
+    assert calls == [('ioctl', actions.EVIOCSFF), ('write', 1),
+                     ('write', 0), ('ioctl', actions.EVIOCRMFF)], calls
+    calls.clear()
+    with mock.patch.object(actions, 'event_node', return_value='/dev/input/event24'), \
+         mock.patch.object(actions, 'supports_rumble', return_value=True), \
+         mock.patch.object(actions.os, 'open', return_value=42), \
+         mock.patch.object(actions.os, 'write', side_effect=OSError('device gone')), \
+         mock.patch.object(actions.os, 'close'), \
+         mock.patch.object(actions.fcntl, 'ioctl', side_effect=fake_ioctl), \
+         mock.patch.object(actions.time, 'sleep'):
+        assert actions.rumble('/dev/input/js0') == 4
+    assert calls == [('ioctl', actions.EVIOCSFF), ('ioctl', actions.EVIOCRMFF)], calls
 
     for bad in ('js0', '/dev/input/event0', '/tmp/js0', '/dev/input/js0/../js1', '/dev/input/jsx'):
         try:

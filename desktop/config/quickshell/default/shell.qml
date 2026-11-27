@@ -318,6 +318,7 @@ IpcHandler {
 PanelWindow {
     id: panelWindow
     property var controllerDevices: []
+    property string controllerInventorySignature: ""
 
     Timer {
         interval: 3000
@@ -334,9 +335,16 @@ PanelWindow {
             onStreamFinished: {
                 try {
                     var result = JSON.parse(text)
-                    var wasVisible = panelWindow.controllerDevices.length > 0
                     panelWindow.controllerDevices = result.controllers || []
-                    if (wasVisible !== (panelWindow.controllerDevices.length > 0))
+                    var signature = panelWindow.controllerDevices.map(function(device) { return device.node + ":" + device.name }).join(",")
+                    if (signature !== panelWindow.controllerInventorySignature) {
+                        console.info("Controller inventory:", signature || "none")
+                        panelWindow.controllerInventorySignature = signature
+                    }
+                    var iconPresent = false
+                    for (var i = 0; i < trayIconModel.count; i++)
+                        if (trayIconModel.get(i).iconType === "controller") iconPresent = true
+                    if (iconPresent !== (panelWindow.controllerDevices.length > 0))
                         panelWindow.rebuildTrayModel()
                     if (panelWindow.controllerDevices.length === 0) controllerWindow.visible = false
                 } catch (error) { console.warn("Controller inventory:", error) }
@@ -6439,7 +6447,7 @@ FloatingWindow {
             item.borderRadius = Qt.binding(function() { return settingsMenu.borderRadius })
             item.uiLanguage = Qt.binding(function() { return settingsMenu.uiLanguage })
             item.rumbleRequested.connect(function(node) {
-                Quickshell.execDetached(["python3", "-I", Qt.resolvedUrl("widgets/controller_actions.py").toString().replace("file://", ""), "rumble", node])
+                Quickshell.execDetached(["timeout", "--signal=TERM", "--kill-after=1s", "2s", "python3", "-I", Qt.resolvedUrl("widgets/controller_actions.py").toString().replace("file://", ""), "rumble", node])
             })
             item.disconnectRequested.connect(function(node) {
                 Quickshell.execDetached(["python3", "-I", Qt.resolvedUrl("widgets/controller_actions.py").toString().replace("file://", ""), "disconnect", node])

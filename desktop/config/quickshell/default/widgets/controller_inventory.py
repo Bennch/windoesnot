@@ -5,9 +5,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from controller_actions import supports_rumble
-
-_rumble_cache = {}
+from controller_actions import is_physical, supports_rumble
 
 
 def usb_label(device):
@@ -60,6 +58,12 @@ def list_controllers(sys_class_input=Path('/sys/class/input')):
             continue
         try:
             device = entry / 'device'
+            node = '/dev/input/' + entry.name
+            # Virtual pads can outlive the USB pad that feeds them. Show only
+            # physical devices so the tray reflects actual connections.
+            if not is_physical(node, sys_class_input):
+                continue
+            device_path = device.resolve(strict=True)
             name = (device / 'name').read_text(encoding='utf-8', errors='replace').strip()
             if not name:
                 continue
@@ -68,14 +72,14 @@ def list_controllers(sys_class_input=Path('/sys/class/input')):
             except OSError:
                 bustype = ''
             transport = {'0003': 'usb', '0005': 'bluetooth'}.get(bustype, 'other')
-            node = '/dev/input/' + entry.name
             if transport == 'usb':
                 name = usb_label(device) or name
-            key = (node, name)
-            if key not in _rumble_cache:
-                _rumble_cache[key] = supports_rumble(node, sys_class_input)
+            rumble = supports_rumble(node, sys_class_input)
+            battery = battery_percent(device)
+            if device.resolve(strict=True) != device_path:
+                continue
             controllers.append({'name': name, 'node': node, 'transport': transport,
-                                'rumble': _rumble_cache[key], 'battery': battery_percent(device)})
+                                'rumble': rumble, 'battery': battery})
         except OSError:
             # A device may disappear between enumeration and reading its name.
             continue
