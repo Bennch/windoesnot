@@ -2,7 +2,6 @@
 # Start the NEWEST WinDoesNot ISO in a fresh QEMU VM (UEFI, KVM) with one command.
 #
 #   ./start-latest-iso.sh                 newest ISO, fresh VM, QEMU's own GTK window
-#   ./start-latest-iso.sh --spice         SPICE viewer instead (shared clipboard)
 #   ./start-latest-iso.sh --keep          reuse the previous VM disk (e.g. after an installation)
 #   ./start-latest-iso.sh --list          show the ISOs found, newest first
 #   ./start-latest-iso.sh --iso FILE      use this ISO instead of the newest one
@@ -15,11 +14,10 @@ set -euo pipefail
 project=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$project"
 
-viewer=--gtk-display; fresh=--fresh-vm; iso=; list=false; extra=(); KEEP=3
+fresh=--fresh-vm; iso=; list=false; extra=(); KEEP=3
 while (($#)); do
     case "$1" in
-        --spice) viewer=; shift;;
-        --gtk) viewer=--gtk-display; shift;;
+        --spice|--gtk) echo "build-and-run.sh opens its GTK window by default; --spice is not available" >&2; exit 2;;
         --keep) fresh=; shift;;
         --list) list=true; shift;;
         --iso) iso=${2:?Missing ISO path}; shift 2;;
@@ -52,4 +50,4 @@ if [[ -n $fresh ]]; then
     mapfile -t old < <(find vm -maxdepth 1 -type d -name "${name}-*" -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2- | tail -n +"$KEEP")
     for d in "${old[@]}"; do [[ -n $d ]] && rm -rf -- "$d"; done
 fi
-exec ./build-and-run.sh --run-only "$iso" $fresh --vm-name "$name" $viewer "${extra[@]}"
+exec ./build-and-run.sh --run-only "$iso" $fresh --vm-name "$name" "${extra[@]}"
