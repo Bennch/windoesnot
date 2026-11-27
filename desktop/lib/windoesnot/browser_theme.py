@@ -4,9 +4,12 @@
 A browser on "System" should follow the desktop by itself, but a pinned preference or a chosen dark theme in the profile stops
 that, and a running browser reads the system setting only when it feels like it. So the desktop writes the choice into the profiles:
 
-    dark    dark browser theme, websites asked for dark
-    light   light browser theme, websites asked for light
-    system  the browser follows the system again, live (Firefox: "System" theme, websites automatic, no pinned dark flag)
+    dark    dark browser theme, websites asked for dark (fixed until changed: Firefox needs a restart to take it)
+    light   light browser theme, websites asked for light (same)
+    system  the browser follows the system by itself and LIVE, no restart (Firefox: "System" theme, websites automatic, no pinned
+            dark flag; Chromium family: mode "Device"). This is what the desktop uses: tried with clean Firefox and Chrome profiles,
+            both switch within seconds when the desktop changes its colour scheme. Pinned values in a profile are what stops it.
+    off     the managed Firefox block is removed and the Chromium family is left alone
 
 Firefox: a managed block at the end of each profile's user.js (a start applies user.js over prefs.js). Only the block is ours;
 older lines for the same preferences elsewhere in user.js are taken out (the first change keeps user.js.windoesnot-backup).
@@ -25,7 +28,7 @@ import subprocess
 BEGIN = '// >>> WinDoesNot appearance (managed, do not edit) >>>'
 END = '// <<< WinDoesNot appearance <<<'
 BACKUP = 'user.js.windoesnot-backup'
-MODES = ('dark', 'light', 'system')
+MODES = ('dark', 'light', 'system', 'off')
 VALUES = {
     'dark': {'ui.systemUsesDarkTheme': '1', 'layout.css.prefers-color-scheme.content-override': '0',
              'browser.theme.toolbar-theme': '0', 'browser.theme.content-theme': '0',
@@ -108,7 +111,7 @@ def apply_profile(profile, mode):
     user_js = Path(profile) / 'user.js'
     old = user_js.read_text(encoding='utf-8', errors='replace') if user_js.is_file() else ''
     base = strip(old)
-    new = base + render_block(mode)
+    new = base + (render_block(mode) if mode in VALUES else '')
     if new == old or (not old and not new):
         return False
     backup = Path(profile) / BACKUP
@@ -199,6 +202,8 @@ def apply_chromium_profile(profile, mode):
 def apply_chromium(mode, home=None, running=chromium_running):
     """Returns (changed profiles, browsers skipped because they are running)."""
     changed, skipped = [], []
+    if mode not in SCHEME:
+        return changed, skipped
     for name, flatpak, root in chromium_data_dirs(home):
         profile_list = chromium_profiles(root)
         if not profile_list:
@@ -212,7 +217,7 @@ def apply_chromium(mode, home=None, running=chromium_running):
 
 # ── entry points ──────────────────────────────────────────────────────────────
 def desktop_mode(home=None):
-    """dark / light / system from the desktop's own settings (settings.txt); system when the switch is off."""
+    """system (live) while the switch in Settings > Appearance is on, off when it is off."""
     home = Path(home or Path.home())
     config = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config') if home == Path.home() else home / '.config'
     values = {}
@@ -222,9 +227,7 @@ def desktop_mode(home=None):
             values[key.strip()] = value.strip()
     except OSError:
         pass
-    if values.get('browsersFollowDesktop', 'true') != 'true':
-        return 'system'
-    return 'dark' if values.get('darkMode') == 'true' else 'light'
+    return 'system' if values.get('browsersFollowDesktop', 'true') == 'true' else 'off'
 
 
 def apply(mode, home=None, notify_user=True):

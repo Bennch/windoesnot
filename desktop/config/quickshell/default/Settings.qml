@@ -155,7 +155,7 @@ FloatingWindow {
     property int windowGaps: 5
     // Glass: how see-through menus and windows are (percent, the dark theme; light themes get a little more) and how
     // strongly Hyprland blurs what lies behind them (0 = off, 20 = strongest). See i18n/Glass.qml.
-    // Browsers (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi) get the desktop's light/dark choice written into their profiles (browser theme and websites); off = browsers on System.
+    // Browsers (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi) follow the desktop's light/dark choice live: their profiles are set to "System" (no pinned values); off = profiles are left alone.
     property bool browsersFollowDesktop: true
     property int glassOpacity: 62
     property int glassBlur: 10
@@ -1457,7 +1457,6 @@ FloatingWindow {
             var targetTheme = darkMode ? gtkThemeDark : gtkThemeLight
             gtkTheme = targetTheme
             updateGtkColorScheme()
-            updateBrowserTheme()
             updateGtkSettingsIni()
             updateGhosttyColors()
             updateHyprbarsColors()
@@ -1570,7 +1569,7 @@ FloatingWindow {
     }
 
     function updateBrowserTheme() {
-        var mode = browsersFollowDesktop ? (darkMode ? "dark" : "light") : "system"
+        var mode = browsersFollowDesktop ? "system" : "off"
         var proc = Qt.createQmlObject(
             'import Quickshell.Io; Process { command: ["windoesnot-browser-theme", "' + mode + '"]; running: true }',
             settingsMenu

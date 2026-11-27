@@ -88,15 +88,25 @@ with tempfile.TemporaryDirectory() as t:
     (native / 'Default/Preferences').write_text('not json')
     assert bt.apply_chromium_profile(native / 'Default', 'dark') is False                      # a broken file is left alone
 
+    # ---- off: the Firefox block goes, the Chromium family is left alone
+    bt.firefox_running = lambda: False
+    bt.apply('dark', home, notify_user=False)
+    assert bt.BEGIN in (active / 'user.js').read_text()
+    (native / 'Default/Preferences').write_text(json.dumps({'browser': {'theme': {'color_scheme2': 2}}}))
+    result = bt.apply('off', home, notify_user=False)
+    assert bt.BEGIN not in (active / 'user.js').read_text() and 'browser.startup.homepage' in (active / 'user.js').read_text()
+    assert result['chromium'] == [], result
+    assert json.loads((native / 'Default/Preferences').read_text())['browser']['theme']['color_scheme2'] == 2
+
     # ---- auto: the desktop's own settings decide
     config = home / '.config/quickshell/default'
     config.mkdir(parents=True)
     (config / 'settings.txt').write_text('darkMode=true\n')
-    assert bt.desktop_mode(home) == 'dark'
+    assert bt.desktop_mode(home) == 'system'                    # on by default: the browsers follow live, whatever the mode is
     (config / 'settings.txt').write_text('darkMode=false\nbrowsersFollowDesktop=true\n')
-    assert bt.desktop_mode(home) == 'light'
-    (config / 'settings.txt').write_text('darkMode=true\nbrowsersFollowDesktop=false\n')
     assert bt.desktop_mode(home) == 'system'
+    (config / 'settings.txt').write_text('darkMode=true\nbrowsersFollowDesktop=false\n')
+    assert bt.desktop_mode(home) == 'off'
     try:
         bt.apply('purple', home, notify_user=False)
     except ValueError:
