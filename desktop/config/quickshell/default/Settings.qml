@@ -2505,7 +2505,7 @@ FloatingWindow {
                             height: resultColumn.implicitHeight + 16
                             radius: 6
                             color: ListView.isCurrentItem ? (darkMode ? "#2a2a2a" : "#c8c8c8")
-                                   : resultMouse.containsMouse ? (darkMode ? "#1e1e1e" : "#dedede") : "transparent"
+                                   : resultMouse.containsMouse ? (darkMode ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
 
                             Column {
                                 id: resultColumn
@@ -2587,8 +2587,8 @@ FloatingWindow {
                             height: 45
                             radius: 6
                             property bool isActive: settingsMenu.currentCategory === category
-                            color: isActive ? (darkMode ? "#2a2a2a" : "#c8c8c8")
-                                           : navMouseArea.containsMouse ? (darkMode ? "#1e1e1e" : "#dedede") : "transparent"
+                            color: isActive ? (darkMode ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.11))
+                                           : navMouseArea.containsMouse ? (darkMode ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
                             anchors.left: parent.left
                             anchors.leftMargin: 10
 
