@@ -860,6 +860,8 @@ var strings = {
 
     // === Appearance Category ===
     "appearance.mode": "Appearance Mode",
+    "appearance.browsersFollow": "Browsers follow light/dark",
+    "appearance.browsersFollowDesc": "Sets the browser theme and the website appearance (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi; Flatpak too) to match the mode. Applies when the browser starts next. Off: browsers follow the system.",
     "appearance.modeDesc": "Switch between light and dark theme",
     "appearance.gtkTheme": "GTK Theme",
     "appearance.currentActive": "Currently active:",

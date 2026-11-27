@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Make browsers follow the desktop's light/dark choice: windoesnot-browser-theme dark|light|system|auto (see browser_theme.py)."""
+from pathlib import Path
+import sys
+
+LIB = Path('/usr/lib/windoesnot')
+if not (LIB / 'browser_theme.py').is_file():
+    LIB = Path(__file__).resolve().parent.parent / 'lib/windoesnot'
+sys.path.insert(0, str(LIB))
+import browser_theme
+
+if len(sys.argv) != 2 or sys.argv[1] not in browser_theme.MODES + ('auto',):
+    print('Usage: windoesnot-browser-theme dark|light|system|auto', file=sys.stderr)
+    raise SystemExit(2)
+done = browser_theme.apply(sys.argv[1])
+print('Firefox profiles changed: %d, Chromium profiles changed: %d, browsers still running: %s'
+      % (len(done['firefox']), len(done['chromium']), ', '.join(done['skipped']) or '-'))

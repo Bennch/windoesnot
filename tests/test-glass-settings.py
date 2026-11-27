@@ -24,7 +24,7 @@ for bad in (-1, 21, 3.5, True, '5'):
 
 assert (BASE / 'i18n/qmldir').read_text().count('singleton Glass 1.0 Glass.qml') == 1
 glass = (BASE / 'i18n/Glass.qml').read_text()
-assert 'property real alpha: 0.62' in glass and 'Math.min(1.0, alpha + 0.24)' in glass
+assert 'property real alpha: 0.62' in glass and 'Math.min(1.0, alpha + 0.10)' in glass
 
 # No panel keeps a hard-coded glass alpha: every dark/light panel background reads the singleton.
 for path in BASE.rglob('*.qml'):

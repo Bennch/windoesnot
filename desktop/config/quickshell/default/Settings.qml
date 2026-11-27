@@ -155,6 +155,8 @@ FloatingWindow {
     property int windowGaps: 5
     // Glass: how see-through menus and windows are (percent, the dark theme; light themes get a little more) and how
     // strongly Hyprland blurs what lies behind them (0 = off, 20 = strongest). See i18n/Glass.qml.
+    // Browsers (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi) get the desktop's light/dark choice written into their profiles (browser theme and websites); off = browsers on System.
+    property bool browsersFollowDesktop: true
     property int glassOpacity: 62
     property int glassBlur: 10
     property bool workspaceToggleEnabled: true
@@ -932,6 +934,13 @@ FloatingWindow {
         }
     }
 
+    onFirefoxFollowsDesktopChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateBrowserTheme()
+        }
+    }
+
     onGlassOpacityChanged: {
         UiI.Glass.alpha = Math.max(0.3, Math.min(1.0, glassOpacity / 100))
         if (!isLoadingSettings) saveSettings()
@@ -1075,6 +1084,7 @@ FloatingWindow {
             'else if (key === "inactiveBorderColor") settingsMenu.inactiveBorderColor = value; ' +
             'else if (key === "borderRadius") settingsMenu.borderRadius = parseInt(value); ' +
             'else if (key === "windowGaps") settingsMenu.windowGaps = parseInt(value); ' +
+            'else if (key === "browsersFollowDesktop") settingsMenu.browsersFollowDesktop = (value === "true"); ' +
             'else if (key === "glassOpacity") settingsMenu.glassOpacity = parseInt(value); ' +
             'else if (key === "glassBlur") settingsMenu.glassBlur = parseInt(value); ' +
             'else if (key === "workspaceToggle") { ' +
@@ -1180,6 +1190,7 @@ FloatingWindow {
             'settingsMenu.updateGtkSettingsIni(); ' +
             'settingsMenu.updateGtkAccentCss(); ' +
             'settingsMenu.updateGtkColorScheme(); ' +
+            'settingsMenu.updateBrowserTheme(); ' +
             'settingsMenu.updateIconTheme(); ' +
             'settingsMenu.detectBatteryTrayDefault(); ' +
             'settingsMenu.detectGraphicsTrayDefault(); ' +
@@ -1261,6 +1272,7 @@ FloatingWindow {
                       "inactiveBorderColor=" + inactiveBorderColor + "\\n" +
                       "borderRadius=" + borderRadius + "\\n" +
                       "windowGaps=" + windowGaps + "\\n" +
+                      "browsersFollowDesktop=" + (browsersFollowDesktop ? "true" : "false") + "\\n" +
                       "glassOpacity=" + glassOpacity + "\\n" +
                       "glassBlur=" + glassBlur + "\\n" +
                       "workspaceToggle=" + (workspaceToggleEnabled ? "true" : "false") + "\\n" +
@@ -1445,6 +1457,7 @@ FloatingWindow {
             var targetTheme = darkMode ? gtkThemeDark : gtkThemeLight
             gtkTheme = targetTheme
             updateGtkColorScheme()
+            updateBrowserTheme()
             updateGtkSettingsIni()
             updateGhosttyColors()
             updateHyprbarsColors()
@@ -1554,6 +1567,14 @@ FloatingWindow {
         )
 
         updateGtkSettingsIni()
+    }
+
+    function updateBrowserTheme() {
+        var mode = browsersFollowDesktop ? (darkMode ? "dark" : "light") : "system"
+        var proc = Qt.createQmlObject(
+            'import Quickshell.Io; Process { command: ["windoesnot-browser-theme", "' + mode + '"]; running: true }',
+            settingsMenu
+        )
     }
 
     function updateGtkColorScheme() {

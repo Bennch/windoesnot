@@ -860,6 +860,8 @@ var strings = {
 
     // === Appearance Category ===
     "appearance.mode": "Erscheinungsmodus",
+    "appearance.browsersFollow": "Browser folgen hell/dunkel",
+    "appearance.browsersFollowDesc": "Setzt Browser-Design und Webseiten-Design (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi; auch als Flatpak) passend zum Erscheinungsmodus. Gilt beim nächsten Start des Browsers. Aus: Die Browser folgen dem System.",
     "appearance.modeDesc": "Wechsel zwischen hellem und dunklem Theme",
     "appearance.gtkTheme": "GTK-Theme",
     "appearance.currentActive": "Aktuell aktiv:",

@@ -75,6 +75,8 @@ var PAGES = [
   "keys": [
    "appearance.mode",
    "appearance.modeDesc",
+   "appearance.browsersFollow",
+   "appearance.browsersFollowDesc",
    "appearance.windowMode",
    "appearance.windowModeDesc",
    "appearance.tiling",
