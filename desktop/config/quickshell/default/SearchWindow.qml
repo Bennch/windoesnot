@@ -656,7 +656,7 @@ FloatingWindow {
                 if (q.length === 0) q = "."
                 fileProc.running = false
                 fileProc.command = ["bash", "-c",
-                    "if command -v fd >/dev/null 2>&1; then fd --max-results 80 " + recent + (root.filterKind === "folders" ? "--type d " : extensions ? "--type f " : "--type f --type d ") + "--ignore-case " + extensions + " --exclude .cache --exclude node_modules --exclude .git --exclude .local/share -0 -- " + JSON.stringify(q) + " \"$HOME\" 2>/dev/null | xargs -0 -r stat -c '%Y|%F|%n' 2>/dev/null; else " +
+                    "if command -v fd >/dev/null 2>&1; then fd --max-results 80 " + recent + (root.filterKind === "folders" ? "--type d " : extensions ? "--type f " : "--type f --type d ") + "--ignore-case " + extensions + " --exclude .cache --exclude node_modules --exclude .git --exclude .local/share -0 -- " + JSON.stringify(q) + " \"$HOME\" 2>/dev/null | xargs -0 -r env LC_ALL=C stat -c '%Y|%F|%n' 2>/dev/null; else " +
                     "find \"$HOME\" -maxdepth 6 \\( -type f -o -type d \\) -iname " + JSON.stringify("*" + q + "*") + " -not -path '*/.cache/*' -not -path '*/node_modules/*' -printf '%T@|%y|%p\\n' 2>/dev/null | head -80; fi"]
                 fileProc.running = true
             } else {

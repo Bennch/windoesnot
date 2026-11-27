@@ -304,7 +304,7 @@ function parseFileLines(text) {
         var path = line.slice(second + 1)
         if (path.length === 0 || path[0] !== "/") return
         var kind = line.slice(first + 1, second)
-        entries.push({path: path, isDir: kind === "directory" || kind === "d", mtime: parseFloat(line.slice(0, first)) * 1000 || 0})
+        entries.push({path: path, isDir: kind === "directory" || kind === "d" || kind === "Verzeichnis", mtime: parseFloat(line.slice(0, first)) * 1000 || 0})
     })
     return entries
 }
