@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -80,6 +81,70 @@ def executable_of(command):
     return os.path.basename(words[0])
 
 
+FIELD_CODES = re.compile(r'^(%[a-zA-Z]|@@u?|@@)$')
+
+
+def program_missing(command):
+    """True when the command line starts a program that does not exist (a pin that still says `google-chrome` on a machine that has
+    the Flatpak, a renamed binary): the taskbar entry then does nothing, while the start menu works because it starts the desktop entry."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = command.split()
+    if not words:
+        return False
+    first = words[0]
+    if '/' in first:
+        return not os.access(first, os.X_OK)
+    return shutil.which(first) is None
+
+
+def clean_exec(exec_line):
+    """The Exec line of a desktop entry as a plain command: without field codes (%u, %U, ...) and flatpak's @@ markers."""
+    try:
+        words = shlex.split(exec_line)
+    except ValueError:
+        words = exec_line.split()
+    return ' '.join(shlex.quote(w.replace('%%', '%')) for w in words if not FIELD_CODES.match(w))
+
+
+def find_desktop_for(command, name='', dirs=None):
+    """The desktop entry a stale pin stands for: its window class, desktop id (also the last part, org.x.Chrome -> chrome) or Name
+    equals the command's program or the pin's name. First match in the order of the application directories."""
+    try:
+        program = os.path.basename(shlex.split(command)[0]).lower()
+    except (ValueError, IndexError):
+        program = ''
+    wanted = {value for value in (program, (name or '').strip().lower()) if value}
+    if not wanted:
+        return None
+    for directory in dirs or applications_dirs():
+        try:
+            paths = sorted(directory.glob('*.desktop'))
+        except OSError:
+            continue
+        for path in paths:
+            entry = parse_desktop(path)
+            if not entry.get('Exec'):
+                continue
+            stem = path.stem.lower()
+            names = {entry.get('StartupWMClass', '').lower(), stem, stem.rsplit('.', 1)[-1], entry.get('Name', '').lower()}
+            if wanted & (names - {''}):
+                return path
+    return None
+
+
+def resolve(command, name='', desktop=None, dirs=None):
+    """(command, desktop path): a command whose program is missing is replaced by the Exec line of the matching desktop entry."""
+    if program_missing(command):
+        found = Path(desktop) if desktop and Path(desktop).is_file() else find_desktop_for(command, name, dirs)
+        if found:
+            cleaned = clean_exec(parse_desktop(found).get('Exec', ''))
+            if cleaned and not program_missing(cleaned):
+                return cleaned, str(found)
+    return command, desktop
+
+
 def app_keys(desktop_path=None, command='', name='', startup_class=''):
     """The lower-case names under which the app's window may show up (window class), from its desktop entry and command."""
     keys = set()
@@ -139,6 +204,7 @@ def main(argv=None):
     if desktop is None and args.name:
         found = find_desktop_by_name(args.name)
         desktop = str(found) if found else None
+    args.cmd, desktop = resolve(args.cmd, args.name, desktop)
     keys = app_keys(desktop, args.cmd, args.name)
     if keys:
         try:

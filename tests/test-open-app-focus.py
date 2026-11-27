@@ -28,6 +28,21 @@ with tempfile.TemporaryDirectory() as tmp:
     assert mod.executable_of('flatpak run --branch=stable org.example.Flat') == 'org.example.Flat'
     assert mod.executable_of('setsid nohup ghostty') == 'ghostty'
 
+    # a stale pin: the program is missing, the desktop entry (a Flatpak here) knows how to start the app
+    (apps / 'com.google.Chrome.desktop').write_text('[Desktop Entry]\nName=Google Chrome\nExec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=/app/bin/chrome --file-forwarding com.google.Chrome @@u %U @@\nStartupWMClass=google-chrome\n')
+    (apps / 'broken.desktop').write_text('[Desktop Entry]\nName=Broken\nExec=/nonexistent/program %u\n')
+    assert mod.program_missing('google-chrome') and mod.program_missing('/nonexistent/x --y') and not mod.program_missing('sh -c true')
+    assert mod.clean_exec('/usr/bin/flatpak run --command=/app/bin/chrome com.google.Chrome @@u %U @@') == '/usr/bin/flatpak run --command=/app/bin/chrome com.google.Chrome'
+    assert mod.find_desktop_for('google-chrome', 'google-chrome', [apps]) == apps / 'com.google.Chrome.desktop'   # by window class
+    assert mod.find_desktop_for('chrome', '', [apps]) == apps / 'com.google.Chrome.desktop'                      # by the id's last part
+    assert mod.find_desktop_for('nothing-like-it', 'Nothing', [apps]) is None
+    cmd, desk = mod.resolve('google-chrome', 'google-chrome', None, [apps])
+    assert cmd.startswith('/usr/bin/flatpak run') and 'com.google.Chrome' in cmd and '@@' not in cmd and '%U' not in cmd, cmd
+    assert desk == str(apps / 'com.google.Chrome.desktop')
+    assert mod.resolve('sh -c true', 'x', None, [apps]) == ('sh -c true', None)                                   # an existing program is left alone
+    assert mod.resolve('nothing-like-it', 'Nothing', None, [apps]) == ('nothing-like-it', None)                   # no entry: unchanged
+    assert mod.resolve('ghost', 'Broken', None, [apps]) == ('ghost', None)                                          # the entry's program is missing too
+
     # keys per app
     assert 'firefox' in mod.app_keys(apps / 'firefox.desktop', 'firefox')
     assert {'org.gnome.nautilus', 'nautilus'} <= mod.app_keys(apps / 'org.gnome.Nautilus.desktop', 'nautilus')
