@@ -68,8 +68,18 @@ FloatingWindow {
         if (!visible) {
             colorPaletteVisible = false
             settingsQuery = ""
+        } else {
+            focusSearchTimer.restart()
         }
         syncFocusGrab()
+    }
+
+    // The search field has the keyboard focus when the window opens (like the start menu): just type. The window must be
+    // mapped and hold the focus grab first, so the focus is taken a moment after it became visible.
+    Timer {
+        id: focusSearchTimer
+        interval: 120
+        onTriggered: if (settingsMenu.visible) searchField.forceActiveFocus()
     }
 
     property string currentCategory: "desktop"
