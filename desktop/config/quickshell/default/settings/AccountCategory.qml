@@ -6,7 +6,8 @@ import "." as Tools
 import "../i18n/Lang.js" as Lang
 import "../i18n" as UiI
 
-// Own account only: password and profile picture. Every write runs through the pkexec helper.
+// Own account: password and profile picture. All accounts: the list, and deleting another one (with confirmation; the helper checks again).
+// Every write runs through the pkexec helper.
 Item {
     id: page
     property var settingsMenu: null
@@ -85,6 +86,37 @@ Item {
         }
     }
 
+    // All local accounts (read-only list). Deleting goes through the pkexec helper, which repeats every safety check.
+    property var accountList: []
+    property var deleteTarget: null      // account record shown in the confirmation
+    property bool deleteHome: false      // also remove the personal files (/home/<name>)
+    function loadAccounts() { accountsList.running = true }
+    Process {
+        id: accountsList
+        command: ["windoesnot-accounts", "list"]
+        stdout: StdioCollector {
+            onStreamFinished: { try { page.accountList = JSON.parse(this.text) } catch (error) { page.accountList = [] } }
+        }
+    }
+    Process {
+        id: accountDelete
+        stdout: StdioCollector { id: accountDeleteOutput }
+        stderr: StdioCollector { id: accountDeleteErrors }
+        onExited: (code) => {
+            page.finish(code, accountDeleteOutput.text, accountDeleteErrors.text, "account.deleted")
+            page.loadAccounts()
+        }
+    }
+    function startDelete() {
+        if (!deleteTarget) return
+        busy = true; resultKey = ""; errorText = ""; logPath = ""
+        accountDelete.command = ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/windoesnot/system_tools.py", "account-delete",
+                                 JSON.stringify({name: deleteTarget.name, remove_home: deleteHome})]
+        deleteTarget = null; deleteHome = false
+        accountDelete.running = true
+    }
+    Component.onCompleted: loadAccounts()
+
     // Current picture for the preview, same lookup order as the start menu. Prints the
     // path (empty when none is set) and the user name for the placeholder letter.
     property string avatarSource: ""
@@ -160,6 +192,93 @@ Item {
                     onClicked: {
                         page.busy = true; page.resultKey = ""; page.errorText = ""; page.logPath = ""
                         passwordWorker.running = true
+                    }
+                }
+            }
+        }
+
+        // All accounts on this computer. Another account can be deleted here; the account in use, a logged-in one and the last
+        // administrator cannot.
+        Rectangle {
+            id: accountsCard
+            width: content.width; height: accountsContent.implicitHeight + 32
+            radius: settingsMenu ? settingsMenu.borderRadius : 10
+            color: page.dark ? "#141414" : "#f5f5f5"
+            border.width: 1; border.color: page.lineColor
+            Column {
+                id: accountsContent; x: 16; y: 16; width: parent.width - 32; spacing: 10
+                Text { width: parent.width; text: page.tr("account.allTitle"); color: page.foreground; font.pixelSize: UiI.UiScale.px(15); font.bold: true; wrapMode: Text.Wrap }
+                Note { text: page.tr("account.allHint") }
+
+                Repeater {
+                    model: page.accountList
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: accountsContent.width; height: 52
+                        radius: settingsMenu ? Math.max(4, settingsMenu.borderRadius - 2) : 8
+                        color: page.dark ? "#1e1e1e" : "#ebebeb"
+                        border.width: 1; border.color: page.lineColor
+                        Rectangle {
+                            id: initial
+                            x: 10; anchors.verticalCenter: parent.verticalCenter
+                            width: 32; height: 32; radius: 16
+                            color: page.dark ? "#2f2f2f" : "#d8d8d8"
+                            Text { anchors.centerIn: parent; text: modelData.name.charAt(0).toUpperCase(); color: page.foreground; font.pixelSize: UiI.UiScale.px(14); font.bold: true }
+                        }
+                        Column {
+                            x: 52; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 52 - delButton.width - 22; spacing: 2
+                            Text {
+                                width: parent.width; elide: Text.ElideRight; color: page.foreground; font.pixelSize: UiI.UiScale.px(13); font.bold: true
+                                text: modelData.fullname && modelData.fullname !== modelData.name ? modelData.fullname + "  (" + modelData.name + ")" : modelData.name
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight; color: page.secondary; font.pixelSize: UiI.UiScale.px(11)
+                                text: (modelData.current ? page.tr("account.you") + " · " : "") + (modelData.admin ? page.tr("account.admin") : page.tr("account.standard"))
+                                      + (modelData.logged_in && !modelData.current ? " · " + page.tr("account.loggedIn") : "")
+                                      + " · " + modelData.home
+                            }
+                        }
+                        Tools.SystemToolsButton {
+                            id: delButton
+                            settingsMenu: page.settingsMenu
+                            anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                            enabled: !page.busy && modelData.deletable
+                            visible: !modelData.current
+                            text: modelData.deletable ? page.tr("account.delete")
+                                  : (modelData.reason === "last_admin" ? page.tr("account.lastAdmin") : page.tr("account.loggedIn"))
+                            onClicked: { page.deleteHome = false; page.deleteTarget = modelData }
+                        }
+                    }
+                }
+                Note { visible: page.accountList.length === 0; text: page.tr("account.none") }
+
+                // Confirmation: the personal files stay unless the box is ticked.
+                Rectangle {
+                    visible: page.deleteTarget !== null
+                    width: parent.width; height: confirmColumn.implicitHeight + 24
+                    radius: settingsMenu ? settingsMenu.borderRadius : 10
+                    color: page.dark ? "#2a1b1b" : "#fbeaea"
+                    border.width: 1; border.color: "#e65555"
+                    Column {
+                        id: confirmColumn; x: 12; y: 12; width: parent.width - 24; spacing: 8
+                        Text {
+                            width: parent.width; wrapMode: Text.Wrap; color: page.foreground; font.pixelSize: UiI.UiScale.px(14); font.bold: true
+                            text: page.deleteTarget ? page.tr("account.confirmTitle").replace("%1", page.deleteTarget.name) : ""
+                        }
+                        Note { text: page.tr("account.confirmHint") }
+                        CheckBox {
+                            id: homeBox
+                            checked: page.deleteHome
+                            onToggled: page.deleteHome = checked
+                            text: page.deleteTarget ? page.tr("account.removeHome").replace("%1", page.deleteTarget.home) : ""
+                            contentItem: Text { leftPadding: homeBox.indicator.width + 8; text: homeBox.text; wrapMode: Text.Wrap; color: page.foreground; font.pixelSize: UiI.UiScale.px(13); verticalAlignment: Text.AlignVCenter }
+                        }
+                        Note { visible: page.deleteHome; color: "#e65555"; text: page.tr("account.removeHomeWarning") }
+                        Row {
+                            spacing: 10
+                            Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: page.tr("account.cancel"); onClicked: { page.deleteTarget = null; page.deleteHome = false } }
+                            Tools.SystemToolsButton { settingsMenu: page.settingsMenu; primary: true; enabled: !page.busy; text: page.tr("account.confirmDelete"); onClicked: page.startDelete() }
+                        }
                     }
                 }
             }

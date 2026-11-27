@@ -111,6 +111,8 @@ package_windoesnot-tools() {
     install -Dm644 desktop/lib/windoesnot/migrate.py "$pkgdir/usr/lib/windoesnot/migrate.py"
     install -Dm644 desktop/lib/windoesnot/capture.py "$pkgdir/usr/lib/windoesnot/capture.py"
     install -Dm644 desktop/lib/windoesnot/taskmgr.py "$pkgdir/usr/lib/windoesnot/taskmgr.py"
+    install -Dm644 desktop/lib/windoesnot/accounts.py "$pkgdir/usr/lib/windoesnot/accounts.py"
+    install -Dm644 desktop/lib/windoesnot/browser_theme.py "$pkgdir/usr/lib/windoesnot/browser_theme.py"
     install -Dm755 desktop/lib/windoesnot/recovery.py "$pkgdir/usr/lib/windoesnot/recovery.py"
     install -Dm755 desktop/lib/windoesnot/remove_old_os.py "$pkgdir/usr/lib/windoesnot/remove_old_os.py"
     install -Dm644 desktop/lib/windoesnot/mirror.py "$pkgdir/usr/lib/windoesnot/mirror.py"

@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""List the local user accounts as JSON (read-only): windoesnot-accounts list. Deleting goes through system_tools.py and pkexec."""
+from pathlib import Path
+import sys
+
+LIB = Path('/usr/lib/windoesnot')
+if not (LIB / 'accounts.py').is_file():
+    LIB = Path(__file__).resolve().parent.parent / 'lib/windoesnot'
+sys.path.insert(0, str(LIB))
+import json
+import accounts
+
+if sys.argv[1:] != ['list']:
+    print('Usage: windoesnot-accounts list', file=sys.stderr)
+    raise SystemExit(2)
+print(json.dumps(accounts.list_accounts()))

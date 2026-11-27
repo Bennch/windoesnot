@@ -8,6 +8,13 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">lite-mode-set</annotate>
   </action>
+  <action id="org.windoesnot.system.account-delete">
+    <description>Delete a user account</description><description xml:lang="de">Benutzerkonto löschen</description>
+    <message>Please confirm: Delete a user account</message><message xml:lang="de">Bitte bestätigen: Benutzerkonto löschen</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">account-delete</annotate>
+  </action>
   <action id="org.windoesnot.system.update-channel-set">
     <description>Change the update channel</description><description xml:lang="de">Update-Kanal ändern</description>
     <message>Please confirm: Change the update channel</message><message xml:lang="de">Bitte bestätigen: Update-Kanal ändern</message>

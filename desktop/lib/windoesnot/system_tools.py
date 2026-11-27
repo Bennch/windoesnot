@@ -851,6 +851,16 @@ def change_own_password(data):
     return {'reboot': False}
 
 
+def delete_other_account(payload):
+    """Delete another regular account (Settings > Account). The caller is the user that started pkexec; see accounts.py for the rules."""
+    raw = os.environ.get('PKEXEC_UID', '')
+    if not raw.isdigit() or not 1000 <= int(raw) < 65534:
+        raise ValueError('Only regular user accounts can delete accounts')
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import accounts
+    return accounts.delete_account(payload['name'], payload['remove_home'], int(raw), log=LOG)
+
+
 def validate_png(data):
     if type(data) is not bytes or not data.startswith(PNG_SIGNATURE) or len(data) < 64:
         raise ValueError('The picture must be a PNG image')
@@ -910,6 +920,10 @@ def validate(action, payload):
                   'drivers-configure', 'printer-service-start', 'firmware-apply') + STDIN_ACTIONS:
         if payload:
             raise ValueError('This action takes no arguments')
+    elif action == 'account-delete':
+        if (set(payload) != {'name', 'remove_home'} or type(payload['remove_home']) is not bool
+                or type(payload['name']) is not str or not re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', payload['name'])):
+            raise ValueError('Invalid account-delete payload')
     elif action == 'locale-set':
         if set(payload) != {'locale'} or payload.get('locale') not in LANGUAGE_LOCALES:
             raise ValueError('Unsupported language locale')
@@ -1216,6 +1230,8 @@ def apply(action, payload):
             command('/usr/bin/systemctl', 'disable', 'ufw.service', timeout=60)
             command('/usr/bin/ufw', '--force', 'disable', timeout=60)
         return {'reboot': False}
+    if action == 'account-delete':
+        return delete_other_account(payload)
     if action == 'password-change':
         return change_own_password(payload)
     if action == 'avatar-set':
