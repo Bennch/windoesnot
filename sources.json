@@ -25,7 +25,7 @@
   "windoesnot-device-manager": {
     "url": "https://github.com/Bennch/windoesnot-device-manager",
     "path": "device-manager",
-    "commit": "28e46a4761c853ac89fb9322781a68beb822200b",
+    "commit": "51fdb80b6f36f120992a2568aac88275fe074511",
     "upstream": "https://github.com/biglinux/biglinux-driver-manager",
     "upstream_commit": "d468eacf4e422856591ba4e24b3aef22f61b803b"
   },
@@ -57,8 +57,8 @@
   "windoesnot-graphics": {
     "url": "https://github.com/Bennch/windoesnot-graphics",
     "path": "graphics",
-    "commit": "b8d561b822b929930b86be7fac081732ae7b51e2",
+    "commit": "6a017ffc48269caae825fed722bde00cfb437ca7",
     "upstream": "https://github.com/ilya-zlobintsev/LACT",
-    "upstream_commit": "30dc182391e2c002f6f7c988e76aa477a4772aa2"
+    "upstream_commit": "9afbb07597d23a89dd35a91931af401c5b1ff3f5"
   }
 }
