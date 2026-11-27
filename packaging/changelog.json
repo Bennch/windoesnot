@@ -11,7 +11,17 @@
         "Easy Anti-Cheat: neuer Abschnitt in Einstellungen > Kernel.",
         "Store: Die AUR-Prüfung kontrolliert auch das Installationsskript.",
         "gvfs-mtp, dav1d-Unterstützung und ghostty-Terminfo im Abbild.",
-        "Die ESP wird nur weiterverwendet, wenn mindestens 480 MiB frei sind."
+        "Die ESP wird nur weiterverwendet, wenn mindestens 480 MiB frei sind.",
+        "Task-Manager (Strg+Umschalt+Esc, Strg+Alt+Entf).",
+        "Aufnahme-Overlay für Screenshots (Bereich, Fenster, Bildschirm) und Bildschirmaufnahmen: Druck, Super+Umschalt+S, Super+Umschalt+R.",
+        "Dateisicherung: optionale verschlüsselte, deduplizierende restic-Engine neben rsync.",
+        "Neue Seite Einstellungen > Sicherheit: Firewall, Updates, Sicherungen, Wiederherstellungspunkte, Verschlüsselung, Secure Boot, Sperrbildschirm und Passwort auf einen Blick.",
+        "Update-Kanäle: stable (Standard) und testing, umschaltbar unter Einstellungen > Updates.",
+        "Wiederherstellungspunkte: dauerhaft zurückrollen und die Wiederherstellung rückgängig machen; Start-Eintrag für systemd-boot, GRUB, Limine und rEFInd.",
+        "Leertaste zeigt in Dateien eine Vorschau (sushi).",
+        "GTK-Programme zeichnen auf emulierten Grafikkarten (QEMU, VMware) wieder Text.",
+        "Bluetooth: Das Standardgerät verbindet sich nach der Anmeldung auch, wenn es keinen Kopplungsschlüssel speichert (manche Lautsprecher).",
+        "Controller in der Taskleiste: Symbol und Fenster für verbundene Gamepads mit Akkustand, Rumble-Test und Trennen."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -19,7 +29,17 @@
         "Easy Anti-Cheat: new section in Settings > Kernel.",
         "Store: the AUR review also checks the install script.",
         "gvfs-mtp, dav1d support and ghostty terminfo in the image.",
-        "Reusing the ESP needs 480 MiB free."
+        "Reusing the ESP needs 480 MiB free.",
+        "Task Manager (Ctrl+Shift+Esc, Ctrl+Alt+Delete).",
+        "Capture overlay for screenshots (region, window, screen) and screen recordings: Print, Super+Shift+S, Super+Shift+R.",
+        "File backup: optional encrypted, deduplicating restic engine next to rsync.",
+        "New page Settings > Security: firewall, updates, backups, restore points, encryption, Secure Boot, lock screen and password at a glance.",
+        "Update channels: stable (default) and testing, switchable in Settings > Updates.",
+        "Restore points: permanent rollback and undo of a restore; boot entry for systemd-boot, GRUB, Limine and rEFInd.",
+        "Space bar previews a file in Files (sushi).",
+        "GTK apps draw text again on emulated graphics cards (QEMU, VMware).",
+        "Bluetooth: the default device connects after login even when it keeps no pairing key (some speakers).",
+        "Controllers in the taskbar: icon and popup for connected gamepads with battery level, rumble test and disconnect."
       ]
     },
     {

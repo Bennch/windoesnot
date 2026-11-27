@@ -608,6 +608,8 @@ var PAGES = [
    "updates.aurTitle",
    "updates.aurHint",
    "updates.aurNoHelper",
+   "updates.channelTitle",
+   "updates.channelHint",
    "updates.news",
    "updates.newsOffline",
    "updates.newsNone",
