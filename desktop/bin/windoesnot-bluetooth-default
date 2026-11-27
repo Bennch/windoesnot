@@ -2,7 +2,7 @@
 """Default Bluetooth device that connects by itself after login.
 
   windoesnot-bluetooth-default get            print the MAC address of the default device (empty when none)
-  windoesnot-bluetooth-default set <MAC>      choose the default device (it must already be paired)
+  windoesnot-bluetooth-default set <MAC>      choose the default device (it must already be paired or trusted)
   windoesnot-bluetooth-default clear          no default device
   windoesnot-bluetooth-default connect        autostart: wait for the controller, then try to connect until it works
 
@@ -54,8 +54,10 @@ def connect():
         _, show = ctl('show', timeout=8)
         if field(show, 'Powered') == 'yes':
             _, info = ctl('info', mac, timeout=8)
-            if field(info, 'Paired') != 'yes':
-                return 0                      # not paired (any more): never pair on our own
+            if field(info, 'Paired') != 'yes' and field(info, 'Trusted') != 'yes':
+                return 0                      # unknown to bluez: never pair on our own
+            # Some speakers keep no link key: bluez shows Paired: no while they are disconnected, but
+            # they stay Trusted and connect fine, so Trusted counts like Paired.
             if field(info, 'Connected') == 'yes':
                 return 0
             code, _ = ctl('connect', mac, timeout=20)

@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as t:
 S={state}
 case "$1" in
   show) echo "Controller 00:00:00:00:00:00"; echo "	Powered: $(cat $S/powered 2>/dev/null || echo yes)" ;;
-  info) echo "Device $2"; echo "	Paired: $(cat $S/paired 2>/dev/null || echo yes)"; echo "	Connected: $(cat $S/connected 2>/dev/null || echo no)" ;;
+  info) echo "Device $2"; echo "	Paired: $(cat $S/paired 2>/dev/null || echo yes)"; echo "	Trusted: $(cat $S/trusted 2>/dev/null || echo no)"; echo "	Connected: $(cat $S/connected 2>/dev/null || echo no)" ;;
   connect) n=$(cat $S/calls 2>/dev/null || echo 0); n=$((n+1)); echo $n > $S/calls; echo "$2" >> $S/connect-args
            if [ $n -ge $(cat $S/succeed-at 2>/dev/null || echo 1) ]; then exit 0; else exit 1; fi ;;
   pair|power|trust) echo "$1" >> $S/forbidden ;;
@@ -34,7 +34,10 @@ esac
     (state / 'calls').unlink(); (state / 'connected').write_text('yes')
     assert run('connect').returncode == 0 and calls() == 0, 'already connected: no connect call'
     (state / 'connected').write_text('no'); (state / 'paired').write_text('no')
-    assert run('connect').returncode == 0 and calls() == 0, 'not paired: never pairs on its own'
+    assert run('connect').returncode == 0 and calls() == 0, 'not paired and not trusted: never pairs on its own'
+    (state / 'trusted').write_text('yes'); (state / 'succeed-at').write_text('1')
+    assert run('connect').returncode == 0 and calls() == 1, 'unpaired but trusted (speaker without link key): connects'
+    (state / 'trusted').unlink(); (state / 'calls').unlink()
     (state / 'paired').write_text('yes'); (state / 'powered').write_text('no')
     assert run('connect').returncode == 0 and calls() == 0, 'controller switched off: respected'
     assert not (state / 'forbidden').exists(), 'must never pair, trust or power on'
