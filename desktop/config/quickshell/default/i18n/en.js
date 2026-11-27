@@ -1731,5 +1731,13 @@ var strings = {
     "common.cut": "Cut",
     "common.copy": "Copy",
     "common.paste": "Paste",
-    "common.selectAll": "Select All"
+    "common.selectAll": "Select All",
+    "controller.title": "Controllers",
+    "controller.devices": "Devices",
+    "controller.connected": "Connected",
+    "controller.none": "No controller connected",
+    "controller.rumble": "Rumble",
+    "controller.disconnect": "Disconnect",
+    "controller.openApp": "Open controller app",
+    "controller.tooltip": "Controllers"
 }

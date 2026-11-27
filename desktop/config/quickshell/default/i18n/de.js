@@ -1731,5 +1731,13 @@ var strings = {
     "common.cut": "Ausschneiden",
     "common.copy": "Kopieren",
     "common.paste": "Einfügen",
-    "common.selectAll": "Alles wählen"
+    "common.selectAll": "Alles wählen",
+    "controller.title": "Controller",
+    "controller.devices": "Geräte",
+    "controller.connected": "Verbunden",
+    "controller.none": "Kein Controller verbunden",
+    "controller.rumble": "Vibration",
+    "controller.disconnect": "Trennen",
+    "controller.openApp": "Controller-App öffnen",
+    "controller.tooltip": "Controller"
 }

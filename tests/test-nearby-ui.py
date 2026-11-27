@@ -51,7 +51,7 @@ ShellRoot {
   NearbyPanel { id:panel; anchors.fill:parent; service:nearbyService }
   QtObject { id:settingsMenu; property string trayOrder:"audio,network,bluetooth"; property bool weatherEnabled:false; property string weatherLocation:"tray"; property bool showDockerTray:false; property bool showOllamaTray:false; property bool showNearbyTray:true }
   ListModel { id:trayIconModel }
-  QtObject { id:panelWindow; TRAY }
+  QtObject { id:panelWindow; property var controllerDevices: []; TRAY }
   INSERT_IPC
   function check(ok,message) { if(!ok) throw new Error(message) }
   function find(o,predicate) { if(predicate(o)) return o; for(let c of(o.children||[])) {let result=find(c,predicate); if(result)return result} return null }

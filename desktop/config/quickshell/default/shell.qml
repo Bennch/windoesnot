@@ -210,7 +210,7 @@ IpcHandler {
     target: "windoesnot-panels"
     function state(): string {
         return JSON.stringify({calendar: calendarWindow.visible, audio: audioWindow.visible,
-            bluetooth: bluetoothWindow.visible, graphics: graphicsWindow.visible,
+            bluetooth: bluetoothWindow.visible, graphics: graphicsWindow.visible, controller: controllerWindow.visible,
             network: networkWindow.visible, docker: dockerWindow.visible, ollama: ollamaWindow.visible,
             start: startMenu.visible, power: powerMenu.visible, settings: settingsMenu.visible,
             search: searchWindow.visible, battery: batteryWindow.visible || batteryWindow.batteryPreload,
@@ -239,6 +239,7 @@ IpcHandler {
         else if (name === "audio") w = audioWindow
         else if (name === "bluetooth") w = bluetoothWindow
         else if (name === "graphics") w = graphicsWindow
+        else if (name === "controller") w = controllerWindow
         else if (name === "network") w = networkWindow
         else if (name === "docker") w = dockerWindow
         else if (name === "ollama") w = ollamaWindow
@@ -255,6 +256,7 @@ IpcHandler {
         audioWindow.visible = false
         bluetoothWindow.visible = false
         graphicsWindow.visible = false
+        controllerWindow.visible = false
         networkWindow.visible = false
         dockerWindow.visible = false
         ollamaWindow.visible = false
@@ -315,6 +317,32 @@ IpcHandler {
 
 PanelWindow {
     id: panelWindow
+    property var controllerDevices: []
+
+    Timer {
+        interval: 3000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: if (!controllerInventory.running) controllerInventory.running = true
+    }
+
+    Process {
+        id: controllerInventory
+        command: ["python3", "-I", Qt.resolvedUrl("widgets/controller_inventory.py").toString().replace("file://", "")]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var result = JSON.parse(text)
+                    var wasVisible = panelWindow.controllerDevices.length > 0
+                    panelWindow.controllerDevices = result.controllers || []
+                    if (wasVisible !== (panelWindow.controllerDevices.length > 0))
+                        panelWindow.rebuildTrayModel()
+                    if (panelWindow.controllerDevices.length === 0) controllerWindow.visible = false
+                } catch (error) { console.warn("Controller inventory:", error) }
+            }
+        }
+    }
     property var audioTrayItem: null
     // The file-sharing tray icon, so the taskbar drop area can tell whether a file drop hit it.
     property var nearbyTrayItem: null
@@ -1312,12 +1340,15 @@ PanelWindow {
     function rebuildTrayModel() {
         trayIconModel.clear()
         var order = settingsMenu.trayOrder.split(",")
+        if (order.indexOf("controller") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "controller")
         if (order.indexOf("nearby") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "nearby")
         if (order.indexOf("battery") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "battery")
         if (order.indexOf("graphics") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "graphics")
         for (var i = 0; i < order.length; i++) {
             var t = order[i].trim()
-            if (t === "weather") {
+            if (t === "controller") {
+                if (panelWindow.controllerDevices.length > 0) trayIconModel.append({iconType: "controller"})
+            } else if (t === "weather") {
                 if (settingsMenu.weatherEnabled && settingsMenu.weatherLocation !== "taskbar") {
                     trayIconModel.append({iconType: "weather"})
                 }
@@ -1786,6 +1817,16 @@ PanelWindow {
                             Behavior on opacity { NumberAnimation { duration: 150 } }
                         }
 
+                        Image {
+                            visible: model.iconType === "controller"
+                            anchors.centerIn: parent
+                            source: "img/Win11-dark/devices/symbolic/input-gaming-symbolic.svg"
+                            width: 20; height: 20
+                            sourceSize.width: 40; sourceSize.height: 40
+                            layer.enabled: !settingsMenu.darkMode
+                            layer.effect: MultiEffect { colorization: 1.0; colorizationColor: "#333333" }
+                        }
+
                         // Graphics icon content
                         Image {
                             visible: model.iconType === "graphics"
@@ -1975,6 +2016,7 @@ PanelWindow {
                                 else if (model.iconType === "ollama") tipText = "Ollama"
                                 else if (model.iconType === "docker") tipText = "Docker"
                                 else if (model.iconType === "graphics") tipText = Lang.get("graphics.title", settingsMenu.uiLanguage) + " · " + Lang.get("graphics.hint", settingsMenu.uiLanguage)
+                                else if (model.iconType === "controller") tipText = Lang.get("controller.tooltip", settingsMenu.uiLanguage)
                                 if (tipText.length > 0) unifiedTooltip.show(trayIconDelegate, tipText)
                             }
                             onExited: {
@@ -2035,7 +2077,14 @@ PanelWindow {
                                     }
                                     startMenu.visible = false
                                     settingsMenu.visible = false
-                                    if (model.iconType === "weather") {
+                                    if (model.iconType !== "controller") controllerWindow.visible = false
+                                    if (model.iconType === "controller") {
+                                        audioWindow.visible = false
+                                        bluetoothWindow.visible = false
+                                        networkWindow.visible = false
+                                        graphicsWindow.visible = false
+                                        controllerWindow.visible = !controllerWindow.visible
+                                    } else if (model.iconType === "weather") {
                                         panelWindow.openWeatherPopup(trayIconDelegate)
                                     } else if (model.iconType === "audio") {
                                         bluetoothWindow.visible = false
@@ -6355,6 +6404,45 @@ FloatingWindow {
             item.windowVisible = Qt.binding(function() { return batteryWindow.visible || batteryWindow.batteryPreload })
             item.darkMode = Qt.binding(function() { return settingsMenu.darkMode })
             item.uiLanguage = Qt.binding(function() { return settingsMenu.uiLanguage })
+        }
+    }
+}
+
+FloatingWindow {
+    id: controllerWindow
+    visible: false
+    implicitWidth: 320
+    implicitHeight: 340
+    color: "transparent"
+    title: "quickshell-controller"
+    Shortcut { sequence: "Escape"; onActivated: controllerWindow.visible = false }
+    screen: {
+        for (var i = 0; i < Quickshell.screens.length; i++)
+            if (Quickshell.screens[i].name === settingsMenu.primaryMonitor) return Quickshell.screens[i]
+        return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+    }
+    HyprlandFocusGrab {
+        id: controllerFocusGrab
+        windows: [controllerWindow]
+        onCleared: controllerWindow.visible = false
+    }
+    onVisibleChanged: panelWindow.syncFocusGrab(controllerFocusGrab, visible)
+    Loader {
+        anchors.fill: parent
+        active: controllerWindow.visible
+        source: "widgets/ControllerPanel.qml"
+        onLoaded: {
+            item.controllers = Qt.binding(function() { return panelWindow.controllerDevices })
+            item.darkMode = Qt.binding(function() { return settingsMenu.darkMode })
+            item.accentColor = Qt.binding(function() { return settingsMenu.accentColor })
+            item.borderRadius = Qt.binding(function() { return settingsMenu.borderRadius })
+            item.uiLanguage = Qt.binding(function() { return settingsMenu.uiLanguage })
+            item.rumbleRequested.connect(function(node) {
+                Quickshell.execDetached(["python3", "-I", Qt.resolvedUrl("widgets/controller_actions.py").toString().replace("file://", ""), "rumble", node])
+            })
+            item.disconnectRequested.connect(function(node) {
+                Quickshell.execDetached(["python3", "-I", Qt.resolvedUrl("widgets/controller_actions.py").toString().replace("file://", ""), "disconnect", node])
+            })
         }
     }
 }
