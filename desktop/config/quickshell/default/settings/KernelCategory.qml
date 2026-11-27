@@ -30,7 +30,13 @@ Item {
     width: parent ? parent.width : 650
     height: content.height
 
+    property var eacChecks: []
     function tr(key) { return Lang.get(key, _lang) }
+    function eacLabel(id) {
+        return {uefi: "kernel.eacCheckUefi", tpm2: "kernel.eacCheckTpm2", iommu_table: "kernel.eacCheckIommu",
+            secure_boot: "kernel.eacCheckSecureBoot", boot_manager: "kernel.eacCheckBootManager",
+            not_snapshot_boot: "kernel.eacCheckSnapshot", eac_tools_installed: "kernel.eacCheckTools"}[id] || "kernel.eac"
+    }
     function kernelCategory(name) {
         if (name.indexOf("-lts") >= 0) return tr("kernel.longterm")
         if (name.indexOf("-rt-") >= 0) return tr("kernel.realtime")
@@ -100,7 +106,7 @@ Item {
             .concat(["/usr/lib/windoesnot/system_tools.py", action, JSON.stringify(args)])
         worker.running = true
     }
-    Component.onCompleted: if (autoLoad) runAction("kernel-status", {})
+    Component.onCompleted: if (autoLoad) { runAction("kernel-status", {}); eacCheck.running = true }
     Process {
         id: worker
         property string operation: ""
@@ -260,6 +266,33 @@ Item {
                 onClicked: page.requestKernelChanges()
             }
         }
+        Heading { text: page.tr("kernel.eac") }
+        Note { text: page.tr("kernel.eacHint") }
+        Note { visible: page.eacChecks.length > 0; text: page.tr("kernel.eacCheck") }
+        Column {
+            width: parent.width; spacing: 4
+            Repeater {
+                model: page.eacChecks
+                Text {
+                    width: parent.width
+                    text: (modelData.ok === true ? "✓ " : modelData.ok === false ? "✗ " : "? ") + page.tr(page.eacLabel(modelData.id)) + " (" + modelData.detail + ")"
+                    color: modelData.ok === false ? "#e5534b" : page.secondary
+                    font.pixelSize: UiI.UiScale.px(13); wrapMode: Text.Wrap
+                }
+            }
+        }
+        Row {
+            width: parent.width; spacing: 12
+            ActionButton {
+                text: page.tr("kernel.eacSetup")
+                onClicked: { eacTerminal.script = "sudo eac-setup"; eacTerminal.running = true }
+            }
+            ActionButton {
+                text: page.tr("kernel.eacStatus")
+                enabled: !page.state.live
+                onClicked: { eacTerminal.script = "eac-status"; eacTerminal.running = true }
+            }
+        }
         Heading { text: page.tr("kernel.scheduler") }
         Note { text: page.tr("kernel.schedulerHint") }
         Note { visible: page.ready && !page.state.scx.supported; text: page.tr("kernel.noScx") }
@@ -312,6 +345,20 @@ Item {
                 onClicked: page.requestAction("scx-stop", {}, page.tr("kernel.confirmScxStop"))
             }
         }
+    }
+    Process {
+        id: eacCheck
+        command: ["python3", "-I", "/usr/lib/windoesnot/eac_check.py"]
+        stdout: StdioCollector { id: eacCheckOutput }
+        onExited: (code) => {
+            try { page.eacChecks = code === 0 ? JSON.parse(eacCheckOutput.text) : [] }
+            catch (error) { page.eacChecks = [] }
+        }
+    }
+    Process {
+        id: eacTerminal
+        property string script: ""
+        command: ["bash", "-c", 'T=ghostty; command -v "$T" >/dev/null 2>&1 || T=foot; setsid "$T" -e bash -lc "$1; echo; read -rp Enter" >/dev/null 2>&1 &', "terminal", script]
     }
     Tools.SystemToolsConfirm {
         id: confirmation

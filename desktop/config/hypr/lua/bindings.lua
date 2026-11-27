@@ -5,8 +5,8 @@ hl.bind("SUPER + M", hl.dsp.exit(), {}) -- legacy:274
 hl.bind("SUPER + E", hl.dsp.exec_cmd("windoesnot-file-manager --launch"), {}) -- legacy:275
 hl.bind("SUPER + V", hl.dsp.window.float({["action"]="toggle"}), {}) -- legacy:276
 hl.bind("SUPER + R", hl.dsp.global("quickshell:toggle-startmenu"), {}) -- legacy:278
-hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("gnome-system-monitor"), {}) -- legacy:279
-hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("gnome-system-monitor"), {})
+hl.bind("CTRL + ALT + Delete", hl.dsp.exec_cmd("windoesnot-taskmanager"), {}) -- legacy:279
+hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("windoesnot-taskmanager"), {})
 hl.bind("SUPER + I", hl.dsp.global("quickshell:show-settings"), {})
 hl.bind("SUPER + L", hl.dsp.exec_cmd("~/.config/quickshell/default/hyprlock/lock.sh"), {})
 hl.bind("SUPER + S", hl.dsp.exec_cmd("echo 1 > /tmp/qs-search-toggle"), {}) -- legacy:281
@@ -23,8 +23,10 @@ hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("windoesnot-accessibility zoom reset")
 hl.bind("SUPER + CTRL + O", hl.dsp.exec_cmd("windoesnot-accessibility keyboard toggle"), {})
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({["mode"]="fullscreen"}), {}) -- legacy:285
 hl.bind("SUPER + J", hl.dsp.layout("togglesplit"), {}) -- legacy:288
-hl.bind("PRINT", hl.dsp.exec_cmd("windoesnot-screenshot region"), {}) -- legacy:291
-hl.bind("SUPER + PRINT", hl.dsp.exec_cmd("windoesnot-screenshot region"), {}) -- legacy:292
+hl.bind("PRINT", hl.dsp.exec_cmd("windoesnot-capture overlay --tab screenshot"), {})
+hl.bind("SUPER + PRINT", hl.dsp.exec_cmd("windoesnot-capture screen --copy"), {})
+hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("windoesnot-capture overlay --tab screenshot"), {})
+hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("windoesnot-capture overlay --tab record"), {})
 hl.bind("SUPER + F12", hl.dsp.exec_cmd("windoesnot-hyprctl dispatch workspace 10 && sleep 0.3 && windoesnot-hyprctl dispatch workspace previous"), {}) -- legacy:295
 hl.bind("SUPER + F11", hl.dsp.exec_cmd("windoesnot-hyprctl dispatch setfloating && sleep 0.2 && windoesnot-hyprctl dispatch settiled"), {}) -- legacy:298
 hl.bind("SUPER + left", hl.dsp.focus({["direction"]="left"}), {}) -- legacy:301
