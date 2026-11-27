@@ -348,7 +348,8 @@ PanelWindow {
     property var nearbyTrayItem: null
     anchors { bottom: true; left: true; right: true }
     implicitHeight: 45
-    color: settingsMenu.darkMode ? Qt.rgba(0.11, 0.11, 0.12, 0.78) : Qt.rgba(0.95, 0.95, 0.95, 0.85)
+    // The taskbar follows the glass opacity (a little more body than the popups, which sit on top of it).
+    color: settingsMenu.darkMode ? Qt.rgba(0.11, 0.11, 0.12, Math.min(1.0, UiI.Glass.alpha + 0.16)) : Qt.rgba(0.95, 0.95, 0.95, Math.min(1.0, UiI.Glass.light + 0.13))
 
     property bool menuVisible: false
     property var taskbarApps: []

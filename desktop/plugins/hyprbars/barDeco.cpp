@@ -391,13 +391,14 @@ void CHyprBar::handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch:
 
 void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
     m_bGripPending = false;
+    // A titlebar press is compositor-owned even if focus changed before its release.
+    // Clear that press before the focus check so the next client click keeps its release.
+    if (m_bCancelledDown) {
+        info.cancelled   = true;
+        m_bCancelledDown = false;
+    }
     if (m_pWindow.lock() != Desktop::focusState()->window())
         return;
-
-    if (m_bCancelledDown)
-        info.cancelled = true;
-
-    m_bCancelledDown = false;
 
     if (m_bDraggingThis) {
         if (m_bSnapDragEventSent) {
