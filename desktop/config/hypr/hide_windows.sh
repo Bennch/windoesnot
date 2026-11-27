@@ -14,7 +14,7 @@ fi
 if $restore_needed; then
     # Restore: alle Fenster zurück auf ihre ursprünglichen Workspaces
     while IFS='|' read -r address workspace; do
-        timeout --kill-after=1 5 hyprctl dispatch movetoworkspacesilent "${workspace},address:${address}"
+        timeout --kill-after=1 5 windoesnot-hyprctl dispatch movetoworkspacesilent "${workspace},address:${address}"
     done < "$STATE_FILE"
     rm -f "$STATE_FILE"
 else
@@ -22,6 +22,6 @@ else
     rm -f "$STATE_FILE"
     timeout --kill-after=1 5 hyprctl clients -j | jq -r '.[] | select(.workspace.id > 0 and .class != "quickshell") | "\(.address)|\(.workspace.id)"' > "$STATE_FILE"
     while IFS='|' read -r address workspace; do
-        timeout --kill-after=1 5 hyprctl dispatch movetoworkspacesilent "special:minimized,address:${address}"
+        timeout --kill-after=1 5 windoesnot-hyprctl dispatch movetoworkspacesilent "special:minimized,address:${address}"
     done < "$STATE_FILE"
 fi
