@@ -2091,6 +2091,8 @@ class MonitorWindow:
                 continue  # Wird manuell als Soft-Reparent hinzugefügt (laufender Drag)
             if saved_item.get("is_trash") and not reload_from_state_only:
                 continue  # Trash wird weiter unten separat behandelt (nur im Normalmodus)
+            if saved_item.get("is_trash") and not self.show_trash:
+                continue  # "Papierkorb ausblenden": the saved position must not bring it back
 
             # Prüfen ob die Datei noch existiert (außer für Papierkorb)
             if not saved_item.get("is_trash"):
@@ -2169,7 +2171,7 @@ class MonitorWindow:
             # 1. Hier gespeichert (wurde hierhin verschoben) ODER
             # 2. Primärer Monitor UND nicht woanders gespeichert UND Show-Trash aktiviert
             show_trash_here = False
-            if trash_in_saved:
+            if trash_in_saved and self.show_trash:
                 show_trash_here = True
                 debug(f"Trash saved on this monitor")
             elif is_primary and not trash_on_other_monitor and self.show_trash:
