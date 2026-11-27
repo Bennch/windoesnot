@@ -375,7 +375,8 @@ def take_snapshot(out, runner=subprocess.run):
     if not monitors:
         raise CaptureError(tr('Kein Monitor gefunden.', 'No monitor found.'))
     windows = windows_from_hyprctl(_hyprctl_json(runner, 'clients'), monitors)
-    result = runner(['grim', str(out)], timeout=30, check=False)
+    # Level 0: the snapshot is a short-lived picture in the runtime directory; compressing it cost 0.5 s of the 0.6 s.
+    result = runner(['grim', '-l', '0', str(out)], timeout=30, check=False)
     if getattr(result, 'returncode', 1) != 0 or not out.is_file():
         raise CaptureError(tr('Bildschirm konnte nicht aufgenommen werden.', 'Could not grab the screen.'))
     scale = max(m['scale'] for m in monitors)
