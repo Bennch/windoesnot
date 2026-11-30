@@ -6,7 +6,7 @@
 # - LD_PRELOAD wird beim Starten von Programmen entfernt
 # - Layer: BOTTOM (Wallpaper bleibt sichtbar)
 
-import json, os, sys, signal, subprocess, shutil, mimetypes
+import json, os, sys, signal, subprocess, shutil, mimetypes, threading, time, zipfile
 import cairo
 from pathlib import Path
 
@@ -964,6 +964,67 @@ def clipboard_clear():
         debug(f"clipboard clear failed: {e}")
 
 
+NEARBY_ZIP_DIR = Path.home() / ".cache" / "windoesnot" / "nearby"
+NEARBY_ZIP_LIMIT = 2 * 1024 ** 3
+
+
+def prepare_nearby_paths(paths, zip_dir=None, limit=NEARBY_ZIP_LIMIT):
+    """Files go to "Share with a nearby device" as they are; a folder is packed into a ZIP first (the transfer protocol sends single
+    files, so one archive is what the other device receives). The archives live in the cache, not in /tmp (that is RAM), and
+    leftovers older than a day are removed. Raises ValueError for a folder over the limit or without files."""
+    zip_dir = Path(zip_dir) if zip_dir else NEARBY_ZIP_DIR
+    result = []
+    for path in map(str, paths):
+        if os.path.isfile(path):
+            result.append(path)
+            continue
+        if not os.path.isdir(path):
+            raise ValueError(f"not a file or folder: {path}")
+        files, total = [], 0
+        for base, _dirs, names in os.walk(path):
+            for name in names:
+                full = os.path.join(base, name)
+                if os.path.islink(full) or not os.path.isfile(full):
+                    continue
+                total += os.path.getsize(full)
+                if total > limit:
+                    raise ValueError(f"folder too large: {path}")
+                files.append(full)
+        if not files:
+            raise ValueError(f"folder has no files: {path}")
+        zip_dir.mkdir(parents=True, exist_ok=True)
+        cutoff = time.time() - 86400
+        for old in zip_dir.glob("*.zip"):
+            try:
+                if old.stat().st_mtime < cutoff:
+                    old.unlink()
+            except OSError:
+                pass
+        target = zip_dir / (os.path.basename(path.rstrip("/")) + ".zip")
+        parent = os.path.dirname(path.rstrip("/"))
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED, allowZip64=True) as archive:
+            for full in files:
+                archive.write(full, os.path.relpath(full, parent))
+        result.append(str(target))
+    return result
+
+
+def share_nearby_in_background(paths, notify=None):
+    """Pack folders (can take a moment) and hand everything to the nearby share, without blocking the desktop."""
+    def work():
+        try:
+            ready = prepare_nearby_paths(paths)
+        except (ValueError, OSError) as error:
+            debug(f"nearby share not started: {error}", file=sys.stderr)
+            try:
+                subprocess.Popen(["notify-send", "WinDoesNot", str(error)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+            return
+        subprocess.Popen(["windoesnot-nearby", "share", *ready], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    threading.Thread(target=work, daemon=True).start()
+
+
 def track_menu(app, popover):
     """Remember the open context menu of the whole desktop (one at a time) and close the one before it.
 
@@ -1423,11 +1484,11 @@ class DesktopIcon(Gtk.Box):
 
     @staticmethod
     def nearby_share_paths(icons):
-        """Paths of regular files among the icons (the LocalSend panel shares files, not folders), else []."""
+        """Paths of the files and folders among the icons (folders are packed as ZIP when sent), else []."""
         paths = []
         for icon in icons:
             path = icon.spec.get("file_path")
-            if not path or icon.spec.get("is_trash") or not os.path.isfile(path):
+            if not path or icon.spec.get("is_trash") or not (os.path.isfile(path) or os.path.isdir(path)):
                 return []
             paths.append(str(path))
         if not paths or shutil.which("windoesnot-nearby") is None:
@@ -1542,8 +1603,7 @@ class DesktopIcon(Gtk.Box):
 
         if share_paths:
             share_action = Gio.SimpleAction.new("share_nearby", None)
-            share_action.connect("activate", lambda *args, paths=share_paths: subprocess.Popen(
-                ["windoesnot-nearby", "share", *paths], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            share_action.connect("activate", lambda *args, paths=share_paths: share_nearby_in_background(paths))
             action_group.add_action(share_action)
 
         if self.is_file_icon():
