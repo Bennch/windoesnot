@@ -24,10 +24,12 @@ assert '-march=x86-64 -mtune=generic' in script and '--ask=4' in script
 assert "grep -qi 'built against'" in script, 'the build must fail when Quickshell still warns about a Qt mismatch'
 custom = (ROOT / 'iso/customize-image.sh').read_text()
 assert custom.index('build-image-nautilus.sh') < custom.index('build-image-quickshell.sh') < custom.index('build-image-packages.sh')
-build_only = (ROOT / 'iso/packages-build-only.txt').read_text().split()
-for name in ('cli11', 'qt6-shadertools', 'spirv-tools', 'vulkan-headers'):
-    assert name in build_only, name
+build_only = {line.strip() for line in (ROOT / 'iso/packages-build-only.txt').read_text().splitlines() if line.strip() and not line.startswith('#')}
+assert 'cli11' in build_only
+# Runtime dependencies of other installed packages cannot be removed after the build.
+for name in ('qt6-shadertools', 'spirv-tools', 'vulkan-headers'):
+    assert name not in build_only, name
 extra = (ROOT / 'iso/packages-extra.txt').read_text().split()
-for name in ('cmake', 'ninja', 'wayland-protocols'):
+for name in ('cmake', 'ninja', 'wayland-protocols', 'qt6-shadertools', 'spirv-tools', 'vulkan-headers'):
     assert name in extra, name
 print('PASS: the image builds Quickshell against its own Qt (exact tarball, replaces quickshell, mismatch warning fails the build)')

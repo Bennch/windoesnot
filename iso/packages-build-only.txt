@@ -20,7 +20,7 @@ gobject-introspection
 glib2-devel
 
 # windoesnot-quickshell build, tools/build-image-quickshell.sh (cmake, ninja and wayland-protocols stay in packages-extra).
+# qt6-shadertools and spirv-tools are also needed: they are runtime dependencies of qt6-5compat, qt6-quick3d, mesa and shaderc, so they
+# stay installed and must NOT be listed here (pacman -Rns refuses to remove them and the image build fails, 2026-11-30).
+# vulkan-headers stays too (vulkan-profiles requires it; a few MB). Those three are listed in packages-extra.txt.
 cli11
-qt6-shadertools
-spirv-tools
-vulkan-headers

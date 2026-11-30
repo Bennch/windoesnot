@@ -170,3 +170,7 @@ kexec-tools
 sushi
 wf-recorder
 restic
+# Needed by the windoesnot-quickshell build (tools/build-image-quickshell.sh); also runtime dependencies of Qt and Mesa packages.
+qt6-shadertools
+spirv-tools
+vulkan-headers
