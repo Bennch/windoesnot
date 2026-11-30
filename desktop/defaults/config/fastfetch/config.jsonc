@@ -1,0 +1,12 @@
+{
+  // Plain `fastfetch` shows the WinDoesNot overview (wordmark, slogan, info boxes) instead of the stock CachyOS look.
+  // windoesnot-greeting follows the accent colour and the language from the desktop settings; --force ignores the opt-out for
+  // new terminals and the "stdout is a terminal" test, because fastfetch captures the output of this command.
+  // Its own fastfetch call (-s modules --format json) replaces the module list, so this file does not call itself.
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": { "type": "none" },
+  "display": { "separator": "", "key": { "type": "none" } },
+  "modules": [
+    { "type": "command", "text": "windoesnot-greeting --force" }
+  ]
+}
