@@ -6,7 +6,7 @@
 # - LD_PRELOAD wird beim Starten von Programmen entfernt
 # - Layer: BOTTOM (Wallpaper bleibt sichtbar)
 
-import json, os, sys, signal, subprocess, shutil, mimetypes, time
+import json, os, sys, signal, subprocess, shutil, mimetypes
 import cairo
 from pathlib import Path
 
@@ -45,35 +45,12 @@ def taskbar_monitor_name(app):
     return name
 
 
-KEYLOG_FLAG = Path.home() / ".cache" / "hyprdesk" / "keylog"
-
-
-def keylog_enabled():
-    return KEYLOG_FLAG.exists()
-
-
-def keylog_name(keyval):
-    """Only the desktop's own keys are named in the diagnosis; everything else is 'other' (typed text must never end up in a log)."""
-    names = {65535: "Delete", 65288: "BackSpace", 65307: "Escape", 65470: "F2", 65293: "Return", 65421: "KP_Enter"}
-    return names.get(keyval, "other")
-
-
-def keylog(msg):
-    """Append one line to ~/.cache/hyprdesk/keylog (the file doubles as the switch for the key diagnosis)."""
-    if not KEYLOG_FLAG.exists():
-        return
-    try:
-        with open(KEYLOG_FLAG, "a") as handle:
-            handle.write(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d} {msg}\n")
-    except OSError:
-        pass
-
-
-def debug(msg):
-    """Debug-Ausgabe nur wenn DEBUG aktiviert."""
-    if DEBUG:
+def debug(msg, file=None):
+    """Debug output, only when DEBUG is on. Callers pass file=sys.stderr for error messages: those are always printed
+    (the parameter did not exist, so every error path that logged this way raised a TypeError instead)."""
+    if DEBUG or file is not None:
         try:
-            print(f"{msg}", file=sys.stderr)
+            print(f"{msg}", file=file or sys.stderr)
         except Exception:
             pass
 
@@ -987,6 +964,31 @@ def clipboard_clear():
         debug(f"clipboard clear failed: {e}")
 
 
+def track_menu(app, popover):
+    """Remember the open context menu of the whole desktop (one at a time) and close the one before it.
+
+    The menus are popovers WITHOUT autohide, i.e. without a compositor pointer/keyboard grab. With the default grab, GTK or the
+    compositor kept some state after a menu with the "New" flyout (two nested grabbing popups) was closed: Del, Esc and F2 then
+    reached nobody although the desktop reported keyboard focus (measured on the host: Hyprland got the key, the desktop did not).
+    Without a grab the keyboard focus never leaves the desktop surface, so the menu has to be dismissed by hand:
+    a click on any desktop, Esc, or the desktop losing the keyboard focus (see close_menu callers)."""
+    close_menu(app)
+    app._open_menu = popover
+    popover.connect("closed", lambda p: setattr(app, "_open_menu", None) if getattr(app, "_open_menu", None) is p else None)
+
+
+def close_menu(app):
+    menu = getattr(app, "_open_menu", None)
+    if menu is None:
+        return False
+    app._open_menu = None
+    try:
+        menu.popdown()
+    except Exception:
+        pass
+    return True
+
+
 def context_menu_css(r, g, b, border_radius, dark, glass_opacity=62):
     """CSS of the desktop context menu: light/dark, accent colour (r, g, b) and corner radius from the settings."""
     # Glass like the Quickshell popups: the glass opacity from Settings > Appearance (glassOpacity, percent); light themes get
@@ -1050,29 +1052,7 @@ def plain_menu_popover(model, action_group):
     no layout change in the main menu and cannot trigger spurious hover re-entry events.
     """
     popover = Gtk.Popover()
-    stall = {"id": None, "last": 0.0}
-
-    def stall_watch():
-        # Main-loop stall monitor (key diagnosis only): logs when the loop was blocked for more than 30 ms.
-        now = time.monotonic()
-        late = (now - stall["last"]) * 1000 - 10
-        if stall["last"] and late > 30:
-            keylog(f"menu: main loop stalled {late:.0f} ms")
-        stall["last"] = now
-        return True
-
-    def watch(start):
-        if not keylog_enabled():
-            return
-        if start and stall["id"] is None:
-            stall["last"] = time.monotonic()
-            stall["id"] = GLib.timeout_add(10, stall_watch)
-        elif not start and stall["id"] is not None:
-            GLib.source_remove(stall["id"])
-            stall["id"] = None
-
-    popover.connect("map", lambda _p: (keylog("menu: main popover mapped"), watch(True)))
-    popover.connect("unmap", lambda _p: (keylog("menu: main popover unmapped"), watch(False)))
+    popover.set_autohide(False)   # no grab: see track_menu()
     popover.add_css_class("desktop-context-menu")
     popover.set_halign(Gtk.Align.START)
     main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -1124,13 +1104,7 @@ def plain_menu_popover(model, action_group):
     def on_hover(widget, callback):
         motion = Gtk.EventControllerMotion()
 
-        def entered(*_args, widget=widget):
-            if keylog_enabled():
-                label = widget.get_first_child()
-                keylog(f"menu: pointer enters {type(widget).__name__}")
-            callback()
-
-        motion.connect("enter", entered)
+        motion.connect("enter", lambda *_args: callback())
         widget.add_controller(motion)
 
     def fill(items, box, nested=False):
@@ -1150,10 +1124,8 @@ def plain_menu_popover(model, action_group):
                 # Submenu lives in its own child popover anchored to the button — no layout change
                 # in the parent menu means no spurious hover re-entry that would cause a freeze.
                 sub = Gtk.Popover()
+                sub.set_autohide(False)   # no grab, like the main menu (a flyout with a grab inside a menu without one is dismissed by the compositor)
                 sub.set_has_arrow(False)
-                # Keep the default (autohide) flyout: a flyout without the grab broke the menu on the desktop (clicks on
-                # its items closed the whole menu). The menu may hold on to the "New" row while the flyout is open;
-                # a proper inline submenu is planned for 34.
                 sub.add_css_class("desktop-context-menu")
                 sub.set_position(Gtk.PositionType.RIGHT)
                 sub.set_offset(0, 0)
@@ -1163,19 +1135,15 @@ def plain_menu_popover(model, action_group):
                 sub.set_child(column)
                 sub.set_parent(button)
                 flyouts.append((sub, button))
-                sub.connect("closed", lambda _s, b=button: (b.remove_css_class("active"), keylog("menu: flyout closed")))
-                sub.connect("map", lambda _s: keylog("menu: flyout mapped"))
+                sub.connect("closed", lambda _s, b=button: b.remove_css_class("active"))
 
                 def show(_b=None, sub=sub, button=button):
                     cancel_hide()
                     if sub.get_visible():
                         return
                     hide_flyouts(keep=sub)
-                    started = time.monotonic()
                     sub.popup()
                     button.add_css_class("active")
-                    if keylog_enabled():
-                        keylog(f"menu: flyout popup() call took {(time.monotonic() - started) * 1000:.0f} ms")
 
                 button.connect("clicked", show)
                 on_hover(button, show)
@@ -1200,7 +1168,7 @@ def plain_menu_popover(model, action_group):
 
     fill(model, main)
     popover.set_child(main)
-    popover.connect("closed", lambda _p: (cancel_hide(), hide_flyouts()))
+    popover.connect("closed", lambda p: (cancel_hide(), hide_flyouts(), GLib.idle_add(lambda: (p.unparent() if p.get_parent() is not None else None) or False)))
     return popover
 
 
@@ -1379,7 +1347,7 @@ class DesktopIcon(Gtk.Box):
                 # Kollisionsprüfung beim Release - Icon zur freien Position verschieben
                 collision_icon = self.manager.check_collision(self, self.x, self.y)
                 if collision_icon:
-                    debug(f"collision detected at release with '{collision_icon.spec['name']}'")
+                    debug("collision detected at release; looking for a free spot")
                     # Freie Position in der Nähe suchen
                     geo = self.manager.monitor.get_geometry()
                     found_free_spot = False
@@ -1631,6 +1599,7 @@ class DesktopIcon(Gtk.Box):
 
         # Popover erstellen - am Cursor
         popover = plain_menu_popover(menu, action_group)
+        track_menu(self.manager.app, popover)
         popover.set_parent(self)
         popover.set_has_arrow(False)
         # Offset nach rechts, damit es nicht links erscheint
@@ -2098,16 +2067,21 @@ class MonitorWindow:
         self.overlay.add_controller(legacy)
         self.event_controllers.append(legacy)
 
-        # Key diagnosis (only when ~/.cache/hyprdesk/keylog exists): which desktop surface has the keyboard focus and which keys arrive.
-        if keylog_enabled():
-            seen = Gtk.EventControllerKey()
-            seen.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-            seen.connect("key-pressed", lambda _c, keyval, keycode, state, mon=self.monitor_id: keylog(
-                f"{mon}: key {keylog_name(keyval)} arrives"))
-            self.win.add_controller(seen)
-            self.event_controllers.append(seen)
-            self.win.connect("notify::is-active", lambda w, _p, mon=self.monitor_id: keylog(
-                f"{mon}: keyboard focus {'GAINED' if w.is_active() else 'lost'}"))
+        # A press anywhere on a desktop dismisses an open menu (the menus have no grab that would do it). On the window itself, in the
+        # capture phase: it runs before every other controller and sees every press (the overlay's controllers missed some).
+        dismiss = Gtk.GestureClick()
+        dismiss.set_button(0)
+        dismiss.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        dismiss.connect("pressed", lambda *_args: close_menu(self.app))
+        self.win.add_controller(dismiss)
+        self.event_controllers.append(dismiss)
+
+        def on_active_changed(win, _param):
+            if win.is_active():
+                return
+            # focus flaps (lost, regained within milliseconds) happen whenever a popup maps: only a real loss closes the menu
+            GLib.timeout_add(350, lambda: (None if self.win.is_active() else close_menu(self.app)) or False)
+        self.win.connect("notify::is-active", on_active_changed)
 
         # Keyboard-Events für DEL-Taste
         key_controller = Gtk.EventControllerKey()
@@ -2876,6 +2850,7 @@ class MonitorWindow:
         action_group.add_action(nd_action)
 
         popover = plain_menu_popover(menu, action_group)
+        track_menu(self.app, popover)
         popover.set_parent(self.event_catcher)
         popover.set_has_arrow(False)
         # GTK scrolls a menu that does not fit below the click. Grow upwards when the click is in the lower
@@ -3538,11 +3513,10 @@ class MonitorWindow:
                 cr.stroke()
 
     def on_key_pressed(self, controller, keyval, keycode, state):
-        if keylog_enabled():
-            selected = sum(1 for icon in self.icons if icon.selected)
-            keylog(f"{getattr(self, 'monitor_id', '?')}: handler key {keylog_name(keyval)}, {selected} icon(s) selected here")
         """Keyboard events: handled by this monitor's icons first; when it has nothing to do (nothing selected here), the other monitors'
         windows get the key. The keyboard focus sits on one desktop surface only, while icons may be selected on any monitor."""
+        if keyval == Gdk.KEY_Escape and close_menu(getattr(self, "app", None)):
+            return True
         if self._on_key_pressed_local(controller, keyval, keycode, state):
             return True
         app = getattr(self, "app", None)
@@ -3758,17 +3732,17 @@ class MonitorWindow:
 
     def check_collision(self, moving_icon, new_x, new_y):
         """Prüft, ob ein Icon an der neuen Position mit anderen Icons kollidieren würde."""
-        # Icon-Größe schätzen (64px Icon + Padding + Label)
-        icon_width = 100
-        icon_height = 100
+        # Only a real overlap counts: the icons are less than half a cell apart. A whole cell (100 px) as the limit moved every icon
+        # that was dropped next to another one to a "free" spot far away (the release handler crashed before it got there until 2026-11-30,
+        # so nobody noticed that the rule was too strict).
+        overlap_x = 50
+        overlap_y = 60
 
         for icon in self.icons:
             if icon is moving_icon:
                 continue
 
-            # Bounding-Box-Kollision prüfen
-            if (abs(new_x - icon.x) < icon_width and
-                abs(new_y - icon.y) < icon_height):
+            if abs(new_x - icon.x) < overlap_x and abs(new_y - icon.y) < overlap_y:
                 return True
         return False
 
