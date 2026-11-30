@@ -726,6 +726,7 @@ var strings = {
     "updates.heroNeverHint": "Verbinde den Computer mit dem Internet und suche nach Updates.",
     "updates.onlyWdn": "Nur WinDoesNot aktualisieren",
     "updates.updateNow": "Jetzt aktualisieren",
+    "updates.chwdHint": "Hinweis für NVIDIA-Grafik: Dieses Update bringt einen neuen Weg mit, wie CachyOS die NVIDIA-Treiber früh lädt. Führe danach einmal im Terminal sudo chwd -a -f aus und starte neu.",
     "updates.afterReboot": "Danach ist ein Neustart nötig.",
     "updates.afterRelogin": "Danach einmal ab- und wieder anmelden.",
     "updates.oneStep": "Alles wird gemeinsam in einem Schritt aktualisiert, damit das System zusammenpasst.",

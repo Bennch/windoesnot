@@ -101,6 +101,12 @@ Column {
         "windoesnot-components", "windoesnot-store", "windoesnot-audio", "windoesnot-network",
         "windoesnot-bluetooth", "windoesnot-device-manager", "windoesnot-device-manager-core", "windoesnot-graphics"]
     property var installedWdn: ({})
+    // CachyOS November 2026: cachyos-drm-awaiter replaces the early KMS setup and nvidia-module-loader. Existing installations with an
+    // NVIDIA driver must apply the driver profiles again after that update (sudo chwd -a -f). A fresh installation does not: the
+    // installer applies the profiles itself. The hint therefore shows only while the awaiter is not installed yet (installedWdn also
+    // holds these two names; wdnRows only reads wdnPackageNames).
+    readonly property var driverProbeNames: ["nvidia-utils", "cachyos-drm-awaiter"]
+    readonly property bool chwdHint: !!installedWdn["nvidia-utils"] && !installedWdn["cachyos-drm-awaiter"]
     readonly property var wdnRows: {
         var rows = []
         for (var i = 0; i < wdnPackageNames.length; i++) {
@@ -220,7 +226,7 @@ Column {
     // `pacman -Q` reads only /var/lib/pacman/local; missing packages are skipped.
     Process {
         id: wdnPkgProc
-        command: ["sh", "-c", 'pacman -Q "$@" 2>/dev/null; exit 0', "sh"].concat(updatesPage.wdnPackageNames)
+        command: ["sh", "-c", 'pacman -Q "$@" 2>/dev/null; exit 0', "sh"].concat(updatesPage.wdnPackageNames).concat(updatesPage.driverProbeNames)
         stdout: StdioCollector {
             onStreamFinished: {
                 var map = {}
@@ -298,6 +304,12 @@ Column {
                     visible: updateCount > 0 && (needsReboot || needsRelogin)
                     width: parent.width; wrapMode: Text.WordWrap
                     text: needsReboot ? Lang.get("updates.afterReboot", _lang) : Lang.get("updates.afterRelogin", _lang)
+                    font.pixelSize: UiI.UiScale.px(12); color: warnColor
+                }
+                Text {
+                    visible: updateCount > 0 && chwdHint
+                    width: parent.width; wrapMode: Text.WordWrap
+                    text: Lang.get("updates.chwdHint", _lang)
                     font.pixelSize: UiI.UiScale.px(12); color: warnColor
                 }
                 Text {

@@ -726,6 +726,7 @@ var strings = {
     "updates.heroNeverHint": "Connect to the internet and check for updates.",
     "updates.onlyWdn": "Update WinDoesNot only",
     "updates.updateNow": "Update now",
+    "updates.chwdHint": "Note for NVIDIA graphics: this update brings a new way CachyOS loads the NVIDIA drivers early. Afterwards run sudo chwd -a -f once in a terminal and restart.",
     "updates.afterReboot": "A restart is needed afterwards.",
     "updates.afterRelogin": "Log out and back in afterwards.",
     "updates.oneStep": "Everything is updated together in one step so the system stays consistent.",

@@ -1,0 +1,45 @@
+# Quickshell built inside the image against the image's own Qt. Recipe derived from Arch Linux's quickshell 0.3.2-1 (same source tarball,
+# same checksum). Why: Quickshell uses Qt private APIs and warns "built against Qt X but the system has Qt Y ... likely to cause crashes"
+# whenever the Qt patch level differs from the one it was built with. On 2026-11-30 Arch and CachyOS shipped Qt 6.12.1 with a Quickshell
+# built in October against 6.12.0 and neither had rebuilt it after a week, so the image builds its own (like the Files and the plugins).
+pkgname=windoesnot-quickshell
+pkgver=0.3.2
+pkgrel=1
+pkgdesc='Quickshell (QtQuick desktop shell toolkit) built against the Qt of the WinDoesNot image'
+arch=(x86_64)
+url='https://git.outfoxxed.me/quickshell/quickshell'
+license=(LGPL-3.0-only)
+provides=("quickshell=$pkgver")
+conflicts=(quickshell)
+depends=(cpptrace libcpptrace.so
+         glibc hicolor-icon-theme
+         jemalloc libjemalloc.so
+         libdrm libgcc libgcc_s.so
+         libglvnd libEGL.so libOpenGL.so
+         libpipewire libpipewire-0.3.so
+         libstdc++ libstdc++.so
+         libxcb mesa pam libpam.so polkit
+         qt6-base qt6-declarative qt6-svg qt6-wayland
+         wayland libwayland-client.so)
+makedepends=(cli11 cmake ninja qt6-shadertools spirv-tools vulkan-headers wayland-protocols)
+options=(!lto)
+source=("quickshell-$pkgver.tar.gz")
+sha256sums=('f14115a73c9fff6aa6399f924b632e88c3ce2cead2657f814a7825341f35baad')
+
+build() {
+	cd quickshell
+	cmake -G Ninja -B build -W no-dev \
+		-D CMAKE_BUILD_TYPE=Release \
+		-D DISTRIBUTOR='WinDoesNot' \
+		-D DISTRIBUTOR_DEBUGINFO_AVAILABLE=No \
+		-D CRASH_REPORTER=Off \
+		-D CMAKE_INSTALL_PREFIX=/usr \
+		-D INSTALL_QML_PREFIX=lib/qt6/qml
+	cmake --build build
+}
+
+package() {
+	cd quickshell
+	DESTDIR="$pkgdir" cmake --install build
+	install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE
+}

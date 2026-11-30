@@ -18,3 +18,9 @@ python-jinja
 # Files (Nautilus) build, tools/build-image-nautilus.sh (meson, blueprint-compiler and appstream are listed above or in packages-extra).
 gobject-introspection
 glib2-devel
+
+# windoesnot-quickshell build, tools/build-image-quickshell.sh (cmake, ninja and wayland-protocols stay in packages-extra).
+cli11
+qt6-shadertools
+spirv-tools
+vulkan-headers
