@@ -35,6 +35,12 @@ with tempfile.TemporaryDirectory(prefix='windoesnot-trash-test-') as temp:
             saved = json.loads((Path(temp) / 'icons.json').read_text())
             assert saved['monitors']['DP-1']['icons'] == [trash]
 
+            english_trash = {**trash, 'name': 'Trash'}
+            english_state = {'monitors': {'DP-1': {'icons': [english_trash]}}}
+            english_monitor = SimpleNamespace(monitor_id='DP-1', icons=[], global_state=english_state)
+            hd.MonitorWindow.save_monitor_state(english_monitor)
+            assert english_state['monitors']['DP-1']['icons'] == [english_trash], 'hidden English Trash must retain its position'
+
         class FakeIcon:
             def __init__(self, manager, item, pos):
                 self.spec = item
