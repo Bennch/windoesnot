@@ -7054,7 +7054,7 @@ FloatingWindow {
                 }
             }
 
-            // System (Terminal + fastfetch)
+            // System (terminal with the WinDoesNot overview)
             Rectangle {
                 width: parent.width; height: 36; radius: settingsMenu.borderRadius
                 property bool hovered: false
@@ -7073,7 +7073,8 @@ FloatingWindow {
                         var term = settingsMenu.defaultTerminal.length > 0
                             ? settingsMenu.defaultTerminal
                             : "ghostty"
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["bash", "-c", "' + term + ' -e bash -c \\"fastfetch; exec bash\\" & disown"]; running: true }', powerMenu)
+                        // Our own system overview (wordmark and info boxes), not the stock fastfetch with the CachyOS logo.
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["bash", "-c", "' + term + ' -e bash -c \\"windoesnot-greeting --force; exec bash\\" & disown"]; running: true }', powerMenu)
                     }
                 }
             }

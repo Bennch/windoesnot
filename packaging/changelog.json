@@ -45,7 +45,8 @@
         "„Mit Gerät in der Nähe teilen“ im Desktop-Menü legt die gewählten Dateien jetzt wirklich in das Panel „In der Nähe teilen“.",
         "Taskleisten-Fenster (Teilen, Kalender, Akku und weitere) öffnen sofort auf dem Hauptmonitor und blitzen nicht mehr kurz auf dem Monitor auf, auf dem der Mauszeiger steht.",
         "Das Musik-Panel am oberen Rand ist oben eckig und nur unten abgerundet.",
-        "Fenster verstecken und zurückholen (Taskleiste, App-Menü, Vorschau, Start-Orb, Store-Knopf) läuft über ein gemeinsames, geprüftes Skript: Es wiederholt verlorene Schritte und kommt auch mit Arbeitsbereichen ohne Nummer zurecht. Der Eintrag „Desktop anzeigen“ im Orb-Menü startete das Skript wegen eines Fehlers im Aufruf nie."
+        "Fenster verstecken und zurückholen (Taskleiste, App-Menü, Vorschau, Start-Orb, Store-Knopf) läuft über ein gemeinsames, geprüftes Skript: Es wiederholt verlorene Schritte und kommt auch mit Arbeitsbereichen ohne Nummer zurecht. Der Eintrag „Desktop anzeigen“ im Orb-Menü startete das Skript wegen eines Fehlers im Aufruf nie.",
+        "Start-Orb, „System“: öffnet die WinDoesNot-Übersicht (Wortmarke und Infokästen) statt des Standard-fastfetch mit dem CachyOS-Logo."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -87,7 +88,8 @@
         "\"Share with a nearby device\" in the desktop menu now really puts the chosen files into the \"Share nearby\" panel.",
         "Taskbar windows (share, calendar, battery and others) open on the main monitor right away and no longer flash on the monitor that has the pointer.",
         "The music panel at the top edge is square at the top and rounded only at the bottom.",
-        "Hiding and restoring windows (taskbar, app menu, preview, start orb, store button) goes through one shared, checked script: it repeats lost steps and copes with workspaces that have no number. The \"Show desktop\" entry in the orb menu never started the script because of an error in its call."
+        "Hiding and restoring windows (taskbar, app menu, preview, start orb, store button) goes through one shared, checked script: it repeats lost steps and copes with workspaces that have no number. The \"Show desktop\" entry in the orb menu never started the script because of an error in its call.",
+        "Start orb, \"System\": opens the WinDoesNot overview (wordmark and info boxes) instead of the stock fastfetch with the CachyOS logo."
       ]
     },
     {

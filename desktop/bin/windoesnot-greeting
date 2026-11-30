@@ -120,7 +120,9 @@ def box(title, items, accent, grey):
 
 def main():
     prefs = preferences()
-    if (Path.home() / '.config/windoesnot/no-greeting').exists() or not sys.stdout.isatty() or not shutil.which('fastfetch'):
+    # --force (the System entry of the start orb): the user asked for it, so the opt-out for new terminals does not apply.
+    force = '--force' in sys.argv[1:]
+    if (not force and (Path.home() / '.config/windoesnot/no-greeting').exists()) or not sys.stdout.isatty() or not shutil.which('fastfetch'):
         return
     lang = 'de' if (prefs.get('uiLanguage') or os.environ.get('LANG', 'en'))[:2] == 'de' else 'en'
     accent, grey, light = rgb(prefs.get('accentColor')), (110, 110, 110), (244, 241, 235)
