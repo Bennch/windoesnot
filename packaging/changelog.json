@@ -40,7 +40,8 @@
         "Installation mit systemd-boot: Das neue System startet direkt in WinDoesNot und nicht mehr beim ersten Start im Wiederherstellungsmenü.",
         "Menüs und Panels mit Milchglas: Der unscharfe Hintergrund folgt jetzt genau der Form (keine eckigen Zipfel mehr hinter den runden Ecken).",
         "Eigenschaften-Fenster der Dateien ohne doppelte Fensterknöpfe.",
-        "Desktop: „Mit Gerät in der Nähe teilen“ gibt es auch für Ordner (als ZIP, bis 2 GB)."
+        "Desktop: „Mit Gerät in der Nähe teilen“ gibt es auch für Ordner (als ZIP, bis 2 GB).",
+        "„Desktop anzeigen“ (Knopf ganz rechts) blendet auch Fenster aus, deren Arbeitsbereich keine Nummer hat (zum Beispiel auf dem Hauptmonitor) und holt sie wieder zurück."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -77,7 +78,8 @@
         "Installation with systemd-boot: the new system starts straight into WinDoesNot instead of the recovery menu on its first boot.",
         "Glass menus and panels: the blurred background now follows their exact shape (no square corners behind the rounded ones).",
         "File properties window without a second set of window buttons.",
-        "Desktop: \"Share with a nearby device\" also works for folders (as a ZIP, up to 2 GB)."
+        "Desktop: \"Share with a nearby device\" also works for folders (as a ZIP, up to 2 GB).",
+        "\"Show desktop\" (button at the far right) also hides windows whose workspace has no number (for example on the main monitor) and brings them back."
       ]
     },
     {
