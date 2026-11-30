@@ -3453,6 +3453,23 @@ class MonitorWindow:
                 cr.stroke()
 
     def on_key_pressed(self, controller, keyval, keycode, state):
+        """Keyboard events: handled by this monitor's icons first; when it has nothing to do (nothing selected here), the other monitors'
+        windows get the key. The keyboard focus sits on one desktop surface only, while icons may be selected on any monitor."""
+        if self._on_key_pressed_local(controller, keyval, keycode, state):
+            return True
+        app = getattr(self, "app", None)
+        if app is None or getattr(app, "_forwarding_key", False):
+            return False
+        app._forwarding_key = True
+        try:
+            for win in getattr(app, "windows", []):
+                if win is not self and win._on_key_pressed_local(controller, keyval, keycode, state):
+                    return True
+        finally:
+            app._forwarding_key = False
+        return False
+
+    def _on_key_pressed_local(self, controller, keyval, keycode, state):
         """Handler für Tastatur-Events (DEL-Taste, Strg+C/X/V)."""
         # Strg+C / Strg+X / Strg+V -- nicht waehrend des Umbenennens (dort gehoert das dem Textfeld)
         if (state & Gtk.accelerator_get_default_mod_mask()) == Gdk.ModifierType.CONTROL_MASK:

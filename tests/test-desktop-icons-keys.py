@@ -38,4 +38,19 @@ assert press(Gdk.KEY_Escape) is True and not a.selected and not b.selected, 'Esc
 assert press(Gdk.KEY_Escape) is False, 'Esc without a selection is not handled'
 a.selected = True
 assert press(Gdk.KEY_F2) is True and a.renamed
-print('PASS: Ctrl+A, Esc and F2 on the desktop icons')
+# Two monitors: the keyboard focus sits on one desktop surface, the selection may be on the other one. The key must reach it.
+other = object.__new__(module.MonitorWindow)
+c, d = Icon('c'), Icon('d')
+other.icons = [c, d]; other._icon_being_renamed = None
+other.selection_area = type('Area', (), {'queue_draw': lambda self: None})()
+app = type('App', (), {})()
+app.windows = [window, other]
+window.app = app; other.app = app
+a.selected = False
+c.selected = d.selected = True
+assert window.on_key_pressed(None, Gdk.KEY_Escape, 0, 0) is True, 'Esc is forwarded to the other monitor'
+assert not c.selected and not d.selected, 'Esc clears the selection on the other monitor too'
+assert window.on_key_pressed(None, Gdk.KEY_Escape, 0, 0) is False, 'nothing selected anywhere: not handled, no endless forwarding'
+d.selected = True
+assert window.on_key_pressed(None, Gdk.KEY_F2, 0, 0) is True and d.renamed, 'F2 renames the single selected icon of the other monitor'
+print('PASS: Ctrl+A, Esc and F2 on the desktop icons (also across two monitors)')
