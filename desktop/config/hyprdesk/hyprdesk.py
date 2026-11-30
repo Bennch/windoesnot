@@ -3734,9 +3734,9 @@ class MonitorWindow:
     def save_monitor_state(self):
         icons = [icon.to_dict() for icon in self.icons]
         # A hidden trash is not in self.icons: keep its remembered position, otherwise hide + show put it somewhere else.
-        if not any(i.get("name") == "Papierkorb" for i in icons):
+        if not any(i.get("is_trash") for i in icons):
             old = self.global_state.get("monitors", {}).get(self.monitor_id, {}).get("icons", [])
-            icons += [i for i in old if i.get("name") == "Papierkorb"]
+            icons += [i for i in old if i.get("is_trash")]
         self.global_state.setdefault("monitors", {})[self.monitor_id] = {"icons": icons}
         save_state(self.global_state)
 
