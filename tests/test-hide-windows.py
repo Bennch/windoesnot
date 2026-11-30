@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Run show-desktop against PATH stubs and a fixture state file."""
+"""Show desktop toggle against a small compositor simulator (PATH stubs): hide, restore, windows on a workspace without an id,
+lost dispatches (must be repeated), windows closed meanwhile, a window that never moves (state kept for the next click)."""
 import json
 import os
 import subprocess
@@ -11,72 +12,100 @@ SOURCE = ROOT / 'desktop/config/hypr/hide_windows.sh'
 with tempfile.TemporaryDirectory(prefix='windoesnot-show-desktop-') as tmp:
     work = Path(tmp)
     state = work / 'hidden-windows'
-    # The production script fixes its state path in /tmp; only redirect that
-    # literal in a temporary copy, so the host's live state is never touched.
+    # The production script fixes its state path in /tmp; only redirect that literal in a temporary copy.
     script = work / 'hide_windows.sh'
     script.write_text(SOURCE.read_text().replace('/tmp/hyprdesk_hidden_windows', str(state)))
-    clients = work / 'clients.json'
-    clients.write_text(json.dumps([
-        {'address': '0xabc', 'class': 'foot', 'workspace': {'id': 2, 'name': '2'}},
-        {'address': '0xdef', 'class': 'quickshell', 'workspace': {'id': 2, 'name': '2'}},
-    ]))
-    log = work / 'dispatch.jsonl'
-    bin_dir = work / 'bin'
-    bin_dir.mkdir()
+    clients, monitors = work / 'clients.json', work / 'monitors.json'
+    fail_once, fail_always, log = work / 'fail-once', work / 'fail-always', work / 'dispatch.log'
+    bin_dir = work / 'bin'; bin_dir.mkdir()
     hyprctl = bin_dir / 'hyprctl'
     hyprctl.write_text('#!/bin/sh\n[ "$2" = -j ] || exit 2\ncase "$1" in clients) cat "$TEST_CLIENTS";; monitors) cat "$TEST_MONITORS";; *) exit 2;; esac\n')
     hyprctl.chmod(0o755)
     dispatcher = bin_dir / 'windoesnot-hyprctl'
     dispatcher.write_text('''#!/usr/bin/env python3
 import json, os, sys
-with open(os.environ['TEST_DISPATCH_LOG'], 'a') as f:
-    f.write(json.dumps(sys.argv[1:]) + '\\n')
+from pathlib import Path
+_, name, argument = sys.argv[1:4]
+target, address = argument.split(',address:')
+with open(os.environ['TEST_LOG'], 'a') as f: f.write(json.dumps([target, address]) + '\\n')
+once, always = Path(os.environ['TEST_FAIL_ONCE']), Path(os.environ['TEST_FAIL_ALWAYS'])
+if always.exists() and address in always.read_text().split(): sys.exit(0)           # accepted but nothing happens
+if once.exists() and address in once.read_text().split():
+    once.write_text(' '.join(a for a in once.read_text().split() if a != address)); sys.exit(0)   # lost once
+path = Path(os.environ['TEST_CLIENTS']); data = json.loads(path.read_text())
+for c in data:
+    if c['address'] == address:
+        c['workspace'] = ({'id': -99, 'name': target} if target.startswith('special:') else {'id': int(target), 'name': target})
+path.write_text(json.dumps(data))
 ''')
     dispatcher.chmod(0o755)
-    env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'],
-           'TEST_CLIENTS': str(clients), 'TEST_DISPATCH_LOG': str(log), 'TEST_MONITORS': str(work / 'monitors.json')}
-    (work / 'monitors.json').write_text(json.dumps([{'id': 0, 'activeWorkspace': {'id': 2}}, {'id': 2, 'activeWorkspace': {'id': 1}}]))
+    env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'], 'XDG_RUNTIME_DIR': str(work),
+           'TEST_CLIENTS': str(clients), 'TEST_MONITORS': str(monitors), 'TEST_LOG': str(log),
+           'TEST_FAIL_ONCE': str(fail_once), 'TEST_FAIL_ALWAYS': str(fail_always)}
 
-    def run():
-        subprocess.run(['bash', str(script)], env=env, check=True, capture_output=True, text=True)
+    def run(check=True):
+        return subprocess.run(['bash', str(script)], env=env, check=check, capture_output=True, text=True)
 
+    def where():
+        return {c['address']: c['workspace'].get('name') for c in json.loads(clients.read_text())}
+
+    def reset(items, monitor_workspaces=((0, 2), (1, 3), (2, 1))):
+        clients.write_text(json.dumps(items))
+        monitors.write_text(json.dumps([{'id': m, 'activeWorkspace': {'id': w}} for m, w in monitor_workspaces]))
+        for f in (state, fail_once, fail_always, log):
+            f.unlink(missing_ok=True)
+
+    def client(address, cls, workspace, monitor=0):
+        return {'address': address, 'class': cls, 'mapped': True, 'monitor': monitor, 'workspace': workspace}
+
+    # 1. hide + restore, quickshell untouched
+    reset([client('0xabc', 'foot', {'id': 2, 'name': '2'}), client('0xdef', 'quickshell', {'id': 2, 'name': '2'})])
     run()
-    assert state.read_text() == '0xabc|2|0\n'
-    assert [json.loads(line) for line in log.read_text().splitlines()] == [
-        ['dispatch', 'movetoworkspacesilent', 'special:minimized,address:0xabc']]
-
-    clients.write_text(json.dumps([{'address': '0xabc', 'class': 'foot',
-                                    'workspace': {'id': -99, 'name': 'special:minimized'}}]))
+    assert where() == {'0xabc': 'special:minimized', '0xdef': '2'} and state.read_text() == '0xabc|2|0\n'
     run()
-    assert not state.exists()
-    assert json.loads(log.read_text().splitlines()[-1]) == [
-        'dispatch', 'movetoworkspacesilent', '2,address:0xabc']
+    assert where() == {'0xabc': '2', '0xdef': '2'} and not state.exists()
 
-    # An empty leftover state must start a new hide pass, not consume the click.
+    # 2. an empty leftover state must start a hide pass, not consume the click
     state.touch()
-    clients.write_text(json.dumps([{'address': '0xabc', 'class': 'foot',
-                                    'workspace': {'id': 2, 'name': '2'}}]))
     run()
-    assert state.read_text() == '0xabc|2|0\n'
-    assert json.loads(log.read_text().splitlines()[-1]) == [
-        'dispatch', 'movetoworkspacesilent', 'special:minimized,address:0xabc']
+    assert where()['0xabc'] == 'special:minimized' and state.read_text() == '0xabc|2|0\n'
+    run()
 
-    # Main monitor whose workspace has no id (Hyprland showed "undefined"): its windows must be hidden too and come back on that monitor.
-    state.unlink(); log.write_text('')
-    clients.write_text(json.dumps([
-        {'address': '0xff1', 'class': 'firefox', 'monitor': 2, 'workspace': {'address': 'undefined', 'name': 'undefined'}},
-        {'address': '0xff2', 'class': 'firefox', 'monitor': 2, 'workspace': {'address': 'undefined', 'name': 'undefined'}},
-        {'address': '0xg', 'class': 'ghostty', 'monitor': 1, 'workspace': {'id': 3, 'name': '3'}},
-        {'address': '0xq', 'class': 'quickshell', 'monitor': 2, 'workspace': {'id': 1, 'name': '1'}},
-        {'address': '0xs', 'class': 'scratch', 'monitor': 2, 'workspace': {'id': -98, 'name': 'special:scratchpad'}},
-    ]))
+    # 3. windows on a workspace without an id (Hyprland showed "undefined"): hidden too, back on what the monitor shows
+    broken = {'address': 'undefined', 'name': 'undefined'}
+    reset([client('0xff1', 'firefox', broken, 2), client('0xff2', 'chrome', broken, 2), client('0xg', 'ghostty', {'id': 3, 'name': '3'}, 1),
+           client('0xs', 'scratch', {'id': -98, 'name': 'special:scratchpad'}, 2)])
     run()
-    assert sorted(state.read_text().splitlines()) == ['0xff1|-|2', '0xff2|-|2', '0xg|3|1'], state.read_text()
-    assert sorted(json.loads(l)[2] for l in log.read_text().splitlines()) == [
-        'special:minimized,address:0xff1', 'special:minimized,address:0xff2', 'special:minimized,address:0xg']
-    log.write_text('')
-    clients.write_text(json.dumps([{'address': a, 'class': 'x', 'monitor': 2, 'workspace': {'id': -99, 'name': 'special:minimized'}}
-                                   for a in ('0xff1', '0xff2', '0xg')]))
+    assert where() == {'0xff1': 'special:minimized', '0xff2': 'special:minimized', '0xg': 'special:minimized', '0xs': 'special:scratchpad'}, where()
+    assert sorted(state.read_text().splitlines()) == ['0xff1|-|2', '0xff2|-|2', '0xg|3|1']
     run()
-    assert sorted(json.loads(l)[2] for l in log.read_text().splitlines()) == ['1,address:0xff1', '1,address:0xff2', '3,address:0xg'], log.read_text()
-print('show-desktop hide, restore and empty-state dispatch OK')
+    assert where() == {'0xff1': '1', '0xff2': '1', '0xg': '3', '0xs': 'special:scratchpad'}, where()
+
+    # 4. a dispatch that was lost is repeated, on hide and on restore
+    reset([client('0xa', 'one', {'id': 1, 'name': '1'}, 2), client('0xb', 'two', {'id': 1, 'name': '1'}, 2), client('0xc', 'three', {'id': 2, 'name': '2'}, 0)])
+    fail_once.write_text('0xb')
+    run()
+    assert set(where().values()) == {'special:minimized'}, where()
+    fail_once.write_text('0xa 0xc')
+    run()
+    assert where() == {'0xa': '1', '0xb': '1', '0xc': '2'}, where()
+    assert not state.exists() and 'round 2 repeats' in (work / 'hide-windows.log').read_text()
+
+    # 5. a window closed while hidden does not make the restore fail
+    reset([client('0xa', 'one', {'id': 1, 'name': '1'}, 2), client('0xb', 'two', {'id': 2, 'name': '2'}, 0)])
+    run()
+    clients.write_text(json.dumps([c for c in json.loads(clients.read_text()) if c['address'] != '0xb']))
+    run()
+    assert where() == {'0xa': '1'} and not state.exists()
+
+    # 6. a window that never moves: the script says so (exit 1) and keeps the state for the next click
+    reset([client('0xa', 'one', {'id': 1, 'name': '1'}, 2), client('0xb', 'two', {'id': 2, 'name': '2'}, 0)])
+    run()
+    fail_always.write_text('0xa')
+    result = run(check=False)
+    assert result.returncode == 1 and state.exists() and where() == {'0xa': 'special:minimized', '0xb': '2'}, (result, where())
+    assert 'GAVE UP on: 0xa' in (work / 'hide-windows.log').read_text()
+    fail_always.unlink()
+    run()
+    assert where() == {'0xa': '1', '0xb': '2'} and not state.exists()
+print('show-desktop toggle: hide, restore, id-less workspaces, lost dispatches, closed windows, stuck window OK')
