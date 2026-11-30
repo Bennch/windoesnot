@@ -8,9 +8,25 @@
 # showed up as "undefined"); such a window returns to the workspace its monitor shows then.
 # Every run is logged to $XDG_RUNTIME_DIR/hide-windows.log (what was found, what had to be repeated).
 STATE_FILE="/tmp/hyprdesk_hidden_windows"
-LOG="${XDG_RUNTIME_DIR:-/tmp}/hide-windows.log"
+RUN_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+LOG="$RUN_DIR/hide-windows.log"
+STAMP="$RUN_DIR/hide-windows.stamp"
 ATTEMPTS=4
+# A second call right after a run is ignored (a double click, or one click reaching the script twice, hid everything and
+# brought it back 0.85 s later: "show desktop does nothing"). A deliberate toggle takes longer than this.
+DEBOUNCE_MS="${HIDE_WINDOWS_DEBOUNCE_MS:-1000}"
 log() { printf '%s %s\n' "$(date +%T.%3N)" "$*" >> "$LOG" 2>/dev/null; }
+now_ms() { date +%s%3N; }
+
+exec 9>"$RUN_DIR/hide-windows.lock"
+flock -n 9 || { log "skipped: another run is active (caller: $(ps -o comm= -p "$PPID" 2>/dev/null))"; exit 0; }
+last=$(cat "$STAMP" 2>/dev/null || echo 0)
+if [ $(( $(now_ms) - last )) -lt "$DEBOUNCE_MS" ]; then
+    log "skipped: repeated call within ${DEBOUNCE_MS} ms (caller: $(ps -o comm= -p "$PPID" 2>/dev/null))"
+    exit 0
+fi
+trap 'now_ms > "$STAMP"' EXIT
+log "start (caller: $(ps -o comm= -p "$PPID" 2>/dev/null))"
 [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 200000 ] && : > "$LOG"
 list() { timeout --kill-after=1 3 hyprctl clients -j 2>/dev/null; }
 move() { windoesnot-hyprctl dispatch movetoworkspacesilent "$1,address:$2" >/dev/null 2>&1; }

@@ -39,7 +39,7 @@ for c in data:
 path.write_text(json.dumps(data))
 ''')
     dispatcher.chmod(0o755)
-    env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'], 'XDG_RUNTIME_DIR': str(work),
+    env = {**os.environ, 'HIDE_WINDOWS_DEBOUNCE_MS': '0', 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'], 'XDG_RUNTIME_DIR': str(work),
            'TEST_CLIENTS': str(clients), 'TEST_MONITORS': str(monitors), 'TEST_LOG': str(log),
            'TEST_FAIL_ONCE': str(fail_once), 'TEST_FAIL_ALWAYS': str(fail_always)}
 
@@ -52,7 +52,7 @@ path.write_text(json.dumps(data))
     def reset(items, monitor_workspaces=((0, 2), (1, 3), (2, 1))):
         clients.write_text(json.dumps(items))
         monitors.write_text(json.dumps([{'id': m, 'activeWorkspace': {'id': w}} for m, w in monitor_workspaces]))
-        for f in (state, fail_once, fail_always, log):
+        for f in (state, fail_once, fail_always, log, work / 'hide-windows.stamp'):
             f.unlink(missing_ok=True)
 
     def client(address, cls, workspace, monitor=0):
@@ -108,4 +108,14 @@ path.write_text(json.dumps(data))
     fail_always.unlink()
     run()
     assert where() == {'0xa': '1', '0xb': '2'} and not state.exists()
-print('show-desktop toggle: hide, restore, id-less workspaces, lost dispatches, closed windows, stuck window OK')
+    # 7. a second call right after a run (double click / double delivery) is ignored; a later one toggles again
+    reset([client('0xa', 'one', {'id': 1, 'name': '1'}, 2)])
+    debounced = {**env, 'HIDE_WINDOWS_DEBOUNCE_MS': '1500'}
+    subprocess.run(['bash', str(script)], env=debounced, check=True, capture_output=True)
+    assert where() == {'0xa': 'special:minimized'}
+    subprocess.run(['bash', str(script)], env=debounced, check=True, capture_output=True)   # immediately again: ignored
+    assert where() == {'0xa': 'special:minimized'} and 'skipped: repeated call' in (work / 'hide-windows.log').read_text()
+    (work / 'hide-windows.stamp').write_text('0')                                             # the debounce time has passed
+    subprocess.run(['bash', str(script)], env=debounced, check=True, capture_output=True)
+    assert where() == {'0xa': '1'}
+print('show-desktop toggle: hide, restore, id-less workspaces, lost dispatches, closed windows, stuck window, double call OK')
