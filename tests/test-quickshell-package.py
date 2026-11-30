@@ -30,6 +30,7 @@ assert 'cli11' in build_only
 for name in ('qt6-shadertools', 'spirv-tools', 'vulkan-headers'):
     assert name not in build_only, name
 extra = (ROOT / 'iso/packages-extra.txt').read_text().split()
+assert all(token.isascii() and not token.startswith('#') and token.replace('-', '').replace('+', '').replace('.', '').replace('_', '').isalnum() for token in extra), 'packages-extra.txt is split on whitespace: no comments, only package names'
 for name in ('cmake', 'ninja', 'wayland-protocols', 'qt6-shadertools', 'spirv-tools', 'vulkan-headers'):
     assert name in extra, name
 print('PASS: the image builds Quickshell against its own Qt (exact tarball, replaces quickshell, mismatch warning fails the build)')
