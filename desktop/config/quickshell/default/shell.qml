@@ -7776,7 +7776,6 @@ FloatingWindow {
                 width: parent.width; height: 36; radius: 6
                 property bool hovered: false
                 color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
-                Behavior on color { ColorAnimation { duration: 80 } }
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: taskbarBgMenu.hiddenWindows.length > 0
@@ -7822,7 +7821,6 @@ FloatingWindow {
                 width: parent.width; height: 36; radius: 6
                 property bool hovered: false
                 color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
-                Behavior on color { ColorAnimation { duration: 80 } }
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: settingsMenu.uiLanguage === "en" ? "Taskbar Alignment" : "Taskbar-Ausrichtung"
@@ -7845,7 +7843,6 @@ FloatingWindow {
                 width: parent.width; height: 36; radius: 6
                 property bool hovered: false
                 color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
-                Behavior on color { ColorAnimation { duration: 80 } }
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: settingsMenu.uiLanguage === "en" ? "Restart interface" : "Oberfläche neu starten"
@@ -7905,7 +7902,6 @@ FloatingWindow {
                     width: parent.width; height: 36; radius: 6
                     property bool itemHovered: false
                     color: itemHovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
-                    Behavior on color { ColorAnimation { duration: 80 } }
 
                     Row {
                         anchors { left: parent.left; leftMargin: 8; rightMargin: 8; verticalCenter: parent.verticalCenter }
