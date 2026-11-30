@@ -212,8 +212,7 @@ FloatingWindow {
             function minimizeCard(addr) {
                 taskbarPreview.visible = false
                 var proc = Qt.createQmlObject('import Quickshell.Io; Process {}', cardRow)
-                proc.command = ["windoesnot-bounded", "8", "windoesnot-hyprctl", "dispatch", "movetoworkspacesilent",
-                    "special:minimized,address:" + addr]
+                proc.command = ["windoesnot-bounded", "8", "bash", "-c", '"$HOME/.config/hypr/hide_windows.sh" minimize "$1"', "_", String(addr)]
                 proc.running = true
             }
 
@@ -237,15 +236,13 @@ FloatingWindow {
                 taskbarPreview.visible = false
                 var proc = Qt.createQmlObject('import Quickshell.Io; Process {}', cardRow)
                 if (hidden) {
-                    var target = (rws !== undefined && rws > 0) ? rws : -1
-                    var moveCmd = target > 0
-                        ? "windoesnot-hyprctl dispatch movetoworkspace " + target + ",address:" + addr
-                        : "windoesnot-hyprctl dispatch movetoworkspace e+0,address:" + addr
                     var floatingRestore = taskbarPreview.settingsMenu &&
                                          taskbarPreview.settingsMenu.windowMode === "floating"
-                    var suffix = floatingRestore ? " && windoesnot-hyprctl dispatch bringactivetotop" : ""
+                    // hide_windows.sh resolves a workspace without a number, checks the result and repeats a lost move
+                    var wsHint = (Number(rws) > 0) ? String(Number(rws)) : ""
                     proc.command = ["windoesnot-bounded", "8", "bash", "-c",
-                        moveCmd + " && windoesnot-hyprctl dispatch focuswindow address:" + addr + suffix]
+                        '"$HOME/.config/hypr/hide_windows.sh" restore --focus "$1"; [ "$2" = floating ] && windoesnot-hyprctl dispatch bringactivetotop; exit 0',
+                        "_", addr + ":" + wsHint, floatingRestore ? "floating" : "tiled"]
                 } else {
                     var floating = taskbarPreview.settingsMenu &&
                                    taskbarPreview.settingsMenu.windowMode === "floating"

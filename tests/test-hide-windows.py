@@ -25,7 +25,11 @@ with tempfile.TemporaryDirectory(prefix='windoesnot-show-desktop-') as tmp:
     dispatcher.write_text('''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
-_, name, argument = sys.argv[1:4]
+_, name, *rest = sys.argv[1:]
+argument = ' '.join(rest)
+if name != 'movetoworkspacesilent':
+    with open(os.environ['TEST_LOG'], 'a') as f: f.write(json.dumps([name, argument]) + '\\n')
+    sys.exit(0)
 target, address = argument.split(',address:')
 with open(os.environ['TEST_LOG'], 'a') as f: f.write(json.dumps([target, address]) + '\\n')
 once, always = Path(os.environ['TEST_FAIL_ONCE']), Path(os.environ['TEST_FAIL_ALWAYS'])
@@ -118,4 +122,20 @@ path.write_text(json.dumps(data))
     (work / 'hide-windows.stamp').write_text('0')                                             # the debounce time has passed
     subprocess.run(['bash', str(script)], env=debounced, check=True, capture_output=True)
     assert where() == {'0xa': '1'}
-print('show-desktop toggle: hide, restore, id-less workspaces, lost dispatches, closed windows, stuck window, double call OK')
+    # 8. subcommands used by the taskbar and the menus: minimize / restore (with workspace hints, --focus)
+    def sub(*args, check=True):
+        return subprocess.run(['bash', str(script), *args], env=env, check=check, capture_output=True, text=True)
+    reset([client('0xa', 'one', {'id': 1, 'name': '1'}, 2), client('0xb', 'two', {'id': 1, 'name': '1'}, 2), client('0xc', 'three', {'id': 3, 'name': '3'}, 1)])
+    fail_once.write_text('0xb')
+    sub('minimize', '0xa', '0xb', 'not-an-address; rm -rf /')
+    assert where() == {'0xa': 'special:minimized', '0xb': 'special:minimized', '0xc': '3'}, where()   # lost dispatch repeated, junk ignored
+    assert not state.exists()                                                                       # subcommands never touch the toggle state
+    sub('restore', '0xa:1', '0xb:undefined')                                                        # "undefined" = back to what the monitor shows
+    assert where() == {'0xa': '1', '0xb': '1', '0xc': '3'}, where()
+    sub('minimize', '0xa', '0xc')
+    log.write_text('')
+    sub('restore', '--focus', '0xc:-1', '0xa:')                                                     # -1 and empty are no workspace: the window's monitor decides
+    assert where() == {'0xa': '1', '0xb': '1', '0xc': '3'}, where()
+    lines = [json.loads(l) for l in log.read_text().splitlines()]
+    assert [l[0] for l in lines[-3:]] == ['focuswindow', 'resizeactive', 'resizeactive'] and lines[-3][1] == 'address:0xc', lines
+print('show-desktop toggle: hide, restore, id-less workspaces, lost dispatches, closed windows, stuck window, double call, minimize/restore subcommands OK')

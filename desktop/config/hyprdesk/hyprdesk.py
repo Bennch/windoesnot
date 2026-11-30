@@ -672,7 +672,7 @@ def launch_command(cmd):
 # ---------------------------------------------------------------------------
 # Dateiaustausch (Zwischenablage / Ablegen): reine Logik ohne GTK
 # ---------------------------------------------------------------------------
-import re, errno, threading
+import re, errno
 from urllib.parse import urlsplit, unquote
 
 GNOME_COPIED = "x-special/gnome-copied-files"

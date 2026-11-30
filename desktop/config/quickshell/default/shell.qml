@@ -20,6 +20,28 @@ ShellRoot {
     id: desktopShell
     property int contextMenuRequestSerial: 0
 
+    // Window hide / restore always go through hide_windows.sh: it resolves a workspace that has no number (Hyprland showed the main
+    // monitor's as "undefined"), checks the result against the window list and repeats what did not arrive. The old chains of
+    // `windoesnot-hyprctl dispatch ... && ...` built "movetoworkspace undefined,..." and stopped at the first lost dispatch.
+    function windowScript(args) {
+        return ["bash", "-c", '"$HOME/.config/hypr/hide_windows.sh" "$@"', "_"].concat(args)
+    }
+    function minimizeCommand(windows) {
+        return windowScript(["minimize"].concat(windows.map(function(w) { return String(w.address) })))
+    }
+    function restoreCommand(windows) {
+        return windowScript(["restore", "--focus"].concat(windows.map(function(w) {
+            var ws = Number(w.restoreWorkspace)
+            return String(w.address) + ":" + (ws > 0 ? ws : "")
+        })))
+    }
+
+    function runCommand(command, owner) {
+        var proc = Qt.createQmlObject('import Quickshell.Io; Process { }', owner)
+        proc.command = command
+        proc.running = true
+    }
+
     function closeTaskbarContextMenus() {
         contextMenuRequestSerial++
         quickSettingsContextMenu.visible = false
@@ -1092,7 +1114,8 @@ PanelWindow {
 
             if (win.focused) {
                 // Window is focused, minimize it
-                cmdStr = "windoesnot-hyprctl dispatch movetoworkspacesilent special:minimized,address:" + win.address
+                desktopShell.runCommand(desktopShell.minimizeCommand([win]), panelWindow)
+                return true
             } else {
                 // Window exists but not focused, focus it
                 cmdStr = "windoesnot-hyprctl dispatch focuswindow address:" + win.address
@@ -2733,10 +2756,11 @@ PanelWindow {
                         var win = storeTaskbarButton.storeWindow
                         var cmd = "windoesnot-store"
                         if (win && win.hidden) {
-                            cmd = "windoesnot-hyprctl dispatch movetoworkspace e+0,address:" + win.address +
-                                  " && windoesnot-hyprctl dispatch focuswindow address:" + win.address
+                            desktopShell.runCommand(desktopShell.restoreCommand([win]), panelWindow)
+                            return
                         } else if (win && win.focused) {
-                            cmd = "windoesnot-hyprctl dispatch movetoworkspacesilent special:minimized,address:" + win.address
+                            desktopShell.runCommand(desktopShell.minimizeCommand([win]), panelWindow)
+                            return
                         } else if (win) {
                             cmd = "windoesnot-hyprctl dispatch focuswindow address:" + win.address
                         }
@@ -3149,37 +3173,13 @@ PanelWindow {
                                             } else if (visibleWindows.length > 0) {
                                                 // Minimize visible windows (tiling mode, or floating single non-occluded window)
                                                 console.log("Minimizing", visibleWindows.length, "visible window(s):", model.name)
-                                                var minimizeCommands = []
-                                                for (var j = 0; j < visibleWindows.length; j++) {
-                                                    minimizeCommands.push("windoesnot-hyprctl dispatch movetoworkspacesilent special:minimized,address:" + visibleWindows[j].address)
-                                                }
-                                                clickProc.command = ["windoesnot-bounded", "8", "bash", "-c", minimizeCommands.join(" && ")]
+                                                clickProc.command = desktopShell.minimizeCommand(visibleWindows)
                                                 clickProc.running = true
                                             } else if (hiddenWindows.length > 0) {
                                                 // Tiling mode: restore ALL hidden windows and focus the first one
                                                 console.log("Restoring", hiddenWindows.length, "hidden window(s):", model.name)
-                                                var restoreCommands = []
-                                                for (var k = 0; k < hiddenWindows.length; k++) {
-                                                    var targetWorkspace = hiddenWindows[k].restoreWorkspace
-                                                    if (targetWorkspace < 0) {
-                                                        // No stored workspace: move to current active workspace
-                                                        restoreCommands.push("windoesnot-hyprctl dispatch movetoworkspace e+0,address:" + hiddenWindows[k].address)
-                                                    } else if (k === 0) {
-                                                        // First window: use movetoworkspace (not silent) to force visual workspace switch and proper rendering
-                                                        restoreCommands.push("windoesnot-hyprctl dispatch movetoworkspace " + targetWorkspace + ",address:" + hiddenWindows[k].address)
-                                                    } else {
-                                                        restoreCommands.push("windoesnot-hyprctl dispatch movetoworkspacesilent " + targetWorkspace + ",address:" + hiddenWindows[k].address)
-                                                    }
-                                                }
-                                                // Focus the first restored window, then send a configure event via
-                                                // a 1px resize (immediately reverted) to wake up the Wayland client.
-                                                // This fixes a Hyprland bug where GTK4 windows restored from
-                                                // special:minimized stop rendering until they receive a configure event.
-                                                restoreCommands.push("sleep 0.15")
-                                                restoreCommands.push("windoesnot-hyprctl dispatch focuswindow address:" + hiddenWindows[0].address)
-                                                restoreCommands.push("windoesnot-hyprctl dispatch resizeactive 1 0")
-                                                restoreCommands.push("windoesnot-hyprctl dispatch resizeactive -1 0")
-                                                clickProc.command = ["bash", "-c", restoreCommands.join(" && ")]
+                                                // Restores every window of the app and focuses the first (hide_windows.sh restore --focus)
+                                                clickProc.command = desktopShell.restoreCommand(hiddenWindows)
                                                 clickProc.running = true
                                             }
                                         } else {
@@ -7331,7 +7331,9 @@ FloatingWindow {
                     onExited: parent.hovered = false
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["bash", Quickshell.env("HOME") + "/.config/hypr/hide_windows.sh"]; running: true }', powerMenu)
+                        // Same call as the show desktop button: the inline code imports only Quickshell.Io, so Quickshell.env() was undefined here
+                        // (ReferenceError) and the script never started.
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["bash", "-c", "~/.config/hypr/hide_windows.sh"]; running: true }', powerMenu)
                     }
                 }
             }
@@ -7628,25 +7630,8 @@ FloatingWindow {
                             if (windows[i].hidden) hiddenWins.push(windows[i])
                             else visibleWins.push(windows[i])
                         }
-                        if (visibleWins.length > 0) {
-                            var cmds = []
-                            for (var j = 0; j < visibleWins.length; j++)
-                                cmds.push("windoesnot-hyprctl dispatch movetoworkspacesilent special:minimized,address:" + visibleWins[j].address)
-                            proc.command = ["windoesnot-bounded", "8", "bash", "-c", cmds.join(" && ")]
-                        } else if (hiddenWins.length > 0) {
-                            var cmds = []
-                            for (var k = 0; k < hiddenWins.length; k++) {
-                                var tw = hiddenWins[k].restoreWorkspace
-                                if (tw < 0) cmds.push("windoesnot-hyprctl dispatch movetoworkspace e+0,address:" + hiddenWins[k].address)
-                                else if (k === 0) cmds.push("windoesnot-hyprctl dispatch movetoworkspace " + tw + ",address:" + hiddenWins[k].address)
-                                else cmds.push("windoesnot-hyprctl dispatch movetoworkspacesilent " + tw + ",address:" + hiddenWins[k].address)
-                            }
-                            cmds.push("sleep 0.15")
-                            cmds.push("windoesnot-hyprctl dispatch focuswindow address:" + hiddenWins[0].address)
-                            cmds.push("windoesnot-hyprctl dispatch resizeactive 1 0")
-                            cmds.push("windoesnot-hyprctl dispatch resizeactive -1 0")
-                            proc.command = ["windoesnot-bounded", "8", "bash", "-c", cmds.join(" && ")]
-                        }
+                        if (visibleWins.length > 0) proc.command = desktopShell.minimizeCommand(visibleWins)
+                        else if (hiddenWins.length > 0) proc.command = desktopShell.restoreCommand(hiddenWins)
                         proc.running = true
                         appContextMenu.visible = false
                     }
@@ -7676,7 +7661,7 @@ FloatingWindow {
                         for (var i = 0; i < windows.length; i++)
                             cmds.push("windoesnot-hyprctl dispatch closewindow address:" + windows[i].address)
                         var proc = Qt.createQmlObject('import Quickshell.Io; Process { }', appContextMenu)
-                        proc.command = ["bash", "-c", cmds.join(" && ")]
+                        proc.command = ["bash", "-c", cmds.join("; ")]   // each window on its own: one that is already gone must not stop the rest
                         proc.running = true
                         appContextMenu.visible = false
                     }
@@ -7810,27 +7795,9 @@ FloatingWindow {
                         taskbarBgMenu.visible = false
                         // Toggle: if any hidden windows exist → restore all, else minimize all
                         var hasHidden = taskbarBgMenu.hiddenWindows.length > 0
-                        var proc = Qt.createQmlObject('import Quickshell.Io; Process {}', taskbarBgMenu)
-                        if (hasHidden) {
-                            // Restore all hidden windows
-                            var cmds = []
-                            for (var i = 0; i < taskbarBgMenu.hiddenWindows.length; i++) {
-                                var w = taskbarBgMenu.hiddenWindows[i]
-                                var rws = w.restoreWorkspace
-                                var target = (rws !== undefined && rws > 0) ? rws : -1
-                                cmds.push(target > 0
-                                    ? "windoesnot-hyprctl dispatch movetoworkspace " + target + ",address:" + w.address
-                                    : "windoesnot-hyprctl dispatch movetoworkspace e+0,address:" + w.address)
-                            }
-                            proc.command = ["bash", "-c", cmds.join(" && ")]
-                        } else {
-                            // Minimize all non-quickshell windows
-                            proc.command = ["windoesnot-bounded", "8", "python3", "-c",
-                                "import subprocess,json\n" +
-                                "cs=json.loads(subprocess.check_output(['windoesnot-hyprctl','clients','-j']))\n" +
-                                "[subprocess.run(['windoesnot-hyprctl','dispatch','movetoworkspacesilent','special:minimized,address:'+c['address']]) for c in cs if 'quickshell' not in c['class'].lower() and 'special' not in (c['workspace']['name'] or '')]"]
-                        }
-                        proc.running = true
+                        // Bring back what is hidden, else hide everything: hide_windows.sh does both with checks and retries
+                        if (hasHidden) desktopShell.runCommand(desktopShell.restoreCommand(taskbarBgMenu.hiddenWindows), taskbarBgMenu)
+                        else desktopShell.runCommand(desktopShell.windowScript([]), taskbarBgMenu)
                     }
                 }
             }
@@ -7949,15 +7916,7 @@ FloatingWindow {
                         onEntered: parent.itemHovered = true; onExited: parent.itemHovered = false
                         onClicked: {
                             taskbarBgMenu.visible = false
-                            var addr = modelData.address
-                            var rws  = modelData.restoreWorkspace
-                            var proc = Qt.createQmlObject('import Quickshell.Io; Process {}', taskbarBgMenu)
-                            var target = (rws !== undefined && rws > 0) ? rws : -1
-                            var cmd = target > 0
-                                ? "windoesnot-hyprctl dispatch movetoworkspace " + target + ",address:" + addr
-                                : "windoesnot-hyprctl dispatch movetoworkspace e+0,address:" + addr
-                            proc.command = ["windoesnot-bounded", "8", "bash", "-c", cmd + " && windoesnot-hyprctl dispatch focuswindow address:" + addr]
-                            proc.running = true
+                            desktopShell.runCommand(desktopShell.restoreCommand([{address: modelData.address, restoreWorkspace: modelData.restoreWorkspace}]), taskbarBgMenu)
                         }
                     }
                 }
