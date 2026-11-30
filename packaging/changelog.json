@@ -36,7 +36,11 @@
         "Menüs: Das Überfahren eines Eintrags nutzt in der Taskleiste und auf dem Desktop dieselbe Akzentfarbe. Das Taskleisten-Menü flackert nicht mehr.",
         "Bluetooth: Eine Farbregel für alle Zeilen. Orange heißt an (Trennen, Standardgerät), Grau heißt aus.",
         "Lautstärke-Anzeige ohne Rand um die Pille; Wetter, Akku und In der Nähe teilen richten sich nach Inhaltsänderungen wieder bündig an der Taskleiste aus.",
-        "Taskleistensymbole bleiben im Leichtmodus (alte Grafikkarten) sichtbar."
+        "Taskleistensymbole bleiben im Leichtmodus (alte Grafikkarten) sichtbar.",
+        "Installation mit systemd-boot: Das neue System startet direkt in WinDoesNot und nicht mehr beim ersten Start im Wiederherstellungsmenü.",
+        "Menüs und Panels mit Milchglas: Der unscharfe Hintergrund folgt jetzt genau der Form (keine eckigen Zipfel mehr hinter den runden Ecken).",
+        "Eigenschaften-Fenster der Dateien ohne doppelte Fensterknöpfe.",
+        "Desktop: „Mit Gerät in der Nähe teilen“ gibt es auch für Ordner (als ZIP, bis 2 GB)."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -69,7 +73,11 @@
         "Menus: hovering an entry uses the same accent colour on the taskbar and on the desktop. The taskbar menu no longer flickers.",
         "Bluetooth: one colour rule for all rows. Orange means on (Disconnect, default device), grey means off.",
         "Volume display without a frame around the pill; the weather, battery and nearby-share popups line up with the taskbar again after their content changes.",
-        "Taskbar icons stay visible in Lite Mode (old graphics cards)."
+        "Taskbar icons stay visible in Lite Mode (old graphics cards).",
+        "Installation with systemd-boot: the new system starts straight into WinDoesNot instead of the recovery menu on its first boot.",
+        "Glass menus and panels: the blurred background now follows their exact shape (no square corners behind the rounded ones).",
+        "File properties window without a second set of window buttons.",
+        "Desktop: \"Share with a nearby device\" also works for folders (as a ZIP, up to 2 GB)."
       ]
     },
     {
