@@ -99,7 +99,7 @@ Column {
     // pending updates come from the Store status.
     readonly property var wdnPackageNames: ["windoesnot-desktop", "windoesnot-tools", "windoesnot-plugins",
         "windoesnot-components", "windoesnot-store", "windoesnot-audio", "windoesnot-network",
-        "windoesnot-bluetooth", "windoesnot-device-manager", "windoesnot-device-manager-core", "windoesnot-graphics"]
+        "windoesnot-bluetooth", "windoesnot-device-manager", "windoesnot-device-manager-core", "windoesnot-graphics", "windoesnot-quickshell"]
     property var installedWdn: ({})
     // CachyOS November 2026: cachyos-drm-awaiter replaces the early KMS setup and nvidia-module-loader. Existing installations with an
     // NVIDIA driver must apply the driver profiles again after that update (sudo chwd -a -f). A fresh installation does not: the

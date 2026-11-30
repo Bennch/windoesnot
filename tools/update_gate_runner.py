@@ -157,7 +157,8 @@ class Runner:
         expected = {'windoesnot-desktop', 'windoesnot-tools', 'windoesnot-plugins', 'windoesnot-components',
                     'windoesnot-device-manager', 'windoesnot-device-manager-core', 'windoesnot-bluetooth',
                     'windoesnot-network', 'windoesnot-audio', 'windoesnot-graphics', 'windoesnot-store'}
-        if set(metadata) != expected:
+        # windoesnot-quickshell is optional: it only exists while Arch's own build lags behind Qt (see docs/RELEASE-PROCEDURE.md).
+        if not expected <= set(metadata) or set(metadata) - expected - {'windoesnot-quickshell'}:
             raise RuntimeError('Candidate repository lacks required packages')
         core = ('windoesnot-desktop', 'windoesnot-tools', 'windoesnot-plugins', 'windoesnot-components')
         versions = {metadata[x]['version'] for x in core}

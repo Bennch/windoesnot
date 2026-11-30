@@ -11,6 +11,8 @@ url='https://git.outfoxxed.me/quickshell/quickshell'
 license=(LGPL-3.0-only)
 provides=("quickshell=$pkgver")
 conflicts=(quickshell)
+# Existing installations swap Arch's quickshell for this one on the next update (and get the rebuilds after Qt updates from us).
+replaces=(quickshell)
 depends=(cpptrace libcpptrace.so
          glibc hicolor-icon-theme
          jemalloc libjemalloc.so

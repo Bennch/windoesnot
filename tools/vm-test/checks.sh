@@ -2,6 +2,7 @@
 U=$(ls /home | head -1); N=$(id -u $U); sig=$(ls /run/user/$N/hypr | head -1)
 H(){ runuser -u $U -- env XDG_RUNTIME_DIR=/run/user/$N WAYLAND_DISPLAY=wayland-1 HYPRLAND_INSTANCE_SIGNATURE=$sig DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$N/bus "$@"; }
 echo "== user $U"; echo "== versions"; pacman -Q 2>/dev/null | grep -E "^windoesnot-(desktop|tools|plugins|components) |^swaybg|^foot |^hyprland |^hyprpaper"
+echo "== quickshell vs Qt"; pacman -Q quickshell windoesnot-quickshell qt6-base 2>&1 | tr "\n" " "; echo; H qs log -c default 2>/dev/null | sed "s/\x1b\[[0-9;]*m//g" | grep -ci "built against" | sed "s/^/qt-mismatch warnings: /"
 echo "== failed units"; systemctl --failed --no-legend; echo "old-gpu unit: $(systemctl is-enabled windoesnot-old-gpu.service 2>&1)"
 echo "== bootloader"; bootctl status 2>/dev/null | grep -E "Product" | head -1; ls /boot/grub 2>/dev/null | head -1
 echo "== hyprland"; echo "configerrors: [$(H hyprctl configerrors)]"; echo "plugins: $(H hyprctl plugin list | grep -c Plugin)"; H hyprctl layers | grep -E "namespace" | sed 's/.*namespace: //;s/,.*//' | sort | uniq -c | tr '\n' ' '; echo
