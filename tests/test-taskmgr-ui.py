@@ -15,6 +15,7 @@ if not shutil.which('mutter'):
     raise SystemExit(0)
 
 PROGRAM = r'''
+import faulthandler; faulthandler.enable()
 import importlib.machinery, importlib.util
 from gi.repository import GLib
 path = 'desktop/bin/windoesnot-taskmanager'
@@ -26,6 +27,9 @@ for css in (module.CSS, module.LIGHT_CSS):
 app = module.App(); app.register(); window = module.Window(app)
 window.present()
 assert len(window.stack.get_pages()) == 7
+for view in (window.history_list, window.startup_list, window.users_list, window.details_list, window.services_list):
+    assert isinstance(view, module.Gtk.ColumnView)
+    assert all(column.get_sorter() for column in view.get_columns())
 system = {'cpu': 2.0, 'cores': [2.0], 'memory_total': 10000000, 'memory_used': 1000000,
           'swap_used': 0, 'swap_total': 0, 'memory_available': 9000000, 'memory_cached': 0,
           'cpu_model': 'Test CPU', 'process_count': 1, 'thread_count': 1, 'handles': 10,
@@ -42,8 +46,10 @@ window.apply(snapshot)
 row = window.rows['pid:321']
 window.apply(snapshot)
 assert window.rows['pid:321'] is row
+assert 'gpu' not in window.column_heads and 'network' not in window.column_heads
 window.toggle_category(None, 'apps')
 assert not window.filter_func(row)
+assert window.filter_func(window.category_rows['apps'][0])
 window.toggle_category(None, 'apps')
 assert window.filter_func(row)
 window.sorter.set_selected(3)
@@ -54,13 +60,33 @@ window.apply(snapshot)
 assert ('disk', 'sda') in window.device_cards
 window.stack.set_visible_child_name('details')
 window.apply(snapshot)
-assert len(window.details_list._tm_rows) == 1
+assert window.details_list._tm_store.get_n_items() == 1
+assert not window.detail_buttons[0].get_sensitive()
 window.go_to_details(321)
-assert window.details_list.get_selected_row().record['pid'] == 321
-window.sessions = [{'session': '7', 'uid': 1000, 'user': 'test', 'seat': 'seat0'}]
+assert module.table_selected(window.details_list)['pid'] == 321
+assert window.detail_buttons[0].get_sensitive()
+assert window.affinity_text(list(range(20))) != ','.join(map(str, range(20)))
+window.sessions = [{'session': '7', 'uid': 1000, 'user': 'test', 'seat': 'seat0'},
+                   {'session': '8', 'uid': 1000, 'user': 'test', 'seat': 'seat0'}]
 window.stack.set_visible_child_name('users')
 window.apply(snapshot)
-assert len(window.users_list._tm_rows) == 1
+assert window.users_list._tm_store.get_n_items() == 1
+assert window.users_list._tm_store.get_item(0).record['sessions'] == ['7', '8']
+assert not window.signout_button.get_sensitive()
+window.toggle_user(window.users_list, 0)
+assert window.users_list._tm_store.get_n_items() == 2
+assert window.users_list._tm_store.get_item(1).record['_child']
+window.stack.set_visible_child_name('details')
+kernel = dict(proc, pid=322, name='kworker', command='[kworker]', kernel=True)
+window.apply({**snapshot, 'processes': [proc, kernel]})
+assert window.details_list._tm_store.get_n_items() == 1
+window.kernel_toggle.set_active(True)
+assert window.details_list._tm_store.get_n_items() == 2
+assert window.service_state('enabled') == 'enabled'
+module.update_table(window.history_list, [('a', {'name': 'A', 'cpu_seconds': 1.0, 'disk_bytes': 10}),
+                                          ('b', {'name': 'B', 'cpu_seconds': 3.0, 'disk_bytes': 20})])
+window.history_list.sort_by_column(window.history_list.get_columns().get_item(1), module.Gtk.SortType.DESCENDING)
+assert window.history_list._tm_selection.get_item(0).record['name'] == 'B'
 print('TASKMGR_UI_PASS')
 '''
 

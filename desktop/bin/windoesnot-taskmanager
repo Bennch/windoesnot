@@ -15,7 +15,7 @@ import shutil
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, GLib, Gtk, Gdk
+from gi.repository import Adw, GLib, Gtk, Gdk, Gio, GObject, Pango
 
 BACKEND = Path('/usr/lib/windoesnot/taskmgr.py')
 if not BACKEND.is_file():
@@ -85,6 +85,65 @@ class Graph(Gtk.DrawingArea):
         cr.set_source_rgb(0.996, 0.435, 0.176); cr.set_line_width(1.5); cr.stroke()
 
 
+class TableItem(GObject.Object):
+    def __init__(self, key, record):
+        super().__init__()
+        self.key, self.record = key, record
+
+
+def table(columns):
+    """columns: title, display function, sort function, width, numeric."""
+    store = Gio.ListStore.new(TableItem)
+    sorted_model = Gtk.SortListModel(model=store)
+    selection = Gtk.SingleSelection(model=sorted_model)
+    selection.set_autoselect(False)
+    view = Gtk.ColumnView(model=selection, show_row_separators=True)
+    view.set_hexpand(True); view.set_vexpand(True)
+    for title, display, value, width, numeric in columns:
+        factory = Gtk.SignalListItemFactory()
+        def setup(_factory, item, numeric=numeric):
+            label = Gtk.Label(xalign=1 if numeric else 0, ellipsize=Pango.EllipsizeMode.END,
+                              margin_start=8, margin_end=8, margin_top=5, margin_bottom=5)
+            label.set_hexpand(True)
+            item.set_child(label)
+        def bind(_factory, item, display=display):
+            item.get_child().set_text(str(display(item.get_item().record)))
+        factory.connect('setup', setup); factory.connect('bind', bind)
+        column = Gtk.ColumnViewColumn(title=title, factory=factory, resizable=True, fixed_width=width)
+        column.set_expand(width == 0)
+        def compare(a, b, _data=None, value=value):
+            x, y = value(a.record.get('_parent', a.record)), value(b.record.get('_parent', b.record))
+            if x == y and (a.record.get('_parent') or b.record.get('_parent')):
+                ax = (a.record.get('uid', -1), bool(a.record.get('_child')), a.record.get('pid', 0))
+                bx = (b.record.get('uid', -1), bool(b.record.get('_child')), b.record.get('pid', 0))
+                x, y = ax, bx
+            return Gtk.Ordering.SMALLER if x < y else Gtk.Ordering.LARGER if x > y else Gtk.Ordering.EQUAL
+        column.set_sorter(Gtk.CustomSorter.new(compare))
+        view.append_column(column)
+    sorted_model.set_sorter(view.get_sorter())
+    scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+    scroll.set_child(view)
+    view._tm_store, view._tm_selection = store, selection
+    return scroll, view
+
+
+def table_selected(view):
+    item = view._tm_selection.get_selected_item()
+    return item.record if item else None
+
+
+def update_table(view, records):
+    selected = view._tm_selection.get_selected_item()
+    key = selected.key if selected else None
+    store = view._tm_store
+    store.remove_all()
+    for item_key, record in records: store.append(TableItem(item_key, record))
+    for i in range(view._tm_selection.get_n_items()):
+        if view._tm_selection.get_item(i).key == key:
+            view._tm_selection.set_selected(i)
+            break
+
+
 class Row(Gtk.ListBoxRow):
     def __init__(self, key):
         super().__init__()
@@ -98,10 +157,8 @@ class Row(Gtk.ListBoxRow):
         self.cpu = Gtk.Label(xalign=1, width_chars=7)
         self.memory = Gtk.Label(xalign=1, width_chars=10)
         self.disk = Gtk.Label(xalign=1, width_chars=9)
-        self.network = Gtk.Label(xalign=1, width_chars=9)
-        self.gpu = Gtk.Label(xalign=1, width_chars=6)
-        self.status = Gtk.Label(xalign=1, width_chars=8)
-        for widget in (self.name, self.count, self.cpu, self.memory, self.disk, self.network, self.gpu, self.status): head.append(widget)
+        self.status = Gtk.Label(xalign=1, width_chars=12)
+        for widget in (self.name, self.count, self.cpu, self.memory, self.disk, self.status): head.append(widget)
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.child_rows = {}
         self.revealer = Gtk.Revealer(child=self.details)
@@ -115,14 +172,11 @@ class Row(Gtk.ListBoxRow):
         set_text(self.cpu, f"{group['cpu']:.1f} %")
         set_text(self.memory, size(group['memory']))
         set_text(self.disk, rate(group.get('disk', 0)))
-        set_text(self.network, rate(group.get('network', 0)))
-        set_text(self.gpu, f"{group.get('gpu', 0):.0f} %")
         state = group.get('status', 'running')
         set_text(self.status, {'running': tr('Läuft', 'Running'), 'stopped': tr('Angehalten', 'Stopped'),
                                'zombie': tr('Beendet', 'Exited')}.get(state, state))
         for widget, hot in ((self.cpu, group['cpu'] >= 10), (self.memory, group['memory'] >= 1073741824),
-                            (self.disk, group.get('disk', 0) >= 10485760), (self.network, group.get('network', 0) >= 10485760),
-                            (self.gpu, group.get('gpu', 0) >= 40)):
+                            (self.disk, group.get('disk', 0) >= 10485760)):
             if hot: widget.add_css_class('heat')
             else: widget.remove_css_class('heat')
         if self.revealer.get_reveal_child(): self.update_details(procs)
@@ -153,7 +207,7 @@ class Window(Adw.ApplicationWindow):
         self.order = ()
         self.query = ''
         self.collapsed = set()
-        self.visible_columns = {'cpu', 'memory', 'disk', 'network', 'gpu', 'status'}
+        self.visible_columns = {'cpu', 'memory', 'disk', 'status'}
         self.processes = {}
         self.snapshot = None
         self.speed = INTERVAL_MS
@@ -246,7 +300,7 @@ class Window(Adw.ApplicationWindow):
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.search = Gtk.SearchEntry(hexpand=True, placeholder_text=tr('Suchen …', 'Search …'))
         self.search.connect('search-changed', self.search_changed)
-        self.sorter = Gtk.DropDown.new_from_strings([tr('Nach CPU', 'By CPU'), tr('Nach Speicher', 'By memory'), tr('Nach Name', 'By name'), tr('Nach Datenträger', 'By disk'), tr('Nach Netzwerk', 'By network'), tr('Nach GPU', 'By GPU'), tr('Nach Status', 'By status')])
+        self.sorter = Gtk.DropDown.new_from_strings([tr('Nach CPU', 'By CPU'), tr('Nach Speicher', 'By memory'), tr('Nach Name', 'By name'), tr('Nach Datenträger', 'By disk'), tr('Nach Status', 'By status')])
         self.sorter.connect('notify::selected', self.sort_changed)
         self.end_button = Gtk.Button(label=tr('Task beenden', 'End task'), sensitive=False)
         self.end_button.add_css_class('destructive-action')
@@ -257,8 +311,7 @@ class Window(Adw.ApplicationWindow):
         choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=8, margin_bottom=8,
                           margin_start=8, margin_end=8)
         for key, label in (('cpu', 'CPU'), ('memory', tr('Speicher', 'Memory')),
-                           ('disk', tr('Datenträger', 'Disk')), ('network', tr('Netzwerk', 'Network')),
-                           ('gpu', 'GPU'), ('status', tr('Status', 'Status'))):
+                           ('disk', tr('Datenträger', 'Disk')), ('status', tr('Status', 'Status'))):
             check = Gtk.CheckButton(label=label, active=True)
             check.connect('toggled', self.column_toggled, key)
             choices.append(check)
@@ -271,23 +324,27 @@ class Window(Adw.ApplicationWindow):
         self.column_heads = {}
         for key, text, chars in (('count', tr('Proz.', 'Proc.'), 4), ('cpu', 'CPU', 7),
                                  ('memory', tr('Speicher', 'Memory'), 10), ('disk', tr('Datenträger', 'Disk'), 9),
-                                 ('network', tr('Netzwerk gesamt', 'Network total'), 9), ('gpu', 'GPU', 6),
-                                 ('status', tr('Status', 'Status'), 8)):
+                                 ('status', tr('Status', 'Status'), 12)):
             label = Gtk.Label(label=text, xalign=1, width_chars=chars)
             head.append(label); self.column_heads[key] = label
         page.append(head)
-        self.category_buttons = {}
-        categories = Gtk.Box(spacing=8)
-        for key, label in (('apps', tr('Apps', 'Apps')), ('background', tr('Hintergrund', 'Background')),
-                           ('system', tr('System', 'System'))):
-            button = Gtk.Button(label=label)
-            button.connect('clicked', self.toggle_category, key)
-            categories.append(button); self.category_buttons[key] = (button, label)
-        page.append(categories)
+        self.category_titles = {'apps': tr('Apps', 'Apps'), 'background': tr('Hintergrund', 'Background'),
+                                'system': tr('System', 'System')}
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.list.set_sort_func(self.sort_func)
         self.list.set_filter_func(self.filter_func)
         self.list.connect('row-selected', self.selected)
+        self.category_rows = {}
+        for key, title in self.category_titles.items():
+            heading = Gtk.ListBoxRow(selectable=False, activatable=False)
+            heading.category = key; heading.group = None
+            button = Gtk.Button(halign=Gtk.Align.FILL)
+            button.set_child(Gtk.Label(xalign=0, hexpand=True))
+            button.add_css_class('flat')
+            button.connect('clicked', self.toggle_category, key)
+            heading.set_child(button)
+            self.category_rows[key] = (heading, button, title)
+            self.list.append(heading)
         scroll = Gtk.ScrolledWindow(vexpand=True)
         scroll.set_child(self.list)
         page.append(scroll)
@@ -299,12 +356,13 @@ class Window(Adw.ApplicationWindow):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12, margin_bottom=12, margin_start=10, margin_end=10)
         self.graphs = {}
         self.captions = {}
+        self.performance_details = {}
         self.selected_performance = 'cpu'
         for key, title, limit in (('cpu', 'CPU', 100.0), ('memory', tr('Arbeitsspeicher', 'Memory'), 100.0),
                                   ('disk', tr('Datenträger', 'Disk'), None), ('net', tr('Netzwerk', 'Network'), None)):
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4); card.add_css_class('card')
-            caption = Gtk.Label(xalign=0, wrap=True, selectable=True); caption.add_css_class('accent')
-            graph = Graph(limit)
+            caption = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            graph = Graph(limit, height=48)
             card.append(caption); card.append(graph)
             click = Gtk.GestureClick()
             click.connect('pressed', lambda _gesture, _count, _x, _y, selected=key: self.select_performance(selected))
@@ -314,12 +372,8 @@ class Window(Adw.ApplicationWindow):
         self.cores = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=8, homogeneous=True)
         core_toggle = Gtk.CheckButton(label=tr('Logische Prozessoren anzeigen', 'Show logical processors'))
         core_toggle.connect('toggled', lambda button: self.cores.set_visible(button.get_active()))
-        page.append(core_toggle)
         self.cores.set_visible(False)
-        page.append(self.cores)
         self.core_bars = []
-        self.uptime = Gtk.Label(xalign=0); self.uptime.add_css_class('dim')
-        page.append(self.uptime)
         self.device_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         page.append(self.device_box)
         self.device_cards = {}
@@ -328,16 +382,28 @@ class Window(Adw.ApplicationWindow):
         scroll.set_size_request(280, -1)
         detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=20, margin_start=16,
                          margin_end=16, margin_bottom=16, hexpand=True)
-        self.big_caption = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        self.big_caption.add_css_class('accent')
-        self.big_graph = Graph(100.0, height=300)
-        detail.append(self.big_caption); detail.append(self.big_graph)
+        self.big_caption = Gtk.Label(xalign=0, selectable=True)
+        self.big_caption.add_css_class('title-2')
+        self.scale_caption = Gtk.Label(label='100 %', xalign=1)
+        title_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        title_line.append(self.big_caption); self.scale_caption.set_hexpand(True); title_line.append(self.scale_caption)
+        self.big_graph = Graph(100.0, height=220)
+        detail.append(title_line); detail.append(self.big_graph)
+        self.detail_grid = Gtk.Grid(column_spacing=28, row_spacing=7)
+        detail.append(self.detail_grid)
+        detail.append(core_toggle); detail.append(self.cores)
+        self.uptime = Gtk.Label(xalign=0); self.uptime.add_css_class('dim')
+        detail.append(self.uptime)
         split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True)
         split.set_start_child(scroll); split.set_end_child(detail); split.set_position(300)
         return split
 
     def select_performance(self, key):
         self.selected_performance = key
+        if key in self.performance_details:
+            title, fields = self.performance_details[key]
+            self.big_caption.set_text(title)
+            self.show_performance_details(fields)
         graph = self.graphs.get(key)
         if graph is None and isinstance(key, tuple):
             card = self.device_cards.get(key)
@@ -346,41 +412,33 @@ class Window(Adw.ApplicationWindow):
             self.big_graph.limit = graph.limit
             self.big_graph.values = collections.deque(graph.values, maxlen=HISTORY)
             self.big_graph.queue_draw()
+            self.scale_caption.set_text('100 %' if graph.limit == 100.0 else tr('Automatisch', 'Auto scale'))
 
-    def simple_page(self, button_text=None, callback=None):
+    def show_performance_details(self, pairs):
+        while (child := self.detail_grid.get_first_child()): self.detail_grid.remove(child)
+        for i, (name, value) in enumerate(pairs):
+            label = Gtk.Label(label=name, xalign=0); label.add_css_class('dim')
+            self.detail_grid.attach(label, 0, i, 1, 1)
+            self.detail_grid.attach(Gtk.Label(label=str(value), xalign=0, selectable=True), 1, i, 1, 1)
+
+    def simple_page(self, columns, button_text=None, callback=None):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12, margin_bottom=12, margin_start=16, margin_end=16)
+        button = None
         if button_text:
             button = Gtk.Button(label=button_text, halign=Gtk.Align.START)
             button.connect('clicked', callback)
             page.append(button)
-        listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        scroll = Gtk.ScrolledWindow(vexpand=True)
-        scroll.set_child(listing); page.append(scroll)
-        return page, listing
-
-    def replace_list(self, listing, records, format_row):
-        """Keep matching rows alive so selection and scroll position survive a sample."""
-        cache = getattr(listing, '_tm_rows', {})
-        seen = set()
-        for key, record in records:
-            seen.add(key)
-            row = cache.get(key)
-            if row is None:
-                row = Gtk.ListBoxRow()
-                row.label = Gtk.Label(xalign=0, margin_top=7, margin_bottom=7, margin_start=10, margin_end=10,
-                                      selectable=True, ellipsize=3)
-                row.set_child(row.label)
-                row.record = record
-                cache[key] = row
-                listing.append(row)
-            row.record = record
-            row.label.set_text(format_row(record))
-        for key in set(cache) - seen:
-            listing.remove(cache.pop(key))
-        listing._tm_rows = cache
+        scroll, listing = table(columns)
+        page.append(scroll)
+        return page, listing, button
 
     def build_history(self):
-        page, self.history_list = self.simple_page(tr('Verlauf zurücksetzen', 'Reset history'), self.reset_history)
+        page, self.history_list, _ = self.simple_page([
+            (tr('Name', 'Name'), lambda h: h['name'], lambda h: h['name'].lower(), 0, False),
+            (tr('CPU-Zeit', 'CPU time'), lambda h: f"{h['cpu_seconds']:.1f} s", lambda h: h['cpu_seconds'], 110, True),
+            (tr('Datenträger', 'Disk'), lambda h: size(h['disk_bytes']), lambda h: h['disk_bytes'], 120, True),
+            (tr('Netzwerk', 'Network'), lambda h: tr('Nicht messbar', 'Not measured'), lambda h: 0, 130, False)],
+            tr('Verlauf zurücksetzen', 'Reset history'), self.reset_history)
         return page
 
     def reset_history(self, *_):
@@ -391,14 +449,16 @@ class Window(Adw.ApplicationWindow):
 
     def update_history(self, snapshot):
         history = snapshot.get('history', {})
-        order = {'apps': 0, 'background': 1, 'system': 2}
-        names = {'apps': tr('Apps', 'Apps'), 'background': tr('Hintergrund', 'Background'), 'system': tr('System', 'System')}
-        cpu_time = lambda seconds: f'{seconds:.1f} s' if seconds < 60 else duration(seconds)
-        self.replace_list(self.history_list, sorted(history.items(), key=lambda item: (order.get(item[1].get('category'), 3), -item[1]['cpu_seconds'])),
-                          lambda h: f"{names.get(h.get('category'), '')}   {h['name']}   CPU {cpu_time(h['cpu_seconds'])}   {tr('Datenträger', 'Disk')} {size(h['disk_bytes'])}   {tr('Netzwerk nicht messbar', 'Network not measured')}")
+        update_table(self.history_list, list(history.items()))
 
     def build_startup(self):
-        page, self.startup_list = self.simple_page(tr('Aktivieren oder deaktivieren', 'Enable or disable'), self.toggle_startup)
+        page, self.startup_list, self.startup_button = self.simple_page([
+            (tr('Name', 'Name'), lambda e: e['name'], lambda e: e['name'].lower(), 190, False),
+            (tr('Status', 'Status'), lambda e: tr('Aktiviert', 'Enabled') if e['enabled'] else tr('Deaktiviert', 'Disabled'), lambda e: e['enabled'], 135, False),
+            (tr('Befehl', 'Command'), lambda e: e['command'], lambda e: e['command'].lower(), 0, False)],
+            tr('Aktivieren oder deaktivieren', 'Enable or disable'), self.toggle_startup)
+        self.startup_button.set_sensitive(False)
+        self.startup_list._tm_selection.connect('notify::selected-item', lambda *_: self.startup_button.set_sensitive(bool(table_selected(self.startup_list))))
         self.startup_entries = []
         GLib.idle_add(self.load_startup)
         return page
@@ -412,30 +472,30 @@ class Window(Adw.ApplicationWindow):
 
     def show_startup(self, entries, impact=None):
         self.startup_entries = entries
-        def display(entry):
-            label = tr('Aktiviert', 'Enabled') if entry['enabled'] else tr('Deaktiviert', 'Disabled')
-            if impact is not None:
-                seconds = impact.get(entry['id'])
-                impact_label = (tr('Nicht gemessen', 'Not measured') if seconds is None else
-                                tr('Hoch', 'High') if seconds >= 2 else
-                                tr('Mittel', 'Medium') if seconds >= 0.5 else tr('Niedrig', 'Low'))
-                label += '   ' + impact_label
-            return f"{entry['name']}   {label}   {entry['command']}"
-        self.replace_list(self.startup_list, [(e['id'], e) for e in entries],
-                          display)
+        update_table(self.startup_list, [(e['id'], e) for e in entries])
         return False
 
     def toggle_startup(self, *_):
-        row = self.startup_list.get_selected_row()
-        if not row: return
+        entry = table_selected(self.startup_list)
+        if not entry: return
         try:
-            taskmgr.set_startup_enabled(row.record, not row.record['enabled'])
+            taskmgr.set_startup_enabled(entry, not entry['enabled'])
             self.load_startup()
         except (OSError, subprocess.SubprocessError) as error: self.status.set_text(str(error))
 
     def build_users(self):
-        page, self.users_list = self.simple_page(tr('Sitzung abmelden', 'Sign out session'), self.sign_out_session)
-        self.users_list.connect('row-selected', self.user_selected)
+        page, self.users_list, self.signout_button = self.simple_page([
+            (tr('Benutzer', 'User'), lambda u: ('    ' + str(u['pid']) + '  ' + u['name']) if u.get('_child') else
+             ('▾ ' if u['uid'] in self.expanded_users else '▸ ') + u['user'], lambda u: u.get('user', '').lower(), 0, False),
+            (tr('Sitzungen', 'Sessions'), lambda u: '' if u.get('_child') else str(len(u['sessions'])), lambda u: len(u.get('sessions', [])), 110, True),
+            (tr('Prozesse', 'Processes'), lambda u: '' if u.get('_child') else str(len(u['pids'])), lambda u: len(u.get('pids', [])), 110, True),
+            ('CPU', lambda u: f"{u['cpu']:.1f} %", lambda u: u['cpu'], 95, True),
+            (tr('Speicher', 'Memory'), lambda u: size(u['memory']), lambda u: u['memory'], 120, True)],
+            tr('Sitzung abmelden', 'Sign out session'), self.sign_out_session)
+        self.signout_button.set_sensitive(False)
+        self.users_list._tm_selection.connect('notify::selected-item', self.user_selected)
+        self.expanded_users = set()
+        self.users_list.connect('activate', self.toggle_user)
         self.sessions = []
         GLib.idle_add(self.load_sessions)
         return page
@@ -455,25 +515,35 @@ class Window(Adw.ApplicationWindow):
         for proc in snapshot['processes']:
             entry = per_user.setdefault(proc['uid'], {'name': proc['user'], 'pids': [], 'cpu': 0.0, 'memory': 0})
             entry['pids'].append(proc['pid']); entry['cpu'] += proc['cpu']; entry['memory'] += proc['memory']
-        self.replace_list(self.users_list, [(s['session'], {**s, **per_user.get(s['uid'], {'pids': [], 'cpu': 0.0, 'memory': 0})}) for s in self.sessions],
-                          lambda u: f"{u['user']}   {tr('Sitzung', 'Session')} {u['session']}   {len(u['pids'])} {tr('Prozesse', 'processes')}   CPU {u['cpu']:.1f} %   {size(u['memory'])}")
-        for row in self.users_list._tm_rows.values():
-            if not hasattr(row, 'revealer'):
-                box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-                row.set_child(None)
-                box.append(row.label)
-                row.details = Gtk.Label(xalign=0, selectable=True, margin_start=20)
-                row.revealer = Gtk.Revealer(child=row.details)
-                box.append(row.revealer)
-                row.set_child(box)
-        self.user_selected(self.users_list, self.users_list.get_selected_row())
+        users = {}
+        for session in self.sessions:
+            uid = session['uid']
+            entry = users.setdefault(uid, {'user': session['user'], 'sessions': [], 'pids': [], 'cpu': 0.0, 'memory': 0})
+            entry['sessions'].append(session['session'])
+        for uid, proc in per_user.items():
+            if uid in users: users[uid].update(proc)
+        records = []
+        for uid, user in users.items():
+            user['uid'] = uid
+            records.append((uid, user))
+            if uid in self.expanded_users:
+                for pid in user['pids']:
+                    proc = self.processes.get(pid)
+                    if proc: records.append((('proc', pid), {**proc, '_child': True, '_parent': user}))
+        update_table(self.users_list, records)
+        self.user_selected()
 
-    def user_selected(self, _, row):
-        for other in getattr(self.users_list, '_tm_rows', {}).values():
-            if hasattr(other, 'revealer'): other.revealer.set_reveal_child(other is row)
-        if row and hasattr(row, 'details') and self.snapshot:
-            processes = [self.processes[pid] for pid in row.record['pids'] if pid in self.processes]
-            set_text(row.details, '\n'.join(f"{p['pid']}   {p['name']}   CPU {p['cpu']:.1f} %   {size(p['memory'])}" for p in processes))
+    def toggle_user(self, view, position):
+        item = view._tm_selection.get_item(position)
+        if not item or item.record.get('_child'): return
+        uid = item.record['uid']
+        if uid in self.expanded_users: self.expanded_users.remove(uid)
+        else: self.expanded_users.add(uid)
+        if self.snapshot: self.update_users(self.snapshot)
+
+    def user_selected(self, *_):
+        record = table_selected(self.users_list)
+        self.signout_button.set_sensitive(bool(record and record.get('sessions')))
 
     def privileged(self, action, payload, callback=None):
         def work():
@@ -502,33 +572,77 @@ class Window(Adw.ApplicationWindow):
         dialog.connect('response', response); dialog.present()
 
     def sign_out_session(self, *_):
-        row = self.users_list.get_selected_row()
-        if not row: return
-        session = row.record['session']
+        record = table_selected(self.users_list)
+        if not record or not record.get('sessions'): return
+        sessions = record['sessions']
+        if len(sessions) > 1:
+            dialog = Gtk.Dialog(title=tr('Sitzung auswählen', 'Select session'), transient_for=self, modal=True)
+            chooser = Gtk.DropDown.new_from_strings([str(session) for session in sessions])
+            dialog.get_content_area().append(chooser)
+            dialog.add_button(tr('Abbrechen', 'Cancel'), Gtk.ResponseType.CANCEL)
+            dialog.add_button(tr('Abmelden', 'Sign out'), Gtk.ResponseType.OK)
+            def response(_, code):
+                session = sessions[chooser.get_selected()]
+                dialog.destroy()
+                if code == Gtk.ResponseType.OK:
+                    self.confirm_action(tr('Sitzung abmelden?', 'Sign out session?'),
+                                        tr('Nicht gespeicherte Daten dieser Sitzung gehen verloren.', 'Unsaved data in this session will be lost.'),
+                                        lambda: self.privileged('taskmgr-session-end', {'session': session}, self.load_sessions))
+            dialog.connect('response', response); dialog.present()
+            return
+        session = sessions[0]
         self.confirm_action(tr('Sitzung abmelden?', 'Sign out session?'),
                             tr('Nicht gespeicherte Daten dieser Sitzung gehen verloren.', 'Unsaved data in this session will be lost.'),
                             lambda: self.privileged('taskmgr-session-end', {'session': session}, self.load_sessions))
 
     def build_details(self):
-        page, self.details_list = self.simple_page(tr('Prozess beenden', 'End process'), self.end_detail)
+        page, self.details_list, end_button = self.simple_page([
+            (tr('Name', 'Name'), lambda p: p['name'], lambda p: p['name'].lower(), 110, False),
+            ('PID', lambda p: p['pid'], lambda p: p['pid'], 70, True),
+            (tr('Status', 'Status'), lambda p: self.process_state(p['state']), lambda p: p['state'], 100, False),
+            (tr('Benutzer', 'User'), lambda p: p['user'], lambda p: p['user'].lower(), 70, False),
+            ('CPU', lambda p: f"{p['cpu']:.1f} %", lambda p: p['cpu'], 80, True),
+            (tr('Speicher', 'Memory'), lambda p: size(p['memory']), lambda p: p['memory'], 90, True),
+            ('Threads', lambda p: p['threads'], lambda p: p['threads'], 60, True),
+            (tr('Priorität', 'Priority'), lambda p: p['nice'], lambda p: p['nice'], 60, True),
+            (tr('Prozessorzuordnung', 'CPU affinity'), lambda p: self.affinity_text(p['affinity']), lambda p: len(p['affinity']), 145, False),
+            (tr('Befehl', 'Command'), lambda p: p['command'], lambda p: p['command'].lower(), 0, False)],
+            tr('Prozess beenden', 'End process'), self.end_detail)
         bar = Gtk.Box(spacing=8)
+        page.remove(end_button)
+        bar.append(end_button)
+        self.detail_buttons = [end_button]
         for label, callback in ((tr('Priorität', 'Priority'), self.priority_dialog),
                                 (tr('I/O-Priorität', 'I/O priority'), self.io_priority_dialog),
-                                (tr('Zugehörigkeit', 'Affinity'), self.affinity_dialog),
+                                (tr('Prozessorzuordnung', 'CPU affinity'), self.affinity_dialog),
                                 (tr('Prozessbaum beenden', 'End process tree'), self.end_detail_tree)):
-            button = Gtk.Button(label=label); button.connect('clicked', callback); bar.append(button)
+            button = Gtk.Button(label=label); button.connect('clicked', callback); bar.append(button); self.detail_buttons.append(button)
+        for button in self.detail_buttons: button.set_sensitive(False)
+        self.details_list._tm_selection.connect('notify::selected-item', lambda *_: [b.set_sensitive(bool(table_selected(self.details_list))) for b in self.detail_buttons])
+        self.kernel_toggle = Gtk.CheckButton(label=tr('Kernel-Threads anzeigen', 'Show kernel threads'))
+        self.kernel_toggle.connect('toggled', lambda *_: self.update_details(self.snapshot) if self.snapshot else None)
+        bar.append(self.kernel_toggle)
         page.prepend(bar)
         return page
 
+    @staticmethod
+    def process_state(state):
+        return {'R': tr('Aktiv', 'Running'), 'S': tr('Inaktiv', 'Sleeping'), 'D': tr('Wartend', 'Waiting'),
+                'T': tr('Angehalten', 'Stopped'), 'Z': tr('Zombie', 'Zombie'), 'I': tr('Inaktiv', 'Idle')}.get(state, state)
+
+    @staticmethod
+    def affinity_text(cpus):
+        if not cpus: return '—'
+        if list(cpus) == list(range(min(cpus), max(cpus) + 1)):
+            return tr('alle', 'all') if len(cpus) == (os.cpu_count() or 0) else f'{min(cpus)}–{max(cpus)}'
+        return ', '.join(map(str, cpus[:4])) + ('…' if len(cpus) > 4 else '')
+
     def update_details(self, snapshot):
-        self.replace_list(self.details_list, [(p['pid'], p) for p in snapshot['processes']],
-                          lambda p: f"{p['name']}   {p['pid']}   {p['state']}   {p['user']}   CPU {p['cpu']:.1f} %   "
-                                    f"{size(p['memory'])}   {p['threads']} {tr('Threads', 'threads')}   nice {p['nice']}   "
-                                    f"I/O {p.get('io_priority', '')}   CPU {','.join(map(str, p['affinity']))}   {p['command']}")
+        update_table(self.details_list, [(p['pid'], p) for p in snapshot['processes']
+                                         if self.kernel_toggle.get_active() or not p.get('kernel')])
 
     def selected_detail(self):
-        row = self.details_list.get_selected_row()
-        return row.record if row else None
+        return table_selected(self.details_list)
 
     def end_detail(self, *_):
         proc = self.selected_detail()
@@ -573,7 +687,7 @@ class Window(Adw.ApplicationWindow):
     def affinity_dialog(self, *_):
         proc = self.selected_detail()
         if not proc: return
-        dialog = Gtk.Dialog(title=tr('CPU-Zugehörigkeit', 'CPU affinity'), transient_for=self, modal=True)
+        dialog = Gtk.Dialog(title=tr('Prozessorzuordnung', 'CPU affinity'), transient_for=self, modal=True)
         scroll = Gtk.ScrolledWindow(min_content_height=250)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         checks = []
@@ -607,16 +721,25 @@ class Window(Adw.ApplicationWindow):
         dialog.connect('response', response); dialog.present()
 
     def build_services(self):
-        page, self.services_list = self.simple_page(tr('Aktualisieren', 'Refresh'), self.load_services)
+        page, self.services_list, _ = self.simple_page([
+            (tr('Name', 'Name'), lambda s: s['name'], lambda s: s['name'].lower(), 230, False),
+            (tr('Beschreibung', 'Description'), lambda s: s['description'], lambda s: s['description'].lower(), 0, False),
+            (tr('Status', 'Status'), lambda s: self.service_state(s['status']), lambda s: s['status'], 120, False),
+            (tr('Autostart', 'Startup'), lambda s: self.service_state(s.get('startup', '')), lambda s: s.get('startup', ''), 120, False),
+            ('PID', lambda s: s.get('pid', 0) or '—', lambda s: s.get('pid', 0) or 0, 80, True)],
+            tr('Aktualisieren', 'Refresh'), self.load_services)
         actions = Gtk.Box(spacing=4)
+        self.service_buttons = []
         for verb, label in (('start', tr('Starten', 'Start')), ('stop', tr('Stoppen', 'Stop')),
                             ('restart', tr('Neu starten', 'Restart')), ('enable', tr('Aktivieren', 'Enable')),
                             ('disable', tr('Deaktivieren', 'Disable'))):
             button = Gtk.Button(label=label)
             button.connect('clicked', self.control_service, verb)
+            button.set_sensitive(False); self.service_buttons.append(button)
             actions.append(button)
         journal = Gtk.Button(label=tr('Journal öffnen', 'Open journal'))
-        journal.connect('clicked', self.open_journal); actions.append(journal)
+        journal.connect('clicked', self.open_journal); journal.set_sensitive(False); self.service_buttons.append(journal); actions.append(journal)
+        self.services_list._tm_selection.connect('notify::selected-item', lambda *_: [b.set_sensitive(bool(table_selected(self.services_list))) for b in self.service_buttons])
         page.prepend(actions)
         self.services = []
         GLib.idle_add(self.load_services)
@@ -629,23 +752,26 @@ class Window(Adw.ApplicationWindow):
 
     def show_services(self, services):
         self.services = services
-        self.replace_list(self.services_list, [((s['scope'], s['name']), s) for s in services],
-                          lambda s: f"{s['name']}   {s['status']}   {s.get('startup', '')}   PID {s.get('pid', 0)}   {s['description']}   ({s['scope']})")
+        update_table(self.services_list, [((s['scope'], s['name']), s) for s in services])
         return False
 
+    @staticmethod
+    def service_state(value):
+        return {'active': tr('aktiv', 'active'), 'inactive': tr('inaktiv', 'inactive'),
+                'static': tr('statisch', 'static'), 'enabled': tr('aktiviert', 'enabled'),
+                'disabled': tr('deaktiviert', 'disabled')}.get(value, value)
+
     def open_journal(self, *_):
-        row = self.services_list.get_selected_row()
-        if not row: return
-        service = row.record
+        service = table_selected(self.services_list)
+        if not service: return
         try:
             subprocess.Popen(['foot', '-e', 'journalctl', *(['--user'] if service['scope'] == 'user' else []),
                               '-u', service['name'], '-f', '--no-pager'], start_new_session=True)
         except OSError as error: self.status.set_text(str(error))
 
     def control_service(self, _, verb):
-        row = self.services_list.get_selected_row()
-        if not row: return
-        item = row.record
+        item = table_selected(self.services_list)
+        if not item: return
         def action():
             if item['scope'] == 'system':
                 self.privileged('taskmgr-service-control', {'unit': item['name'], 'verb': verb}, self.load_services)
@@ -696,20 +822,19 @@ class Window(Adw.ApplicationWindow):
             self.status.set_text(snapshot['error']); return False
         self.snapshot = snapshot
         self.processes = {p['pid']: p for p in snapshot['processes']}
+        system = snapshot['system']
+        used = 100.0 * system['memory_used'] / max(system['memory_total'], 1)
+        self.graphs['cpu'].push(system['cpu']); self.graphs['memory'].push(used)
+        self.graphs['disk'].push(system['disk_read'] + system['disk_write'])
+        self.graphs['net'].push(system['net_down'] + system['net_up'])
         active = self.stack.get_visible_child_name()
         if active == 'history': self.update_history(snapshot)
         if active == 'details': self.update_details(snapshot)
         if active == 'users': self.update_users(snapshot)
         if active not in ('processes', 'performance'): return False
-        system = snapshot['system']
         if active == 'processes':
-            gpu = sum(device['utilisation'] for device in system.get('devices', {}).get('gpu', []))
-            has_gpu = bool(system.get('devices', {}).get('gpu'))
-            self.column_heads['gpu'].set_visible(has_gpu and 'gpu' in self.visible_columns)
             seen = set()
             for group in snapshot['groups']:
-                group['network'] = system['net_down'] + system['net_up']
-                group['gpu'] = gpu
                 seen.add(group['key'])
                 row = self.rows.get(group['key'])
                 if not row:
@@ -718,17 +843,15 @@ class Window(Adw.ApplicationWindow):
                     click = Gtk.GestureClick(button=3)
                     click.connect('pressed', self.process_context, row)
                     row.add_controller(click)
-                    for key in ('cpu', 'memory', 'disk', 'network', 'gpu', 'status'):
-                        getattr(row, key).set_visible(key in self.visible_columns and (key != 'gpu' or has_gpu))
-                row.gpu.set_visible(has_gpu and 'gpu' in self.visible_columns)
+                    for key in ('cpu', 'memory', 'disk', 'status'):
+                        getattr(row, key).set_visible(key in self.visible_columns)
                 members = sorted((self.processes[pid] for pid in group['pids']), key=lambda p: -p['cpu']) if row.revealer.get_reveal_child() else []
                 row.update(group, members)
             for key in set(self.rows) - seen:
                 self.list.remove(self.rows.pop(key))
-            for key, (button, title) in self.category_buttons.items():
+            for key, (_, button, title) in self.category_rows.items():
                 count = sum(group['category'] == key for group in snapshot['groups'])
-                title_text = ('▸ ' if key in self.collapsed else '▾ ') + f'{title} ({count})'
-                if button.get_label() != title_text: button.set_label(title_text)
+                button.get_child().set_text(('▸ ' if key in self.collapsed else '▾ ') + f'{title} ({count})')
             order = tuple(group['key'] for group in sorted(snapshot['groups'], key=self.group_sort_key))
             if order != self.order:
                 self.order = order
@@ -736,27 +859,26 @@ class Window(Adw.ApplicationWindow):
             self.selected(self.list, self.list.get_selected_row())
             set_text(self.status, tr(f"{len(snapshot['groups'])} Anwendungen, {len(self.processes)} Prozesse", f"{len(snapshot['groups'])} applications, {len(self.processes)} processes"))
             return False
-        used = 100.0 * system['memory_used'] / max(system['memory_total'], 1)
-        self.graphs['cpu'].push(system['cpu']); self.graphs['memory'].push(used)
-        self.graphs['disk'].push(system['disk_read'] + system['disk_write']); self.graphs['net'].push(system['net_down'] + system['net_up'])
-        text = {'cpu': f"{system['cpu']:.0f} %   {system['cpu_model']}   {system.get('cpu_speed_mhz', '')} MHz   "
-                       f"{system.get('sockets', 1)} {tr('Sockel', 'sockets')}   {system.get('physical_cores', 0)} {tr('Kerne', 'cores')}   "
-                       f"{system.get('logical_processors', 0)} {tr('logische Prozessoren', 'logical processors')}   "
-                       f"{system['process_count']} {tr('Prozesse', 'processes')}   {system['thread_count']} {tr('Threads', 'threads')}   "
-                       f"{system['handles']} {tr('Handles', 'handles')}   "
-                       f"{tr('Virtualisierung', 'Virtualisation')} {'✓' if system.get('virtualisation') else '×'}   "
-                       f"{', '.join(k + ': ' + v for k, v in system.get('caches', {}).items())}",
-                'memory': f"{size(system['memory_used'])} / {size(system['memory_total'])}  ({used:.0f} %)  "
-                          f"Swap {size(system['swap_used'])} / {size(system['swap_total'])}   "
-                          f"{tr('Verfügbar', 'Available')} {size(system['memory_available'])}   "
-                          f"{tr('Cache', 'Cached')} {size(system['memory_cached'])}   "
-                          f"{tr('Puffer', 'Buffers')} {size(system.get('memory_buffers', 0))}   "
-                          f"zram {size(system.get('memory_zram', 0))}",
-                'disk': f"{tr('Lesen', 'Read')} {rate(system['disk_read'])}   {tr('Schreiben', 'Write')} {rate(system['disk_write'])}",
-                'net': f"↓ {rate(system['net_down'])}   ↑ {rate(system['net_up'])}"}
-        for key, (caption, title) in self.captions.items(): caption.set_text(f'{title}   {text[key]}')
+        summary = {'cpu': f"{system['cpu']:.0f} %", 'memory': f'{used:.0f} %',
+                   'disk': rate(system['disk_read'] + system['disk_write']),
+                   'net': rate(system['net_down'] + system['net_up'])}
+        details = {
+            'cpu': [(tr('Auslastung', 'Usage'), summary['cpu']), (tr('Modell', 'Model'), system['cpu_model']),
+                    (tr('Geschwindigkeit', 'Speed'), f"{system.get('cpu_speed_mhz', 0)} MHz"),
+                    (tr('Prozesse', 'Processes'), system['process_count']), ('Threads', system['thread_count']),
+                    (tr('Kerne', 'Cores'), system.get('physical_cores', 0)),
+                    (tr('Logische Prozessoren', 'Logical processors'), system.get('logical_processors', 0))],
+            'memory': [(tr('Belegt', 'Used'), size(system['memory_used'])), (tr('Gesamt', 'Total'), size(system['memory_total'])),
+                       (tr('Verfügbar', 'Available'), size(system['memory_available'])),
+                       (tr('Cache', 'Cached'), size(system['memory_cached'])),
+                       ('Swap', f"{size(system['swap_used'])} / {size(system['swap_total'])}")],
+            'disk': [(tr('Lesen', 'Read'), rate(system['disk_read'])), (tr('Schreiben', 'Write'), rate(system['disk_write']))],
+            'net': [(tr('Empfangen', 'Receive'), rate(system['net_down'])), (tr('Senden', 'Send'), rate(system['net_up']))]}
+        self.performance_details.update((key, (self.captions[key][1], fields)) for key, fields in details.items())
+        for key, (caption, title) in self.captions.items(): caption.set_text(f'{title}    {summary[key]}')
         if self.selected_performance in self.captions:
-            self.big_caption.set_text(self.captions[self.selected_performance][0].get_text())
+            self.big_caption.set_text(self.captions[self.selected_performance][1])
+            self.show_performance_details(details[self.selected_performance])
             self.select_performance(self.selected_performance)
         if len(self.core_bars) != len(system['cores']):
             while (child := self.cores.get_first_child()): self.cores.remove(child)
@@ -786,37 +908,45 @@ class Window(Adw.ApplicationWindow):
                     self.device_cards[key] = (card, label, graph)
                 card, label, graph = self.device_cards[key]
                 if kind == 'disk':
-                    value = entry['active']; detail = f"{entry['type']} {entry['model']}   {tr('Lesen', 'Read')} {rate(entry['read'])}   {tr('Schreiben', 'Write')} {rate(entry['write'])}"
+                    value = entry['active']; detail = f'{value:.0f} %'
+                    fields = [(tr('Typ', 'Type'), entry['type']), (tr('Modell', 'Model'), entry['model']),
+                              (tr('Lesen', 'Read'), rate(entry['read'])), (tr('Schreiben', 'Write'), rate(entry['write']))]
                 elif kind == 'network':
                     value = entry['receive'] + entry['send']
-                    speed = f"{entry['speed']} Mb/s   " if entry.get('speed') else ''
-                    detail = (f"↓ {rate(entry['receive'])}   ↑ {rate(entry['send'])}   {speed}"
-                              f"IPv4 {', '.join(entry.get('ipv4', []))}   IPv6 {', '.join(entry.get('ipv6', []))}   "
-                              f"{entry.get('ssid', '')}")
+                    detail = rate(value)
+                    fields = [(tr('Empfangen', 'Receive'), rate(entry['receive'])), (tr('Senden', 'Send'), rate(entry['send'])),
+                              ('IPv4', ', '.join(entry.get('ipv4', []))), ('IPv6', ', '.join(entry.get('ipv6', [])))]
                 elif kind == 'gpu':
-                    value = entry['utilisation']; detail = f"{value} %   {size(entry['memory_used'])} / {size(entry['memory_total'])}"
-                    if entry.get('temperature') is not None: detail += f"   {entry['temperature']} °C"
-                    if entry.get('encoder') is not None: detail += f"   {tr('Kodierung', 'Encoder')} {entry['encoder']} %"
-                    if entry.get('decoder') is not None: detail += f"   {tr('Dekodierung', 'Decoder')} {entry['decoder']} %"
+                    value = entry['utilisation']; detail = f'{value} %'
+                    fields = [(tr('Auslastung', 'Usage'), detail), (tr('Speicher', 'Memory'), f"{size(entry['memory_used'])} / {size(entry['memory_total'])}")]
+                    if entry.get('temperature') is not None: fields.append((tr('Temperatur', 'Temperature'), f"{entry['temperature']} °C"))
                 else:
-                    value = entry['capacity']; detail = f"{value} %   {entry['status']}"
+                    value = entry['capacity']; detail = f'{value} %'
+                    fields = [(tr('Ladung', 'Charge'), detail), (tr('Status', 'Status'), entry['status'])]
                 label.set_text(f"{entry['name']}   {detail}")
                 graph.push(value)
+                self.performance_details[key] = (entry['name'], fields)
                 if self.selected_performance == key:
-                    self.big_caption.set_text(label.get_text())
+                    self.big_caption.set_text(entry['name'])
+                    self.show_performance_details(fields)
                     self.select_performance(key)
         for key in set(self.device_cards) - seen:
             card, _, _ = self.device_cards.pop(key)
             self.device_box.remove(card)
+            self.performance_details.pop(key, None)
             if self.selected_performance == key:
                 self.selected_performance = 'cpu'
-                self.big_caption.set_text(self.captions['cpu'][0].get_text())
+                self.big_caption.set_text('CPU')
                 self.select_performance('cpu')
 
     # list behaviour
     def sort_func(self, a, b):
         x, y = a.group, b.group
-        if not x or not y: return 0
+        categories = {'apps': 0, 'background': 1, 'system': 2}
+        if not x or not y:
+            ka = (categories.get(getattr(a, 'category', 'apps') if not x else x['category'], 3), 0 if not x else 1)
+            kb = (categories.get(getattr(b, 'category', 'apps') if not y else y['category'], 3), 0 if not y else 1)
+            return (ka > kb) - (ka < kb)
         first = self.group_sort_key(x)
         second = self.group_sort_key(y)
         return (first > second) - (first < second)
@@ -824,13 +954,12 @@ class Window(Adw.ApplicationWindow):
     def group_sort_key(self, group):
         key = {'cpu': lambda g: (-g['cpu'], g['name'].lower()), 'memory': lambda g: (-g['memory'], g['name'].lower()),
                'disk': lambda g: (-g.get('disk', 0), g['name'].lower()), 'status': lambda g: (g.get('status', ''), g['name'].lower()),
-               'network': lambda g: (-g.get('network', 0), g['name'].lower()),
-               'gpu': lambda g: (-g.get('gpu', 0), g['name'].lower()),
                'name': lambda g: (g['name'].lower(),)}[self.sort]
         category = {'apps': 0, 'background': 1, 'system': 2}
         return (category.get(group['category'], 3), key(group))
 
     def filter_func(self, row):
+        if row in (item[0] for item in self.category_rows.values()): return True
         if row.group and row.group['category'] in self.collapsed: return False
         if not self.query: return True
         text = self.query.lower()
@@ -849,10 +978,10 @@ class Window(Adw.ApplicationWindow):
         if check.get_active(): self.visible_columns.add(key)
         else: self.visible_columns.discard(key)
         self.column_heads[key].set_visible(key in self.visible_columns)
-        for row in self.rows.values(): getattr(row, key).set_visible(key in self.visible_columns and (key != 'gpu' or bool(self.snapshot and self.snapshot['system'].get('devices', {}).get('gpu'))))
+        for row in self.rows.values(): getattr(row, key).set_visible(key in self.visible_columns)
 
     def sort_changed(self, *_):
-        self.sort = ('cpu', 'memory', 'name', 'disk', 'network', 'gpu', 'status')[self.sorter.get_selected()]
+        self.sort = ('cpu', 'memory', 'name', 'disk', 'status')[self.sorter.get_selected()]
         self.order = ()
         self.list.invalidate_sort()
 
@@ -948,8 +1077,12 @@ class Window(Adw.ApplicationWindow):
 
     def go_to_details(self, pid):
         self.stack.set_visible_child_name('details')
-        row = getattr(self.details_list, '_tm_rows', {}).get(pid)
-        if row: self.details_list.select_row(row)
+        if self.processes.get(pid, {}).get('kernel'): self.kernel_toggle.set_active(True)
+        if self.snapshot: self.update_details(self.snapshot)
+        for i in range(self.details_list._tm_selection.get_n_items()):
+            if self.details_list._tm_selection.get_item(i).key == pid:
+                self.details_list._tm_selection.set_selected(i)
+                break
 
     def open_location(self, proc):
         current = self.sampler.read_process(proc['pid'], details=True)
