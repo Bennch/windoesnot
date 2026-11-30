@@ -63,6 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
     by = {p['pid']: p for p in first['processes']}
     assert by[600]['name'] == 'we ird) name' and by[600]['state'] == 'S' and by[600]['user'] == 'me'
     assert by[601]['memory'] == 1000 * 4096 and by[601]['command'] == 'Web Content'
+    assert by[601]['disk'] == 0 and by[601]['nice'] == 0
     assert by[2]['kernel'] and by[3]['kernel'] and not by[500]['kernel'] and by[1]['user'] == 'root'
     assert by[2]['command'] == '[kthreadd]'
     groups = {g['key']: g for g in first['groups']}
@@ -83,6 +84,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert abs(by[600]['cpu'] - 10.0) < 1e-6 and abs(by[601]['cpu'] - 4.0) < 1e-6
     app = {g['key']: g for g in second['groups']}['app:hyprland-org.mozilla.firefox']
     assert abs(app['cpu'] - 14.0) < 1e-6
+    assert second['history']['app:hyprland-org.mozilla.firefox']['cpu_seconds'] > 0
+    assert s.tree(600, second) == [(601, 100), (600, 100)]
     sysn = second['system']
     assert abs(sysn['cpu'] - 50.0) < 1e-6 and len(sysn['cores']) == 2
     assert sysn['memory_total'] == 8000000 * 1024 and sysn['memory_used'] == 5000000 * 1024
@@ -93,6 +96,65 @@ with tempfile.TemporaryDirectory() as tmp:
     proc(fake, 702, 'vim', 701, 99999, 30, start=555)
     third = s.sample()
     assert {p['pid']: p for p in third['processes']}[702]['cpu'] == 0.0
+    assert s.set_priority(600, 1, 5, setter=lambda *args: None) == 'gone'
+    assert s.set_priority(600, 100, 20, setter=lambda *args: None) == 'invalid'
+    assert s.set_affinity(600, 100, set(), setter=lambda *args: None) == 'invalid'
+    assert s.set_io_priority(600, 100, 'realtime', run=lambda *args, **kwargs: None) == 'invalid'
+    assert s.set_io_priority(600, 1, 'idle', run=lambda *args, **kwargs: None) == 'gone'
+    s.reset_history()
+    assert s.history == {}
+
+    # Startup toggles create only a user override, never edit the system file.
+    autostart = Path(tmp) / 'autostart'; user_autostart = Path(tmp) / 'user-autostart'
+    put(autostart, 'example.desktop', '[Desktop Entry]\nType=Application\nName=Example\nExec=example\n')
+    entry = tm.startup_entries(user_autostart, [autostart])[0]
+    original = (autostart / 'example.desktop').read_text()
+    tm.set_startup_enabled(entry, False, user_autostart)
+    disabled = tm.startup_entries(user_autostart, [autostart])[0]
+    assert not disabled['enabled'] and (autostart / 'example.desktop').read_text() == original
+    assert disabled['name'] == 'Example' and disabled['override']
+    tm.set_startup_enabled(disabled, True, user_autostart)
+    assert not (user_autostart / 'example.desktop').exists()
+    put(user_autostart, 'personal.desktop', '[Desktop Entry]\nType=Application\nName=Personal\nExec=personal --flag\nX-Keep=present\n')
+    personal = next(e for e in tm.startup_entries(user_autostart, [autostart]) if e['id'] == 'personal.desktop')
+    tm.set_startup_enabled(personal, False, user_autostart)
+    assert 'X-Keep=present' in (user_autostart / 'personal.desktop').read_text()
+    try: tm.set_startup_enabled({**entry, 'id': '../evil.desktop'}, False, user_autostart)
+    except ValueError: pass
+    else: raise AssertionError('unsafe desktop ID accepted')
+    assert tm.parse_units('demo.service loaded active running Demo Service\n', 'user')[0]['name'] == 'demo.service'
+    class Reply:
+        returncode = 0
+        def __init__(self, stdout): self.stdout = stdout
+    def fake_run(argv, **kwargs):
+        if argv[0] == 'systemd-analyze': return Reply('1.2s demo.service\n50ms fast.service\n')
+        if 'list-unit-files' in argv: return Reply('demo.service enabled enabled\nfast.service disabled disabled\n')
+        if 'list-units' in argv: return Reply('demo.service loaded active running Demo Service\n')
+        if 'show' in argv: return Reply('Id=demo.service\nMainPID=321\n')
+        return Reply('')
+    assert tm.startup_impact(fake_run) == {'demo.service': 1.2, 'fast.service': 0.05}
+    assert len(tm.user_startup_units(fake_run)) == 2
+    assert tm.service_units(fake_run)[0]['pid'] == 321
+    assert tm.interface_addresses(lambda *args, **kwargs: Reply('[{"ifname":"eth0","addr_info":[{"family":"inet","local":"192.0.2.1"},{"family":"inet6","local":"2001:db8::1"}]}]')) == {'eth0': {'ipv4': ['192.0.2.1'], 'ipv6': ['2001:db8::1']}}
+
+    sysfs = Path(tmp) / 'sys'
+    put(sysfs, 'block/sda/stat', '1 0 100 0 1 0 200 0 0 300 0\n')
+    put(sysfs, 'block/sda/queue/rotational', '0\n')
+    put(sysfs, 'block/sda/device/model', 'Example SSD\n')
+    put(sysfs, 'class/net/eth0/statistics/rx_bytes', '1000\n')
+    put(sysfs, 'class/net/eth0/statistics/tx_bytes', '2000\n')
+    put(sysfs, 'class/power_supply/BAT0/capacity', '64\n')
+    put(sysfs, 'class/power_supply/BAT0/status', 'Discharging\n')
+    put(sysfs, 'class/drm/card0/device/gpu_busy_percent', '12\n')
+    sensor = tm.Sampler(fake, uid=ME, own_pid=500, clock=lambda: now[0], sys_root=sysfs)
+    sensor.sample()
+    now[0] = 4.0
+    put(sysfs, 'block/sda/stat', '2 0 120 0 2 0 240 0 0 400 0\n')
+    put(sysfs, 'class/net/eth0/statistics/rx_bytes', '3000\n')
+    devices = sensor.sample()['system']['devices']
+    assert devices['disk'][0]['type'] == 'SSD' and devices['disk'][0]['read'] == 20 * 512 / 2
+    assert devices['network'][0]['receive'] == 1000
+    assert devices['battery'][0]['capacity'] == 64 and devices['gpu'][0]['utilisation'] == 12
 
     # refusal cases, nothing is ever signalled
     killed = []
