@@ -42,7 +42,9 @@
         "Eigenschaften-Fenster der Dateien ohne doppelte Fensterknöpfe.",
         "Desktop: „Mit Gerät in der Nähe teilen“ gibt es auch für Ordner (als ZIP, bis 2 GB).",
         "„Desktop anzeigen“ (Knopf ganz rechts) blendet auch Fenster aus, deren Arbeitsbereich keine Nummer hat (zum Beispiel auf dem Hauptmonitor) und holt sie wieder zurück.",
-        "„Mit Gerät in der Nähe teilen“ im Desktop-Menü legt die gewählten Dateien jetzt wirklich in das Panel „In der Nähe teilen“."
+        "„Mit Gerät in der Nähe teilen“ im Desktop-Menü legt die gewählten Dateien jetzt wirklich in das Panel „In der Nähe teilen“.",
+        "Taskleisten-Fenster (Teilen, Kalender, Akku und weitere) öffnen sofort auf dem Hauptmonitor und blitzen nicht mehr kurz auf dem Monitor auf, auf dem der Mauszeiger steht.",
+        "Das Musik-Panel am oberen Rand ist oben eckig und nur unten abgerundet."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -81,7 +83,9 @@
         "File properties window without a second set of window buttons.",
         "Desktop: \"Share with a nearby device\" also works for folders (as a ZIP, up to 2 GB).",
         "\"Show desktop\" (button at the far right) also hides windows whose workspace has no number (for example on the main monitor) and brings them back.",
-        "\"Share with a nearby device\" in the desktop menu now really puts the chosen files into the \"Share nearby\" panel."
+        "\"Share with a nearby device\" in the desktop menu now really puts the chosen files into the \"Share nearby\" panel.",
+        "Taskbar windows (share, calendar, battery and others) open on the main monitor right away and no longer flash on the monitor that has the pointer.",
+        "The music panel at the top edge is square at the top and rounded only at the bottom."
       ]
     },
     {

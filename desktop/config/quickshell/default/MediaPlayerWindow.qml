@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Mpris
 import Quickshell.Io
@@ -13,6 +14,7 @@ FloatingWindow {
     implicitHeight: Math.min(500, screen ? Math.max(1, screen.height - 61) : 500)
     color: "transparent"
     title: "quickshell-mediaplayer"
+    BackgroundEffect.blurRegion: GlassRegion { window: mediaPlayerWindow; radius: 0; bottomRadius: mediaPlayerWindow.borderRadius }
 
     property var player: null
     property int borderRadius: 6
