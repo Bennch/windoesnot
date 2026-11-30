@@ -3460,7 +3460,7 @@ FloatingWindow {
                     height: 36
                     radius: 6
                     property bool hovered: false
-                    color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                    color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                     Text {
                         anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                         text: modelData.label
@@ -3681,7 +3681,7 @@ FloatingWindow {
                             anchors.fill: parent
                             radius: 6
                             readonly property bool open: entryRow.modelData.hasChildren && trayMenuFlyout.entry === entryRow.modelData && trayMenuFlyout.visible
-                            color: (rowArea.containsMouse || open) && entryRow.modelData.enabled ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                            color: (rowArea.containsMouse || open) && entryRow.modelData.enabled ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                             opacity: entryRow.modelData.enabled ? 1.0 : 0.45
 
                             Text {
@@ -3850,7 +3850,7 @@ FloatingWindow {
                             visible: !subRow.modelData.isSeparator
                             anchors.fill: parent
                             radius: 6
-                            color: subArea.containsMouse && subRow.modelData.enabled ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                            color: subArea.containsMouse && subRow.modelData.enabled ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                             opacity: subRow.modelData.enabled ? 1.0 : 0.45
 
                             Text {
@@ -5733,7 +5733,7 @@ FloatingWindow {
 
                         Rectangle {
                             width: 40; height: 40; radius: 6
-                            color: lockMouseArea.containsMouse ? (settingsMenu.darkMode ? "#3a3a3a" : "#e0e0e0") : "transparent"
+                            color: lockMouseArea.containsMouse ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
 
                             Image {
                                 anchors.centerIn: parent
@@ -5770,7 +5770,7 @@ FloatingWindow {
 
                         Rectangle {
                             width: 40; height: 40; radius: 6
-                            color: rebootMouseArea.containsMouse ? (settingsMenu.darkMode ? "#3a3a3a" : "#e0e0e0") : "transparent"
+                            color: rebootMouseArea.containsMouse ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
 
                             Image {
                                 anchors.centerIn: parent
@@ -5804,7 +5804,7 @@ FloatingWindow {
 
                         Rectangle {
                             width: 40; height: 40; radius: 6
-                            color: powerMouseArea.containsMouse ? (settingsMenu.darkMode ? "#3a3a3a" : "#e0e0e0") : "transparent"
+                            color: powerMouseArea.containsMouse ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
 
                             Image {
                                 anchors.centerIn: parent
@@ -5908,7 +5908,7 @@ PopupWindow {
             Rectangle {
                 width: parent.width; height: 40; radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                     text: startAppContextMenu.appPinned
@@ -5929,7 +5929,7 @@ PopupWindow {
             Rectangle {
                 width: parent.width; height: 40; radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 opacity: startAppContextMenu.taskbarPinned ? 0.45 : 1
                 Text {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
@@ -5954,7 +5954,7 @@ PopupWindow {
             Rectangle {
                 width: parent.width; height: 40; radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 opacity: startAppContextMenu.desktopPath ? 1 : 0.45
                 Text {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
@@ -6979,7 +6979,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.installedApps", settingsMenu.uiLanguage)
@@ -7000,7 +7000,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.powerManagement", settingsMenu.uiLanguage)
@@ -7021,7 +7021,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.eventViewer", settingsMenu.uiLanguage)
@@ -7042,7 +7042,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.system", settingsMenu.uiLanguage)
@@ -7066,7 +7066,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.deviceManager", settingsMenu.uiLanguage)
@@ -7087,7 +7087,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.networkConnections", settingsMenu.uiLanguage)
@@ -7108,7 +7108,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.diskManager", settingsMenu.uiLanguage)
@@ -7140,7 +7140,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.taskManager", settingsMenu.uiLanguage)
@@ -7162,7 +7162,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.settings", settingsMenu.uiLanguage)
@@ -7184,7 +7184,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.explorer", settingsMenu.uiLanguage)
@@ -7206,7 +7206,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.search", settingsMenu.uiLanguage)
@@ -7228,7 +7228,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.run", settingsMenu.uiLanguage)
@@ -7260,7 +7260,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered || powerSubMenu.visible ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered || powerSubMenu.visible ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.powerOptions", settingsMenu.uiLanguage)
@@ -7303,7 +7303,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: settingsMenu.borderRadius
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.showDesktop", settingsMenu.uiLanguage)
@@ -7363,7 +7363,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.logout", settingsMenu.uiLanguage)
@@ -7384,7 +7384,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.sleep", settingsMenu.uiLanguage)
@@ -7405,7 +7405,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.shutdown", settingsMenu.uiLanguage)
@@ -7426,7 +7426,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("power.restart", settingsMenu.uiLanguage)
@@ -7538,7 +7538,7 @@ FloatingWindow {
                 clip: true
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("taskbar.open", settingsMenu.uiLanguage)
@@ -7564,7 +7564,7 @@ FloatingWindow {
                 clip: true
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("taskbar.newInstance", settingsMenu.uiLanguage)
@@ -7590,7 +7590,7 @@ FloatingWindow {
                 clip: true
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: appContextMenu.ctxHasVisible
@@ -7642,7 +7642,7 @@ FloatingWindow {
                 clip: true
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: Lang.get("taskbar.close", settingsMenu.uiLanguage)
@@ -7682,7 +7682,7 @@ FloatingWindow {
                 width: parent.width; height: 36
                 radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: appContextMenu.ctxAppTemporary
@@ -7775,7 +7775,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: taskbarBgMenu.hiddenWindows.length > 0
@@ -7820,7 +7820,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: settingsMenu.uiLanguage === "en" ? "Taskbar Alignment" : "Taskbar-Ausrichtung"
@@ -7842,7 +7842,7 @@ FloatingWindow {
             Rectangle {
                 width: parent.width; height: 36; radius: 6
                 property bool hovered: false
-                color: hovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: settingsMenu.uiLanguage === "en" ? "Restart interface" : "Oberfläche neu starten"
@@ -7901,7 +7901,7 @@ FloatingWindow {
                 delegate: Rectangle {
                     width: parent.width; height: 36; radius: 6
                     property bool itemHovered: false
-                    color: itemHovered ? (settingsMenu.darkMode ? "#4A4A4D" : "#e0e0e0") : "transparent"
+                    color: itemHovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
 
                     Row {
                         anchors { left: parent.left; leftMargin: 8; rightMargin: 8; verticalCenter: parent.verticalCenter }
@@ -8276,7 +8276,7 @@ FloatingWindow {
             // Refresh button
             Rectangle {
                 width: parent.width; height: 32; radius: 6
-                color: refreshMouse.containsMouse ? (settingsMenu.darkMode ? "#2a2a2a" : "#e0e0e0") : "transparent"
+                color: refreshMouse.containsMouse ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Behavior on color { ColorAnimation { duration: 80 } }
                 Text {
                     anchors.centerIn: parent

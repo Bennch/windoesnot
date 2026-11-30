@@ -9,4 +9,10 @@ Singleton {
     // Light themes need a little more body: dark text on a see-through light panel loses contrast against a colourful wallpaper.
     // (More than this hides the blur; the weak grey text colours are darkened instead.)
     readonly property real light: Math.min(1.0, alpha + 0.10)
+
+    // Hover / active highlight of menu rows: the accent colour at 35 %, like the desktop context menu (hyprdesk.py context_menu_css).
+    function hover(accent) {
+        var c = Qt.color(String(accent))
+        return Qt.rgba(c.r, c.g, c.b, 0.35)
+    }
 }

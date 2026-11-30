@@ -6,7 +6,7 @@
 # - LD_PRELOAD wird beim Starten von Programmen entfernt
 # - Layer: BOTTOM (Wallpaper bleibt sichtbar)
 
-import json, os, sys, signal, subprocess, shutil, mimetypes
+import json, os, sys, signal, subprocess, shutil, mimetypes, time
 import cairo
 from pathlib import Path
 
@@ -43,6 +43,22 @@ def taskbar_monitor_name(app):
         pass
     app._taskbar_monitor_cache = (_time.monotonic(), name)
     return name
+
+
+KEYLOG_FLAG = Path.home() / ".cache" / "hyprdesk" / "keylog"
+
+
+def keylog_enabled():
+    return KEYLOG_FLAG.exists()
+
+
+def keylog(msg):
+    """Append one line to ~/.cache/hyprdesk/keylog (the file doubles as the switch for the key diagnosis)."""
+    try:
+        with open(KEYLOG_FLAG, "a") as handle:
+            handle.write(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d} {msg}\n")
+    except OSError:
+        pass
 
 
 def debug(msg):
@@ -999,9 +1015,14 @@ def context_menu_css(r, g, b, border_radius, dark, glass_opacity=62):
             min-width: 0px;
             box-shadow: none;
         }}
-        .desktop-context-menu button.menu-item:hover,
-        .desktop-context-menu button.menu-item.active {{
+        .desktop-context-menu button.menu-item:hover {{
             background-color: rgba({r}, {g}, {b}, 0.35);
+        }}
+        .desktop-context-menu label.menu-heading {{
+            color: {fg};
+            opacity: 0.6;
+            font-size: 0.85em;
+            padding: 6px 12px 2px 12px;
         }}
         .desktop-context-menu separator {{
             margin: 6px 0;
@@ -1016,8 +1037,10 @@ def plain_menu_popover(model, action_group):
     GTK's PopoverMenu wraps its pages in a ScrolledWindow that grows a scrollbar as soon as it gets a pixel
     less height than it wants. A plain popover has no scrolled area, so the menu is always drawn in full.
     The menu model and its actions stay as they are: items become buttons, sections become separators.
-    Submenus open as a separate child Gtk.Popover anchored to the item button, so their appearance causes
-    no layout change in the main menu and cannot trigger spurious hover re-entry events.
+
+    Submenus are shown inline under a small heading ("New", "Send to"). A flyout was a second xdg_popup with its own
+    pointer grab: opening it on hover stalled the menu for a moment on every pass over the row (three attempts to tame it
+    failed: revealer, autohide off, delayed close), and without a second surface there is nothing left to stall.
     """
     popover = Gtk.Popover()
     popover.add_css_class("desktop-context-menu")
@@ -1025,94 +1048,36 @@ def plain_menu_popover(model, action_group):
     main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     main.add_css_class("desktop-menu-column")
     main.set_valign(Gtk.Align.START)
-    flyouts = []  # (sub_popover, anchor_button)
-    pending = [None]
 
-    def hide_flyouts(keep=None):
-        for sub, anchor in flyouts:
-            if sub is not keep:
-                sub.popdown()
-                anchor.remove_css_class("active")
-
-    def cancel_hide():
-        if pending[0] is not None:
-            GLib.source_remove(pending[0])
-            pending[0] = None
-
-    def hide_soon():
-        # A short delay: on the way from the item to its submenu the pointer often crosses another row of the
-        # main menu. Closing at once made the submenu vanish under the pointer.
-        cancel_hide()
-
-        def later():
-            pending[0] = None
-            hide_flyouts()
-            return False
-
-        pending[0] = GLib.timeout_add(300, later)
-
-    def item_button(label, arrow=False):
+    def item_button(label):
         button = Gtk.Button()
         button.add_css_class("menu-item")
         button.set_has_frame(False)
-        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         text = Gtk.Label(label=label, xalign=0)
         text.set_hexpand(True)
-        content.append(text)
-        if arrow:
-            content.append(Gtk.Image.new_from_icon_name("go-next-symbolic"))
-        button.set_child(content)
+        button.set_child(text)
         return button
 
-    def on_hover(widget, callback):
-        motion = Gtk.EventControllerMotion()
-        motion.connect("enter", lambda *_args: callback())
-        widget.add_controller(motion)
-
-    def fill(items, box, nested=False):
+    def fill(items, box):
         for i in range(items.get_n_items()):
             section = items.get_item_link(i, "section")
             submenu = items.get_item_link(i, "submenu")
             if section is not None:
                 if box.get_last_child() is not None:
                     box.append(Gtk.Separator())
-                fill(section, box, nested)
+                fill(section, box)
                 continue
             label = items.get_item_attribute_value(i, "label")
             if label is None:
                 continue
             if submenu is not None:
-                button = item_button(label.get_string(), arrow=True)
-                # Submenu lives in its own child popover anchored to the button — no layout change
-                # in the parent menu means no spurious hover re-entry that would cause a freeze.
-                sub = Gtk.Popover()
-                sub.set_has_arrow(False)
-                # Keep the default (autohide) flyout: a flyout without the grab broke the menu on the desktop (clicks on
-                # its items closed the whole menu). The menu may hold on to the "New" row while the flyout is open;
-                # a proper inline submenu is planned for 34.
-                sub.add_css_class("desktop-context-menu")
-                sub.set_position(Gtk.PositionType.RIGHT)
-                sub.set_offset(0, 0)
-                column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-                column.add_css_class("desktop-menu-column")
-                fill(submenu, column, nested=True)
-                sub.set_child(column)
-                sub.set_parent(button)
-                flyouts.append((sub, button))
-                sub.connect("closed", lambda _s, b=button: b.remove_css_class("active"))
-
-                def show(_b=None, sub=sub, button=button):
-                    cancel_hide()
-                    if sub.get_visible():
-                        return
-                    hide_flyouts(keep=sub)
-                    sub.popup()
-                    button.add_css_class("active")
-
-                button.connect("clicked", show)
-                on_hover(button, show)
-                on_hover(column, cancel_hide)
-                box.append(button)
+                last = box.get_last_child()
+                if last is not None and not isinstance(last, Gtk.Separator):
+                    box.append(Gtk.Separator())
+                heading = Gtk.Label(label=label.get_string(), xalign=0)
+                heading.add_css_class("menu-heading")
+                box.append(heading)
+                fill(submenu, box)
                 continue
             action = items.get_item_attribute_value(i, "action")
             if action is None:
@@ -1127,12 +1092,10 @@ def plain_menu_popover(model, action_group):
                     GLib.idle_add(lambda: target.activate(None) or False)
 
             button.connect("clicked", clicked)
-            on_hover(button, cancel_hide if nested else hide_soon)
             box.append(button)
 
     fill(model, main)
     popover.set_child(main)
-    popover.connect("closed", lambda _p: (cancel_hide(), hide_flyouts()))
     return popover
 
 
@@ -2029,6 +1992,17 @@ class MonitorWindow:
         legacy.connect("event", self.on_raw_event)
         self.overlay.add_controller(legacy)
         self.event_controllers.append(legacy)
+
+        # Key diagnosis (only when ~/.cache/hyprdesk/keylog exists): which desktop surface has the keyboard focus and which keys arrive.
+        if keylog_enabled():
+            seen = Gtk.EventControllerKey()
+            seen.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+            seen.connect("key-pressed", lambda _c, keyval, keycode, state, mon=self.monitor_id: keylog(
+                f"{mon}: key {Gdk.keyval_name(keyval)} ({keyval}) state={int(state)} arrives"))
+            self.win.add_controller(seen)
+            self.event_controllers.append(seen)
+            self.win.connect("notify::is-active", lambda w, _p, mon=self.monitor_id: keylog(
+                f"{mon}: keyboard focus {'GAINED' if w.is_active() else 'lost'}"))
 
         # Keyboard-Events für DEL-Taste
         key_controller = Gtk.EventControllerKey()
@@ -3459,6 +3433,9 @@ class MonitorWindow:
                 cr.stroke()
 
     def on_key_pressed(self, controller, keyval, keycode, state):
+        if keylog_enabled():
+            selected = sum(1 for icon in self.icons if icon.selected)
+            keylog(f"{getattr(self, 'monitor_id', '?')}: handler key {Gdk.keyval_name(keyval)}, {selected} icon(s) selected here")
         """Keyboard events: handled by this monitor's icons first; when it has nothing to do (nothing selected here), the other monitors'
         windows get the key. The keyboard focus sits on one desktop surface only, while icons may be selected on any monitor."""
         if self._on_key_pressed_local(controller, keyval, keycode, state):
