@@ -69,10 +69,27 @@ if [[ ! -f $prepare || ! -f $root_dir/packaging/PKGBUILD.in ]]; then
         fetch_sources
     fi
     say 'Export unvollständig: prepare-packages.py oder PKGBUILD.in fehlt.' 'Incomplete export: prepare-packages.py or PKGBUILD.in missing.' >&2; exit 1; fi
-# Read only the two os-release fields, without executing the file.
-if ! awk -F= '/^(ID|ID_LIKE)=/ {gsub(/["\047]/,"",$2); n=split($2,a,/ /); for(i=1;i<=n;i++) if(a[i]=="arch" || a[i]=="cachyos") found=1} END {exit !found}' "$os_release"; then
-    say 'Dieses System wird nicht unterstützt. Die WinDoesNot-ISO: https://windoesnot.me/download/' 'This system is not supported. Get the WinDoesNot ISO: https://windoesnot.me/download/' >&2; exit 1
+# Read only ID, ID_LIKE and PRETTY_NAME from os-release, without executing the file.
+distro_id='' distro_like='' distro_name=''
+if [[ -r $os_release ]]; then
+    while IFS='=' read -r key value || [[ -n $key ]]; do
+        value=${value//[\"\']/}
+        case $key in ID) distro_id=$value ;; ID_LIKE) distro_like=$value ;; PRETTY_NAME) distro_name=$value ;; esac
+    done <"$os_release"
 fi
+[[ -n $distro_name ]] || distro_name=${distro_id:-unbekannt}
+arch_family=0
+for word in $distro_id $distro_like; do [[ $word == arch || $word == cachyos ]] && arch_family=1; done
+if ((!arch_family)); then
+    say "Dieses System ($distro_name) wird noch nicht unterstützt. Der Installer baut die Pakete mit makepkg und pacman und braucht Hyprland 0.57; das geht auf Arch Linux und seinen Ablegern (CachyOS, EndeavourOS, Garuda). Weitere Distributionen sind geplant, als Nächstes Fedora." \
+        "This system ($distro_name) is not supported yet. The installer builds the packages with makepkg and pacman and needs Hyprland 0.57, which works on Arch Linux and its derivatives (CachyOS, EndeavourOS, Garuda). More distributions are planned, Fedora next." >&2
+    say 'Stattdessen: die WinDoesNot-ISO zum Ausprobieren oder die Quellen von Hand, beides unter https://windoesnot.me/download/' 'Instead: the WinDoesNot ISO to try it out, or the sources by hand, both at https://windoesnot.me/download/' >&2
+    exit 1
+fi
+case $distro_id in
+    manjaro) say 'Hinweis: Manjaro ist ungetestet. Die Paketquellen hinken Arch hinterher; Hyprland oder Quickshell können zu alt sein.' 'Note: Manjaro is untested. Its repositories lag behind Arch; Hyprland or Quickshell may be too old.' >&2 ;;
+    artix) say 'Hinweis: Artix ist ungetestet.' 'Note: Artix is untested.' >&2 ;;
+esac
 say 'Pakete werden lokal gebaut und mit pacman -U installiert; Deinstallation ist möglich. ~/.config wird nicht ohne Backup geändert. Keine Telemetrie.' 'Packages are built locally and installed with pacman -U; they can be removed. ~/.config is not changed without a backup. No telemetry.'
 say 'Prüfe Voraussetzungen und Paketquellen.' 'Checking prerequisites and package repositories.'
 command -v pacman >/dev/null || { say 'pacman fehlt.' 'pacman is missing.' >&2; exit 1; }
