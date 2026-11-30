@@ -324,6 +324,20 @@ class Sampler:
                     return match.group(1)
         return None
 
+    def window_pids(self):
+        """PIDs that own a window in the running Hyprland session (read-only `hyprctl clients -j`, cached for two seconds)."""
+        if self.root != Path('/proc') or self.sys_root != Path('/sys'): return set()
+        now = self.clock()
+        cached = getattr(self, '_window_cache', None)
+        if cached and now - cached[0] < 2: return cached[1]
+        pids = set()
+        try:
+            out = subprocess.run(['hyprctl', 'clients', '-j'], capture_output=True, text=True, timeout=2, check=False).stdout
+            pids = {int(c['pid']) for c in json.loads(out) if c.get('mapped', True) and int(c.get('pid', 0)) > 0}
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError): pass
+        self._window_cache = (now, pids)
+        return pids
+
     def group_key(self, proc, table):
         scope = self.app_scope(proc['cgroup'])
         if scope:
@@ -371,6 +385,9 @@ class Sampler:
             group['memory'] += proc['memory']
             group['disk'] += proc['disk']
             proc['group'] = key
+        windows = self.window_pids()
+        for group in groups.values():
+            if windows.intersection(group['pids']): group['category'] = 'apps'
         for key, group in groups.items():
             if key.startswith('app:'):
                 parts = key[4:].split('-')  # launcher prefixes ("hyprland-", "flatpak-") are dropped until a .desktop id matches
@@ -480,7 +497,8 @@ class Sampler:
                                    'read': disk_rate(0), 'write': disk_rate(1),
                                    'active': min(100.0, disk_rate(2) / 10.0)})
         for path in self.sys_root.glob('class/net/*'):
-            if path.name == 'lo': continue
+            # Only real devices have a /device link; bridges, veth pairs (Docker) and tunnels would flood the Performance list.
+            if path.name == 'lo' or not (path / 'device').exists(): continue
             try: counters = (int(read(path / 'statistics/rx_bytes')), int(read(path / 'statistics/tx_bytes')))
             except ValueError: continue
             current['network'][path.name] = counters

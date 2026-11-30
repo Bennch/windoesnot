@@ -73,6 +73,12 @@ with tempfile.TemporaryDirectory() as tmp:
     term = groups['pid:700']  # tree fallback: ghostty > bash > vim
     assert term['pids'] == [700, 701, 702] and term['name'] == 'ghostty'
     assert groups['pid:500']['pids'] == [500]  # parent systemd is a boundary
+    assert term['category'] == 'background'
+    # A Hyprland session started from a login has no systemd app scopes: a process that owns a window is an app anyway.
+    windowed = tm.Sampler(fake, uid=ME, own_pid=500, clock=lambda: 1.0, page_size=4096, users={ME: 'me', 0: 'root'}, app_dirs=[apps])
+    windowed.window_pids = lambda: {701}
+    assert {g['key']: g for g in windowed.sample()['groups']}['pid:700']['category'] == 'apps'
+    assert tm.Sampler(fake, uid=ME, own_pid=500, clock=lambda: 1.0, page_size=4096).window_pids() == set(), 'no hyprctl calls for a fake /proc'
 
     # second sample: 1000 more jiffies in total; firefox gets +100 and +40 ticks
     now[0] = 2.0
@@ -141,6 +147,9 @@ with tempfile.TemporaryDirectory() as tmp:
     put(sysfs, 'block/sda/stat', '1 0 100 0 1 0 200 0 0 300 0\n')
     put(sysfs, 'block/sda/queue/rotational', '0\n')
     put(sysfs, 'block/sda/device/model', 'Example SSD\n')
+    put(sysfs, 'class/net/eth0/device/vendor', '0x8086\n')  # a real device has a /device link
+    put(sysfs, 'class/net/veth1234/statistics/rx_bytes', '5\n')  # virtual: bridges, veth pairs, tunnels
+    put(sysfs, 'class/net/veth1234/statistics/tx_bytes', '5\n')
     put(sysfs, 'class/net/eth0/statistics/rx_bytes', '1000\n')
     put(sysfs, 'class/net/eth0/statistics/tx_bytes', '2000\n')
     put(sysfs, 'class/power_supply/BAT0/capacity', '64\n')
@@ -154,6 +163,7 @@ with tempfile.TemporaryDirectory() as tmp:
     devices = sensor.sample()['system']['devices']
     assert devices['disk'][0]['type'] == 'SSD' and devices['disk'][0]['read'] == 20 * 512 / 2
     assert devices['network'][0]['receive'] == 1000
+    assert [n['name'] for n in devices['network']] == ['eth0'], 'virtual interfaces must not be listed'
     assert devices['battery'][0]['capacity'] == 64 and devices['gpu'][0]['utilisation'] == 12
 
     # refusal cases, nothing is ever signalled

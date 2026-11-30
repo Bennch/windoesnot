@@ -453,12 +453,16 @@ class Window(Adw.ApplicationWindow):
 
     def build_startup(self):
         page, self.startup_list, self.startup_button = self.simple_page([
-            (tr('Name', 'Name'), lambda e: e['name'], lambda e: e['name'].lower(), 190, False),
+            (tr('Name', 'Name'), lambda e: e['name'], lambda e: e['name'].lower(), 280, False),
             (tr('Status', 'Status'), lambda e: tr('Aktiviert', 'Enabled') if e['enabled'] else tr('Deaktiviert', 'Disabled'), lambda e: e['enabled'], 135, False),
             (tr('Befehl', 'Command'), lambda e: e['command'], lambda e: e['command'].lower(), 0, False)],
             tr('Aktivieren oder deaktivieren', 'Enable or disable'), self.toggle_startup)
         self.startup_button.set_sensitive(False)
-        self.startup_list._tm_selection.connect('notify::selected-item', lambda *_: self.startup_button.set_sensitive(bool(table_selected(self.startup_list))))
+        def startup_selected(*_):
+            entry = table_selected(self.startup_list)
+            self.startup_button.set_sensitive(bool(entry))
+            if entry: self.startup_button.set_label(tr('Deaktivieren', 'Disable') if entry['enabled'] else tr('Aktivieren', 'Enable'))
+        self.startup_list._tm_selection.connect('notify::selected-item', startup_selected)
         self.startup_entries = []
         GLib.idle_add(self.load_startup)
         return page
@@ -597,7 +601,7 @@ class Window(Adw.ApplicationWindow):
 
     def build_details(self):
         page, self.details_list, end_button = self.simple_page([
-            (tr('Name', 'Name'), lambda p: p['name'], lambda p: p['name'].lower(), 110, False),
+            (tr('Name', 'Name'), lambda p: p['name'], lambda p: p['name'].lower(), 190, False),
             ('PID', lambda p: p['pid'], lambda p: p['pid'], 70, True),
             (tr('Status', 'Status'), lambda p: self.process_state(p['state']), lambda p: p['state'], 100, False),
             (tr('Benutzer', 'User'), lambda p: p['user'], lambda p: p['user'].lower(), 70, False),
@@ -627,8 +631,9 @@ class Window(Adw.ApplicationWindow):
 
     @staticmethod
     def process_state(state):
-        return {'R': tr('Aktiv', 'Running'), 'S': tr('Inaktiv', 'Sleeping'), 'D': tr('Wartend', 'Waiting'),
-                'T': tr('Angehalten', 'Stopped'), 'Z': tr('Zombie', 'Zombie'), 'I': tr('Inaktiv', 'Idle')}.get(state, state)
+        # Same wording as the Processes page: a sleeping process is simply running, only stopped/zombie processes differ.
+        return {'R': tr('Läuft', 'Running'), 'S': tr('Läuft', 'Running'), 'I': tr('Läuft', 'Running'), 'D': tr('Wartet auf E/A', 'Waiting for I/O'),
+                'T': tr('Angehalten', 'Stopped'), 't': tr('Angehalten', 'Stopped'), 'Z': tr('Beendet', 'Exited'), 'X': tr('Beendet', 'Exited')}.get(state, state)
 
     @staticmethod
     def affinity_text(cpus):
@@ -857,7 +862,8 @@ class Window(Adw.ApplicationWindow):
                 self.order = order
                 self.list.invalidate_sort()
             self.selected(self.list, self.list.get_selected_row())
-            set_text(self.status, tr(f"{len(snapshot['groups'])} Anwendungen, {len(self.processes)} Prozesse", f"{len(snapshot['groups'])} applications, {len(self.processes)} processes"))
+            apps = sum(1 for g in snapshot['groups'] if g['category'] == 'apps')
+            set_text(self.status, tr(f"{apps} Apps, {len(snapshot['groups'])} Gruppen, {len(self.processes)} Prozesse", f"{apps} apps, {len(snapshot['groups'])} groups, {len(self.processes)} processes"))
             return False
         summary = {'cpu': f"{system['cpu']:.0f} %", 'memory': f'{used:.0f} %',
                    'disk': rate(system['disk_read'] + system['disk_write']),
