@@ -66,7 +66,7 @@ class Nearby(unittest.TestCase):
             run.return_value.returncode = 0
             self.assertEqual(m.main(), 0)
             args = run.call_args.args[0]
-            self.assertEqual(json.loads(args[-1]), [str(file)])
+            self.assertEqual(args[-1], str(file))   # one path per line; a JSON array was mangled by the IPC command line
             self.assertIn('windoesnot-nearby', args)
             self.assertNotIn('shell', run.call_args.kwargs)
 

@@ -6610,9 +6610,11 @@ IpcHandler {
     target: "windoesnot-nearby"
     function share(files: string): string {
         try {
-            // Accepts one path or a JSON array; the IPC command line strips the brackets of an array.
-            const values = files.charAt(0) === "[" ? JSON.parse(files) : [files]
-            if (!Array.isArray(values) || !values.length || values.length > 1000) return "invalid"
+            // One path per line (windoesnot-nearby share), a single path, or a JSON array. The IPC command line can strip
+            // the brackets of an array and leave quotes around the paths, so every entry is cleaned.
+            const raw = files.charAt(0) === "[" ? JSON.parse(files) : files.split("\n")
+            const values = raw.map(v => String(v).trim().replace(/^"(.*)"$/, "$1")).filter(v => v.length > 0)
+            if (!values.length || values.length > 1000) return "invalid"
             nearbyService.command({action:"select", files:values})
             desktopShell.openNearby()
             return "opened"

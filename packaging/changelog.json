@@ -41,7 +41,8 @@
         "Menüs und Panels mit Milchglas: Der unscharfe Hintergrund folgt jetzt genau der Form (keine eckigen Zipfel mehr hinter den runden Ecken).",
         "Eigenschaften-Fenster der Dateien ohne doppelte Fensterknöpfe.",
         "Desktop: „Mit Gerät in der Nähe teilen“ gibt es auch für Ordner (als ZIP, bis 2 GB).",
-        "„Desktop anzeigen“ (Knopf ganz rechts) blendet auch Fenster aus, deren Arbeitsbereich keine Nummer hat (zum Beispiel auf dem Hauptmonitor) und holt sie wieder zurück."
+        "„Desktop anzeigen“ (Knopf ganz rechts) blendet auch Fenster aus, deren Arbeitsbereich keine Nummer hat (zum Beispiel auf dem Hauptmonitor) und holt sie wieder zurück.",
+        "„Mit Gerät in der Nähe teilen“ im Desktop-Menü legt die gewählten Dateien jetzt wirklich in das Panel „In der Nähe teilen“."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -79,7 +80,8 @@
         "Glass menus and panels: the blurred background now follows their exact shape (no square corners behind the rounded ones).",
         "File properties window without a second set of window buttons.",
         "Desktop: \"Share with a nearby device\" also works for folders (as a ZIP, up to 2 GB).",
-        "\"Show desktop\" (button at the far right) also hides windows whose workspace has no number (for example on the main monitor) and brings them back."
+        "\"Show desktop\" (button at the far right) also hides windows whose workspace has no number (for example on the main monitor) and brings them back.",
+        "\"Share with a nearby device\" in the desktop menu now really puts the chosen files into the \"Share nearby\" panel."
       ]
     },
     {

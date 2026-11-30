@@ -839,8 +839,12 @@ def main():
         try:
             files = [str(path) for path in local_paths(sys.argv[2:])]
             config = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'quickshell/default/shell.qml'
+            # One path per line: the IPC command line mangles the brackets and quotes of a JSON array (the share button on the
+            # desktop opened the panel without the files). local_paths() has already refused anything that is not a plain path.
+            if any('\n' in item for item in files):
+                return 1
             return subprocess.run(['quickshell', 'ipc', '--path', str(config), 'call', 'windoesnot-nearby',
-                                   'share', json.dumps(files)]).returncode
+                                   'share', '\n'.join(files)]).returncode
         except (OSError, ValueError):
             return 1
     if sys.argv[1:] != ['serve']:
