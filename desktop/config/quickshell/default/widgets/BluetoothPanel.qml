@@ -591,15 +591,14 @@ Item {
                                                 visible: modelData.connected
                                                 anchors.fill: parent
                                                 radius: 4
-                                                color: darkMode
-                                                    ? (disconnectMouseArea.containsMouse ? "#5a5a5a" : "#4a4a4a")
-                                                    : (disconnectMouseArea.containsMouse ? "#c0c0c0" : "#d0d0d0")
+                                                // One colour rule for the whole row: accent = on (connected, default device), grey = off.
+                                                color: disconnectMouseArea.containsMouse ? Qt.rgba(bluetoothPanel.accentColor.r, bluetoothPanel.accentColor.g, bluetoothPanel.accentColor.b, 0.8) : bluetoothPanel.accentColor
 
                                                 Text {
                                                     anchors.centerIn: parent
                                                     text: Lang.get("bluetooth.disconnect", uiLanguage)
                                                     font.pixelSize: UiI.UiScale.px(10)
-                                                    color: darkMode ? "#cccccc" : "#333333"
+                                                    color: "#fff"
                                                     font.bold: true
                                                     antialiasing: true
                                                     renderType: Text.NativeRendering
@@ -624,13 +623,15 @@ Item {
                                                 visible: modelData.paired && !modelData.connected
                                                 anchors.fill: parent
                                                 radius: 4
-                                                color: connectMouseArea.containsMouse ? Qt.rgba(bluetoothPanel.accentColor.r, bluetoothPanel.accentColor.g, bluetoothPanel.accentColor.b, 0.8) : bluetoothPanel.accentColor
+                                                color: darkMode
+                                                    ? (connectMouseArea.containsMouse ? "#5a5a5a" : "#4a4a4a")
+                                                    : (connectMouseArea.containsMouse ? "#c0c0c0" : "#d0d0d0")
 
                                                 Text {
                                                     anchors.centerIn: parent
                                                     text: Lang.get("bluetooth.connect", uiLanguage)
                                                     font.pixelSize: UiI.UiScale.px(10)
-                                                    color: "#fff"
+                                                    color: darkMode ? "#cccccc" : "#333333"
                                                     font.bold: true
                                                     antialiasing: true
                                                     renderType: Text.NativeRendering
