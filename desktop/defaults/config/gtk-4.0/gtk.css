@@ -20,3 +20,14 @@ rubberband {
   background-color: alpha(#FE6F2D, 0.22);
   box-shadow: inset 0 0 0 2px #FE6F2D;
 }
+
+/* Hyprland draws the window buttons (hyprbars). GTK windows that still draw their own (Nautilus properties) got a second set. */
+windowcontrols,
+windowcontrols > button {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+}
+windowcontrols { border-spacing: 0; }

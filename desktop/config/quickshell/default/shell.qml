@@ -3284,6 +3284,7 @@ FloatingWindow {
     // Same window kind and Hyprland rule (title) as the taskbar menu: a PopupWindow was
     // dismissed by the compositor the moment it opened.
     title: "quickshell-tbgmenu"
+    BackgroundEffect.blurRegion: GlassRegion { window: quickSettingsContextMenu; radius: settingsMenu.borderRadius }
     color: "transparent"
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
@@ -3490,6 +3491,7 @@ FloatingWindow {
     // Same window kind and Hyprland rule (title) as the taskbar menu: a PopupWindow was
     // dismissed by the compositor the moment it opened.
     title: "quickshell-tbgmenu"
+    BackgroundEffect.blurRegion: GlassRegion { window: trayMenuWindow; radius: settingsMenu.borderRadius }
     color: "transparent"
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
@@ -3757,6 +3759,7 @@ FloatingWindow {
     visible: false
     // Same window kind and Hyprland rule as the sub menu of the power menu.
     title: "quickshell-powersubmenu"
+    BackgroundEffect.blurRegion: GlassRegion { window: trayMenuFlyout; radius: settingsMenu.borderRadius }
     color: "transparent"
     screen: trayMenuWindow.screen
 
@@ -3957,6 +3960,7 @@ FloatingWindow {
     implicitHeight: 720
     color: "transparent"
     title: "quickshell-startmenu"
+    BackgroundEffect.blurRegion: GlassRegion { window: startMenu; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor) {
@@ -6005,6 +6009,7 @@ FloatingWindow {
     implicitHeight: 480
     color: "transparent"
     title: "quickshell-colorpalette"
+    BackgroundEffect.blurRegion: GlassRegion { window: colorPaletteDialog; radius: settingsMenu.borderRadius; bottomRadius: settingsMenu.borderRadius }
     onVisibleChanged: panelWindow.syncFocusGrab(colorPaletteFocusGrab, visible)
 
     HyprlandFocusGrab {
@@ -6178,6 +6183,7 @@ FloatingWindow {
     implicitHeight: 360
     color: "transparent"
     title: "quickshell-calendar"
+    BackgroundEffect.blurRegion: GlassRegion { window: calendarWindow; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -6227,6 +6233,7 @@ FloatingWindow {
     implicitHeight: 440
     color: "transparent"
     title: "quickshell-audio"
+    BackgroundEffect.blurRegion: GlassRegion { window: audioWindow; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -6297,6 +6304,7 @@ FloatingWindow {
     implicitHeight: 500
     color: "transparent"
     title: "quickshell-bluetooth"
+    BackgroundEffect.blurRegion: GlassRegion { window: bluetoothWindow; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -6341,6 +6349,7 @@ FloatingWindow {
     implicitHeight: batteryLoader.height
     color: "transparent"
     title: "quickshell-battery"
+    BackgroundEffect.blurRegion: GlassRegion { window: batteryWindow; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -6427,6 +6436,7 @@ FloatingWindow {
     implicitHeight: 340
     color: "transparent"
     title: "quickshell-controller"
+    BackgroundEffect.blurRegion: GlassRegion { window: controllerWindow; radius: settingsMenu.borderRadius }
     Shortcut { sequence: "Escape"; onActivated: controllerWindow.visible = false }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++)
@@ -6466,6 +6476,7 @@ FloatingWindow {
     implicitHeight: 410
     color: "transparent"
     title: "quickshell-graphics"
+    BackgroundEffect.blurRegion: GlassRegion { window: graphicsWindow; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -6508,6 +6519,7 @@ FloatingWindow {
     implicitHeight: 500
     color: "transparent"
     title: "quickshell-network"
+    BackgroundEffect.blurRegion: GlassRegion { window: networkWindow; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -6616,6 +6628,7 @@ FloatingWindow {
     implicitHeight: nearbyLoader.height
     color: "transparent"
     title: "quickshell-nearby"
+    BackgroundEffect.blurRegion: GlassRegion { window: nearbyWindow; radius: settingsMenu.borderRadius }
     screen: networkWindow.screen
 
     // Bottom-right above the taskbar (45 px). Like the battery popup: the rule is set
@@ -6936,6 +6949,7 @@ FloatingWindow {
     implicitHeight: 528
     color: "transparent"
     title: "quickshell-powermenu"
+    BackgroundEffect.blurRegion: GlassRegion { window: powerMenu; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -7333,6 +7347,7 @@ FloatingWindow {
     implicitHeight: 156
     color: "transparent"
     title: "quickshell-powersubmenu"
+    BackgroundEffect.blurRegion: GlassRegion { window: powerSubMenu; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -7455,6 +7470,7 @@ FloatingWindow {
     id: appContextMenu
     visible: false
     title: "quickshell-tbgmenu"
+    BackgroundEffect.blurRegion: GlassRegion { window: appContextMenu; radius: settingsMenu.borderRadius }
     color: "transparent"
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
@@ -7722,6 +7738,7 @@ FloatingWindow {
     visible: false
     color: "transparent"
     title: "quickshell-tbgmenu"
+    BackgroundEffect.blurRegion: GlassRegion { window: taskbarBgMenu; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor) return Quickshell.screens[i]
@@ -7958,6 +7975,7 @@ FloatingWindow {
     property bool placed: false
     color: "transparent"
     title: "quickshell-weather"
+    BackgroundEffect.blurRegion: GlassRegion { window: weatherPopup; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor) return Quickshell.screens[i]
@@ -8314,6 +8332,7 @@ FloatingWindow {
     implicitHeight: 420
     color: "transparent"
     title: "quickshell-docker"
+    BackgroundEffect.blurRegion: GlassRegion { window: dockerWindow; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
@@ -8354,6 +8373,7 @@ FloatingWindow {
     implicitHeight: 480
     color: "transparent"
     title: "quickshell-ollama"
+    BackgroundEffect.blurRegion: GlassRegion { window: ollamaWindow; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)

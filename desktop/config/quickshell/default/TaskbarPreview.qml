@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
 import Quickshell.Io
 import "./i18n" as UiI
 
@@ -8,6 +9,7 @@ FloatingWindow {
     visible: false
     color: "transparent"
     title: "quickshell-taskpreview"
+    BackgroundEffect.blurRegion: GlassRegion { window: taskbarPreview; radius: (taskbarPreview.settingsMenu ? taskbarPreview.settingsMenu.borderRadius + 2 : 8) }
 
     property var settingsMenu: null
     property var appWindows: []

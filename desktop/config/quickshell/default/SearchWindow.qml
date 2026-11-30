@@ -2,6 +2,7 @@ import QtQuick
 import "widgets"
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Io
 import "i18n/Lang.js" as Lang
@@ -17,6 +18,7 @@ FloatingWindow {
     implicitHeight: Math.min(480, screen ? Math.max(1, screen.height - 61) : 480)
     color: "transparent"
     title: "quickshell-search"
+    BackgroundEffect.blurRegion: GlassRegion { window: root; radius: root.borderRadius; bottomRadius: root.borderRadius }
 
     // Props from shell.qml
     property var    appsModel:    null

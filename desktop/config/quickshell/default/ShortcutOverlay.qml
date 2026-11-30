@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Wayland
 import Quickshell.Io
 import Quickshell.Hyprland
 import "i18n/Lang.js" as Lang
@@ -12,6 +13,7 @@ FloatingWindow {
     property var panelWindow
     property var entries: []
     title: "quickshell-shortcuts"
+    BackgroundEffect.blurRegion: GlassRegion { window: root; radius: (root.settingsMenu ? root.settingsMenu.borderRadius : 8); bottomRadius: (root.settingsMenu ? root.settingsMenu.borderRadius : 8) }
     implicitWidth: 650
     implicitHeight: 600
     color: "transparent"

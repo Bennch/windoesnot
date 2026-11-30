@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import Qt5Compat.GraphicalEffects
 import Quickshell
+import Quickshell.Wayland
 import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Widgets
@@ -19,6 +20,7 @@ FloatingWindow {
     implicitHeight: Math.min(700, screen ? Math.max(1, screen.height - 61) : 700)
     color: "transparent"
     title: "quickshell-settings"
+    BackgroundEffect.blurRegion: GlassRegion { window: settingsMenu; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
             if (Quickshell.screens[i].name === primaryMonitor) {
