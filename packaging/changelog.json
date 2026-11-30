@@ -29,7 +29,14 @@
         "Browser folgen dem Erscheinungsmodus live: Firefox, Chrome, Chromium, Brave, Edge und Vivaldi (auch als Flatpak) wechseln ohne Neustart mit hell/dunkel mit. Das Profil wird auf System gestellt, festgeschriebene Werte werden entfernt. Abschaltbar unter Einstellungen > Aussehen.",
         "Angeheftete Programme starten auch dann, wenn ihr Befehl nicht mehr existiert (zum Beispiel Chrome als Flatpak): Der Start läuft über den Desktop-Eintrag.",
         "Einstellungen > Monitore: Die Kacheln zeigen das Wallpaper des jeweiligen Monitors, im hellen Modus mit kräftigeren Flächen. Auf der Hintergrund-Seite flackert die Auswahl eines Monitors nicht mehr.",
-        "Einstellungen > Wartung & Kernel > Konto: Alle Benutzerkonten werden angezeigt, andere Konten lassen sich löschen (mit Bestätigung und Administratorpasswort, auf Wunsch samt persönlicher Dateien). Dein eigenes, ein angemeldetes und das letzte Administratorkonto sind geschützt."
+        "Einstellungen > Wartung & Kernel > Konto: Alle Benutzerkonten werden angezeigt, andere Konten lassen sich löschen (mit Bestätigung und Administratorpasswort, auf Wunsch samt persönlicher Dateien). Dein eigenes, ein angemeldetes und das letzte Administratorkonto sind geschützt.",
+        "Desktop: Entf, F2, Enter, Strg+A und Esc wirken auf die markierten Symbole jedes Monitors. Sie gingen verloren, wenn die Maus auf einem anderen Monitor stand oder nach einem Rechtsklick-Menü mit „Neu“.",
+        "Desktop: Das Rechtsklick-Menü schließt mit einem Klick auf den Desktop oder Esc; „Neu“ öffnet weiter ein Untermenü, ohne zu hängen. Symbole bleiben, wo du sie loslässt, und springen nur bei fast vollständiger Überdeckung zur Seite.",
+        "Desktop: Papierkorb ausblenden und wieder einblenden behält seine Position; es gibt ihn nur einmal, auf dem Hauptmonitor.",
+        "Menüs: Das Überfahren eines Eintrags nutzt in der Taskleiste und auf dem Desktop dieselbe Akzentfarbe. Das Taskleisten-Menü flackert nicht mehr.",
+        "Bluetooth: Eine Farbregel für alle Zeilen. Orange heißt an (Trennen, Standardgerät), Grau heißt aus.",
+        "Lautstärke-Anzeige ohne Rand um die Pille; Wetter, Akku und In der Nähe teilen richten sich nach Inhaltsänderungen wieder bündig an der Taskleiste aus.",
+        "Taskleistensymbole bleiben im Leichtmodus (alte Grafikkarten) sichtbar."
       ],
       "en": [
         "CachyOS recovery image on the ESP after UEFI installations.",
@@ -55,7 +62,14 @@
         "Browsers follow the appearance mode live: Firefox, Chrome, Chromium, Brave, Edge and Vivaldi (Flatpak too) switch with light/dark without a restart. The profile is set to System and pinned values are removed. Switchable in Settings > Appearance.",
         "Pinned apps also start when their command no longer exists (for example Chrome as a Flatpak): they start through their desktop entry.",
         "Settings > Monitors: the tiles show each monitor's wallpaper, with stronger surfaces in the light theme. Picking a monitor on the Background page no longer flickers.",
-        "Settings > Maintenance & Kernel > Account: all user accounts are listed and other accounts can be deleted (with confirmation and the administrator password, personal files optionally). Your own, a signed-in and the last administrator account are protected."
+        "Settings > Maintenance & Kernel > Account: all user accounts are listed and other accounts can be deleted (with confirmation and the administrator password, personal files optionally). Your own, a signed-in and the last administrator account are protected.",
+        "Desktop: Delete, F2, Enter, Ctrl+A and Esc act on the selected icons of every monitor. They were lost when the pointer was on another monitor or after a right-click menu with \"New\".",
+        "Desktop: the right-click menu closes with a click on the desktop or Esc; \"New\" still opens a submenu, without stalling. Icons stay where you drop them and only step aside when almost completely covered.",
+        "Desktop: hiding and showing the trash again keeps its position; there is only one, on the main monitor.",
+        "Menus: hovering an entry uses the same accent colour on the taskbar and on the desktop. The taskbar menu no longer flickers.",
+        "Bluetooth: one colour rule for all rows. Orange means on (Disconnect, default device), grey means off.",
+        "Volume display without a frame around the pill; the weather, battery and nearby-share popups line up with the taskbar again after their content changes.",
+        "Taskbar icons stay visible in Lite Mode (old graphics cards)."
       ]
     },
     {
