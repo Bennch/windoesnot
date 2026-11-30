@@ -39,7 +39,9 @@ Item {
         smooth: true
         antialiasing: true
         mipmap: true
-        layer.enabled: root.autoContrast
+        // The contrast shader does not run in Qt Quick's software renderer (Lite Mode on old graphics): the layer would draw the icon
+        // as nothing at all. Without it the icon stays visible, only the brightness adjustment is missing.
+        layer.enabled: root.autoContrast && GraphicsInfo.api !== GraphicsInfo.Software
         layer.smooth: true
         layer.effect: ShaderEffect {
             property variant source

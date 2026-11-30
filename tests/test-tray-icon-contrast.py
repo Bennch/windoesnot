@@ -31,13 +31,25 @@ Item {
     }) }
 }''' % (source.as_uri(), base, base, base, base, base, output)
     (base / 'test.qml').write_text(qml)
-    env = {**os.environ, 'QT_QPA_PLATFORMTHEME': 'basic'}
-    result = subprocess.run(['qmlscene6', '--apptype', 'gui', str(base / 'test.qml')],
-                            env=env, text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, timeout=20)
-    if result.returncode or not output.exists():
-        raise RuntimeError('Rendering failed: ' + result.stdout)
-    pixels = Image.open(output).convert('RGBA')
+    def render(**extra):
+        env = {**os.environ, 'QT_QPA_PLATFORMTHEME': 'basic', **extra}
+        env.pop('QT_QUICK_BACKEND', None) if 'QT_QUICK_BACKEND' not in extra else None
+        output.unlink(missing_ok=True)
+        result = subprocess.run(['qmlscene6', '--apptype', 'gui', str(base / 'test.qml')],
+                                env=env, text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=20)
+        if result.returncode or not output.exists():
+            raise RuntimeError('Rendering failed: ' + result.stdout)
+        return Image.open(output).convert('RGBA')
+
+    # Lite Mode runs Qt Quick's software renderer (QT_QUICK_BACKEND=software), which cannot run the contrast shader:
+    # the icons must stay visible (opaque) there, with their own colours.
+    soft = render(QT_QUICK_BACKEND='software')
+    for x in (20, 60, 100, 140, 180):
+        assert soft.getpixel((x, 20))[3] >= 250, ('icon invisible in the software renderer', x, soft.getpixel((x, 20)))
+    assert all(abs(soft.getpixel((100, 20))[i] - (230, 110, 40)[i]) < 10 for i in range(3)), soft.getpixel((100, 20))
+
+    pixels = render()
     dark, white, normal, fallback, switched = [pixels.getpixel((x, 20)) for x in (20, 60, 100, 140, 180)]
     assert dark[0] >= 180 and dark[3] >= 250, dark
     assert white[0] <= 100 and white[3] >= 250, white

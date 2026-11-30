@@ -59,7 +59,8 @@ ShellRoot {
     p.wait(timeout=10)
     out = ''.join(lines)
     # Windows (PanelWindow) cannot be created without a layer-shell compositor; that is the only message tolerated here.
-    errors = [line for line in out.splitlines() if 'COMPILE_ERROR' in line and 'No PanelWindow backend loaded' not in line]
+    errors = [line for line in out.splitlines() if 'COMPILE_ERROR' in line and 'No PanelWindow backend loaded' not in line
+              and 'module "LocalTerminal" is not installed' not in line]   # native terminal module: only the built image has it
     assert 'COMPILE_DONE' in out, out
     assert not errors, '\n'.join(errors)
 print('PASS: %d QML files of the shell compile' % len(files))
