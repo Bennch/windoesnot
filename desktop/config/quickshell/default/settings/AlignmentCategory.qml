@@ -632,20 +632,21 @@ Column {
             color: settingsMenu.darkMode ? "#aaa" : "#555"
         }
 
+        ListModel {
+            id: sidebarLinkModel
+            ListElement { labelKey: "alignment.link.allApps";     propName: "startMenuShowAllApps" }
+            ListElement { labelKey: "alignment.link.personalized"; propName: "startMenuShowPersonalized" }
+            ListElement { labelKey: "alignment.link.desktop";        propName: "startMenuShowDesktop" }
+            ListElement { labelKey: "alignment.link.documents";      propName: "startMenuShowDocuments" }
+            ListElement { labelKey: "alignment.link.downloads";      propName: "startMenuShowDownloads" }
+            ListElement { labelKey: "alignment.link.pictures";         propName: "startMenuShowPictures" }
+            ListElement { labelKey: "alignment.link.music";          propName: "startMenuShowMusic" }
+            ListElement { labelKey: "alignment.link.videos";         propName: "startMenuShowVideos" }
+        }
+
         // the link list belongs to the sidebar: nothing to choose while the sidebar is off
         Repeater {
             model: settingsMenu.startMenuSidebarPosition === "hidden" ? null : sidebarLinkModel
-            ListModel {
-                id: sidebarLinkModel
-                ListElement { labelKey: "alignment.link.allApps";     propName: "startMenuShowAllApps" }
-                ListElement { labelKey: "alignment.link.personalized"; propName: "startMenuShowPersonalized" }
-                ListElement { labelKey: "alignment.link.desktop";        propName: "startMenuShowDesktop" }
-                ListElement { labelKey: "alignment.link.documents";      propName: "startMenuShowDocuments" }
-                ListElement { labelKey: "alignment.link.downloads";      propName: "startMenuShowDownloads" }
-                ListElement { labelKey: "alignment.link.pictures";         propName: "startMenuShowPictures" }
-                ListElement { labelKey: "alignment.link.music";          propName: "startMenuShowMusic" }
-                ListElement { labelKey: "alignment.link.videos";         propName: "startMenuShowVideos" }
-            }
             delegate: Row {
                 width: parent.width
                 spacing: 15
