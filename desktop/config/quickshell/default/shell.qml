@@ -860,12 +860,12 @@ PanelWindow {
     // Fit a floating popup to its content and park it flush above the taskbar: Hyprland keeps the
     // size the window was mapped with, so the size is set first, then the position.
     function popupFitCommand(title, w, h, x, y) {
-        var sel = "window=\"title:^(" + title + ")$\""
+        var sel = "title:^(" + title + ")$"
         // The window maps a moment after visible = true: wait for it (max ~1 s) before moving it.
         var wait = "i=0; while [ $i -lt 40 ] && ! hyprctl clients -j | grep -q '\"title\": \"" + title + "\"'; do sleep 0.025; i=$((i+1)); done; "
         return ["windoesnot-bounded", "8", "sh", "-c", wait +
-                "hyprctl dispatch 'hl.dsp.window.resize({x=" + w + ",y=" + h + ",relative=false," + sel + "})' >/dev/null; " +
-                "hyprctl dispatch 'hl.dsp.window.move({x=" + x + ",y=" + y + ",relative=false," + sel + "})' >/dev/null"]
+                "windoesnot-hyprctl dispatch resizewindowpixel 'exact " + w + " " + h + "," + sel + "' >/dev/null; " +
+                "windoesnot-hyprctl dispatch movewindowpixel 'exact " + x + " " + y + "," + sel + "' >/dev/null"]
     }
 
     // One long-lived process object: re-fitting on every weather update must not pile up QML objects.
