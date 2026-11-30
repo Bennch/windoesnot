@@ -269,7 +269,7 @@ def press(vm_name, key, dry_run):
     """Headless GL VMs do not always deliver synthetic key presses to Hyprland binds; use the global shortcut directly."""
     name = GLOBAL_SHORTCUTS.get(key)
     if name:
-        guest(vm_name, "hyprctl dispatch 'hl.dsp.global(\"" + name + "\")'", dry_run)
+        guest(vm_name, "windoesnot-hyprctl dispatch global " + shlex.quote(name), dry_run)
     else:
         run_vmctl(vm_name, "hmp", "sendkey", key, "10", dry_run=dry_run)
 
