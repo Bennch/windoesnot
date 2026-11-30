@@ -6,6 +6,11 @@ import os
 from pathlib import Path
 import sys
 import threading
+import subprocess
+import shlex
+import json
+import time
+import shutil
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -21,14 +26,19 @@ spec.loader.exec_module(taskmgr)
 
 GERMAN = (os.environ.get('LANG') or '').startswith('de')
 HISTORY = 60
-INTERVAL_MS = 2000
+INTERVAL_MS = 3000
 def tr(de, en): return de if GERMAN else en
-def size(value): return f'{value / 1073741824:.1f} GiB' if value >= 1073741824 else f'{value / 1048576:.0f} MiB'
+def size(value):
+    if value >= 1073741824: return f'{value / 1073741824:.1f} GiB'
+    if value >= 1048576: return f'{value / 1048576:.0f} MiB'
+    return f'{value / 1024:.0f} KiB'
 def rate(value): return f'{value / 1048576:.1f} MiB/s' if value >= 1048576 else f'{value / 1024:.0f} KiB/s'
 def duration(seconds):
     days, rest = divmod(int(seconds), 86400)
     hours, rest = divmod(rest, 3600)
     return (f'{days} d ' if days else '') + f'{hours:02d}:{rest // 60:02d}'
+def set_text(label, value):
+    if label.get_text() != value: label.set_text(value)
 
 CSS = b'''
 window, window.background { background: #202020; color: #eeeeee; }
@@ -38,11 +48,16 @@ label { color: #eeeeee; }
 .card { background: #141414; border: 1px solid #3a3a3a; border-radius: 10px; padding: 14px; }
 row.tm-row { border-bottom: 1px solid #2c2c2c; padding: 6px 10px; }
 row.tm-row:selected { background: #3a2a20; }
+.heat { background: alpha(#fe6f2d, 0.18); border-radius: 4px; }
 .tm-head label { font-weight: 700; color: #aaaaaa; }
 progressbar trough { background: #3a3a3a; min-height: 6px; border-radius: 3px; }
 progressbar progress { background: #fe6f2d; min-height: 6px; border-radius: 3px; }
 button.destructive-action { background: #fe6f2d; color: #202020; }
 '''
+LIGHT_CSS = (CSS.replace(b'#202020', b'#f4f4f4').replace(b'#eeeeee', b'#202020')
+             .replace(b'#aaaaaa', b'#666666').replace(b'#141414', b'#ffffff')
+             .replace(b'#3a3a3a', b'#d0d0d0').replace(b'#2c2c2c', b'#e2e2e2')
+             .replace(b'#3a2a20', b'#ffe5d6'))
 
 
 class Graph(Gtk.DrawingArea):
@@ -58,7 +73,8 @@ class Graph(Gtk.DrawingArea):
         self.queue_draw()
 
     def draw(self, area, cr, width, height):
-        cr.set_source_rgb(0.08, 0.08, 0.08); cr.rectangle(0, 0, width, height); cr.fill()
+        shade = 0.08 if Adw.StyleManager.get_default().get_dark() else 0.98
+        cr.set_source_rgb(shade, shade, shade); cr.rectangle(0, 0, width, height); cr.fill()
         top = self.limit or max(max(self.values), 1.0)
         step = width / (HISTORY - 1)
         points = [(i * step, height - min(v / top, 1.0) * (height - 2) - 1) for i, v in enumerate(self.values)]
@@ -81,21 +97,49 @@ class Row(Gtk.ListBoxRow):
         self.count = Gtk.Label(xalign=1, width_chars=4); self.count.add_css_class('dim')
         self.cpu = Gtk.Label(xalign=1, width_chars=7)
         self.memory = Gtk.Label(xalign=1, width_chars=10)
-        for widget in (self.name, self.count, self.cpu, self.memory): head.append(widget)
-        self.details = Gtk.Label(xalign=0, wrap=True, selectable=False); self.details.add_css_class('dim')
+        self.disk = Gtk.Label(xalign=1, width_chars=9)
+        self.network = Gtk.Label(xalign=1, width_chars=9)
+        self.gpu = Gtk.Label(xalign=1, width_chars=6)
+        self.status = Gtk.Label(xalign=1, width_chars=8)
+        for widget in (self.name, self.count, self.cpu, self.memory, self.disk, self.network, self.gpu, self.status): head.append(widget)
+        self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.child_rows = {}
         self.revealer = Gtk.Revealer(child=self.details)
         outer.append(head); outer.append(self.revealer)
         self.set_child(outer)
 
     def update(self, group, procs):
         self.group = group
-        self.name.set_text(group['name'])
-        self.count.set_text(str(len(group['pids'])))
-        self.cpu.set_text(f"{group['cpu']:.1f} %")
-        self.memory.set_text(size(group['memory']))
-        lines = [f"{p['pid']}  {p['name']}  {p['cpu']:.1f} %  {size(p['memory'])}  {p['user']}" for p in procs[:12]]
-        if len(procs) > 12: lines.append(f'… +{len(procs) - 12}')
-        self.details.set_text('\n'.join(lines))
+        set_text(self.name, group['name'])
+        set_text(self.count, str(len(group['pids'])))
+        set_text(self.cpu, f"{group['cpu']:.1f} %")
+        set_text(self.memory, size(group['memory']))
+        set_text(self.disk, rate(group.get('disk', 0)))
+        set_text(self.network, rate(group.get('network', 0)))
+        set_text(self.gpu, f"{group.get('gpu', 0):.0f} %")
+        state = group.get('status', 'running')
+        set_text(self.status, {'running': tr('Läuft', 'Running'), 'stopped': tr('Angehalten', 'Stopped'),
+                               'zombie': tr('Beendet', 'Exited')}.get(state, state))
+        for widget, hot in ((self.cpu, group['cpu'] >= 10), (self.memory, group['memory'] >= 1073741824),
+                            (self.disk, group.get('disk', 0) >= 10485760), (self.network, group.get('network', 0) >= 10485760),
+                            (self.gpu, group.get('gpu', 0) >= 40)):
+            if hot: widget.add_css_class('heat')
+            else: widget.remove_css_class('heat')
+        if self.revealer.get_reveal_child(): self.update_details(procs)
+
+    def update_details(self, procs):
+        seen = set()
+        for proc in procs:
+            seen.add(proc['pid'])
+            label = self.child_rows.get(proc['pid'])
+            if label is None:
+                label = Gtk.Label(xalign=0, margin_start=20, selectable=True, ellipsize=3)
+                label.add_css_class('dim')
+                self.child_rows[proc['pid']] = label
+                self.details.append(label)
+            set_text(label, f"{proc['pid']}   {proc['name']}   {proc['cpu']:.1f} %   {size(proc['memory'])}   {rate(proc.get('disk', 0))}   {proc['user']}")
+        for pid in set(self.child_rows) - seen:
+            self.details.remove(self.child_rows.pop(pid))
 
 
 class Window(Adw.ApplicationWindow):
@@ -106,37 +150,140 @@ class Window(Adw.ApplicationWindow):
         self.busy = False
         self.rows = {}
         self.sort = 'cpu'
+        self.order = ()
         self.query = ''
+        self.collapsed = set()
+        self.visible_columns = {'cpu', 'memory', 'disk', 'network', 'gpu', 'status'}
         self.processes = {}
-        stack = Adw.ViewStack()
+        self.snapshot = None
+        self.speed = INTERVAL_MS
+        self.stack = stack = Gtk.Stack(hexpand=True, vexpand=True)
         stack.add_titled(self.build_processes(), 'processes', tr('Prozesse', 'Processes'))
         stack.add_titled(self.build_performance(), 'performance', tr('Leistung', 'Performance'))
-        header = Adw.HeaderBar(title_widget=Adw.ViewSwitcher(stack=stack, policy=Adw.ViewSwitcherPolicy.WIDE))
+        stack.add_titled(self.build_history(), 'history', tr('App-Verlauf', 'App history'))
+        stack.add_titled(self.build_startup(), 'startup', tr('Autostart', 'Startup apps'))
+        stack.add_titled(self.build_users(), 'users', tr('Benutzer', 'Users'))
+        stack.add_titled(self.build_details(), 'details', tr('Details', 'Details'))
+        stack.add_titled(self.build_services(), 'services', tr('Dienste', 'Services'))
+        header = Adw.HeaderBar(title_widget=Gtk.Label(label=tr('Task-Manager', 'Task Manager')))
+        run = Gtk.Button(label=tr('Neuen Task starten', 'Run new task'))
+        run.connect('clicked', self.run_task_dialog)
+        header.pack_start(run)
+        pin = Gtk.ToggleButton(label=tr('Oben halten', 'Always on top'))
+        pin.connect('toggled', self.toggle_pin)
+        header.pack_start(pin)
+        speed = Gtk.DropDown.new_from_strings([tr('Hoch', 'High'), tr('Normal', 'Normal'), tr('Niedrig', 'Low'), tr('Pausiert', 'Paused')])
+        speed.set_selected(1); speed.connect('notify::selected', self.speed_changed)
+        header.pack_end(speed)
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(header)
-        toolbar.set_content(stack)
+        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        sidebar = Gtk.StackSidebar(stack=stack)
+        sidebar.set_size_request(160, -1)
+        content.append(sidebar); content.append(stack)
+        toolbar.set_content(content)
         self.set_content(toolbar)
+        settings_path = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'windoesnot/taskmanager.json'
+        self.settings_path = settings_path
+        self.tabs = ('processes', 'performance', 'history', 'startup', 'users', 'details', 'services')
+        default_tab = 'processes'
+        try:
+            default_tab = json.loads(settings_path.read_text()).get('default_tab', 'processes')
+        except (OSError, ValueError): pass
+        if default_tab not in self.tabs: default_tab = 'processes'
+        stack.set_visible_child_name(default_tab)
+        settings_button = Gtk.MenuButton(label=tr('Einstellungen', 'Settings'))
+        settings_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=8, margin_bottom=8,
+                               margin_start=8, margin_end=8)
+        settings_box.append(Gtk.Label(label=tr('Startseite', 'Default page'), xalign=0))
+        default_selector = Gtk.DropDown.new_from_strings([tr('Prozesse', 'Processes'), tr('Leistung', 'Performance'),
+                                                          tr('App-Verlauf', 'App history'), tr('Autostart', 'Startup apps'),
+                                                          tr('Benutzer', 'Users'), tr('Details', 'Details'), tr('Dienste', 'Services')])
+        default_selector.set_selected(self.tabs.index(default_tab))
+        default_selector.connect('notify::selected', self.set_default_tab)
+        settings_box.append(default_selector)
+        settings_popover = Gtk.Popover(); settings_popover.set_child(settings_box)
+        settings_button.set_popover(settings_popover)
+        header.pack_end(settings_button)
+        self.details_active = stack.get_visible_child_name() == 'details'
+        stack.connect('notify::visible-child-name', self.remember_tab)
         self.refresh()
-        GLib.timeout_add(INTERVAL_MS, self.refresh)
+        GLib.timeout_add(500, self.tick)
+
+    def tick(self):
+        if self.speed and GLib.get_monotonic_time() >= getattr(self, 'next_refresh', 0):
+            self.next_refresh = GLib.get_monotonic_time() + self.speed * 1000
+            self.refresh()
+        return True
+
+    def speed_changed(self, dropdown, *_):
+        self.speed = (1000, 3000, 6000, 0)[dropdown.get_selected()]
+        self.next_refresh = 0
+
+    def remember_tab(self, stack, *_):
+        self.details_active = stack.get_visible_child_name() == 'details'
+        if self.snapshot: self.apply(self.snapshot)
+
+    def set_default_tab(self, dropdown, *_):
+        try:
+            self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+            self.settings_path.write_text(json.dumps({'default_tab': self.tabs[dropdown.get_selected()]}))
+        except OSError: pass
+
+    def toggle_pin(self, button):
+        def work():
+            try:
+                reply = subprocess.run(['windoesnot-hyprctl', 'clients', '-j'], capture_output=True, text=True, timeout=3, check=True)
+                window = next((w for w in json.loads(reply.stdout) if w.get('pid') == os.getpid()), None)
+                if window:
+                    subprocess.run(['windoesnot-hyprctl', 'dispatch', 'focuswindow', 'address:' + window['address']], timeout=3, check=False)
+                    subprocess.run(['windoesnot-hyprctl', 'dispatch', 'pin'], timeout=3, check=False)
+            except (OSError, ValueError, subprocess.SubprocessError): pass
+        threading.Thread(target=work, daemon=True).start()
 
     def build_processes(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12, margin_bottom=12, margin_start=16, margin_end=16)
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.search = Gtk.SearchEntry(hexpand=True, placeholder_text=tr('Suchen …', 'Search …'))
         self.search.connect('search-changed', self.search_changed)
-        self.sorter = Gtk.DropDown.new_from_strings([tr('Nach CPU', 'By CPU'), tr('Nach Speicher', 'By memory'), tr('Nach Name', 'By name')])
+        self.sorter = Gtk.DropDown.new_from_strings([tr('Nach CPU', 'By CPU'), tr('Nach Speicher', 'By memory'), tr('Nach Name', 'By name'), tr('Nach Datenträger', 'By disk'), tr('Nach Netzwerk', 'By network'), tr('Nach GPU', 'By GPU'), tr('Nach Status', 'By status')])
         self.sorter.connect('notify::selected', self.sort_changed)
         self.end_button = Gtk.Button(label=tr('Task beenden', 'End task'), sensitive=False)
         self.end_button.add_css_class('destructive-action')
         self.end_button.connect('clicked', self.confirm_end)
-        for widget in (self.search, self.sorter, self.end_button): bar.append(widget)
+        self.tree_button = Gtk.Button(label=tr('Prozessbaum beenden', 'End process tree'), sensitive=False)
+        self.tree_button.connect('clicked', self.confirm_tree)
+        chooser = Gtk.MenuButton(label=tr('Spalten', 'Columns'))
+        choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=8, margin_bottom=8,
+                          margin_start=8, margin_end=8)
+        for key, label in (('cpu', 'CPU'), ('memory', tr('Speicher', 'Memory')),
+                           ('disk', tr('Datenträger', 'Disk')), ('network', tr('Netzwerk', 'Network')),
+                           ('gpu', 'GPU'), ('status', tr('Status', 'Status'))):
+            check = Gtk.CheckButton(label=label, active=True)
+            check.connect('toggled', self.column_toggled, key)
+            choices.append(check)
+        popover = Gtk.Popover(); popover.set_child(choices); chooser.set_popover(popover)
+        for widget in (self.search, self.sorter, chooser, self.end_button, self.tree_button): bar.append(widget)
         page.append(bar)
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, margin_start=10, margin_end=10)
         head.add_css_class('tm-head')
         head.append(Gtk.Label(label=tr('Name', 'Name'), xalign=0, hexpand=True))
-        for text, chars in ((tr('Proz.', 'Proc.'), 4), ('CPU', 7), (tr('Speicher', 'Memory'), 10)):
-            head.append(Gtk.Label(label=text, xalign=1, width_chars=chars))
+        self.column_heads = {}
+        for key, text, chars in (('count', tr('Proz.', 'Proc.'), 4), ('cpu', 'CPU', 7),
+                                 ('memory', tr('Speicher', 'Memory'), 10), ('disk', tr('Datenträger', 'Disk'), 9),
+                                 ('network', tr('Netzwerk gesamt', 'Network total'), 9), ('gpu', 'GPU', 6),
+                                 ('status', tr('Status', 'Status'), 8)):
+            label = Gtk.Label(label=text, xalign=1, width_chars=chars)
+            head.append(label); self.column_heads[key] = label
         page.append(head)
+        self.category_buttons = {}
+        categories = Gtk.Box(spacing=8)
+        for key, label in (('apps', tr('Apps', 'Apps')), ('background', tr('Hintergrund', 'Background')),
+                           ('system', tr('System', 'System'))):
+            button = Gtk.Button(label=label)
+            button.connect('clicked', self.toggle_category, key)
+            categories.append(button); self.category_buttons[key] = (button, label)
+        page.append(categories)
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.list.set_sort_func(self.sort_func)
         self.list.set_filter_func(self.filter_func)
@@ -149,25 +296,384 @@ class Window(Adw.ApplicationWindow):
         return page
 
     def build_performance(self):
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=12, margin_start=16, margin_end=16)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12, margin_bottom=12, margin_start=10, margin_end=10)
         self.graphs = {}
         self.captions = {}
+        self.selected_performance = 'cpu'
         for key, title, limit in (('cpu', 'CPU', 100.0), ('memory', tr('Arbeitsspeicher', 'Memory'), 100.0),
                                   ('disk', tr('Datenträger', 'Disk'), None), ('net', tr('Netzwerk', 'Network'), None)):
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4); card.add_css_class('card')
-            caption = Gtk.Label(xalign=0); caption.add_css_class('accent')
+            caption = Gtk.Label(xalign=0, wrap=True, selectable=True); caption.add_css_class('accent')
             graph = Graph(limit)
             card.append(caption); card.append(graph)
+            click = Gtk.GestureClick()
+            click.connect('pressed', lambda _gesture, _count, _x, _y, selected=key: self.select_performance(selected))
+            card.add_controller(click)
             page.append(card)
             self.graphs[key] = graph; self.captions[key] = (caption, title)
         self.cores = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=8, homogeneous=True)
+        core_toggle = Gtk.CheckButton(label=tr('Logische Prozessoren anzeigen', 'Show logical processors'))
+        core_toggle.connect('toggled', lambda button: self.cores.set_visible(button.get_active()))
+        page.append(core_toggle)
+        self.cores.set_visible(False)
         page.append(self.cores)
         self.core_bars = []
         self.uptime = Gtk.Label(xalign=0); self.uptime.add_css_class('dim')
         page.append(self.uptime)
+        self.device_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        page.append(self.device_box)
+        self.device_cards = {}
         scroll = Gtk.ScrolledWindow(vexpand=True)
         scroll.set_child(page)
-        return scroll
+        scroll.set_size_request(280, -1)
+        detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=20, margin_start=16,
+                         margin_end=16, margin_bottom=16, hexpand=True)
+        self.big_caption = Gtk.Label(xalign=0, wrap=True, selectable=True)
+        self.big_caption.add_css_class('accent')
+        self.big_graph = Graph(100.0, height=300)
+        detail.append(self.big_caption); detail.append(self.big_graph)
+        split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True)
+        split.set_start_child(scroll); split.set_end_child(detail); split.set_position(300)
+        return split
+
+    def select_performance(self, key):
+        self.selected_performance = key
+        graph = self.graphs.get(key)
+        if graph is None and isinstance(key, tuple):
+            card = self.device_cards.get(key)
+            graph = card[2] if card else None
+        if graph:
+            self.big_graph.limit = graph.limit
+            self.big_graph.values = collections.deque(graph.values, maxlen=HISTORY)
+            self.big_graph.queue_draw()
+
+    def simple_page(self, button_text=None, callback=None):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12, margin_bottom=12, margin_start=16, margin_end=16)
+        if button_text:
+            button = Gtk.Button(label=button_text, halign=Gtk.Align.START)
+            button.connect('clicked', callback)
+            page.append(button)
+        listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        scroll = Gtk.ScrolledWindow(vexpand=True)
+        scroll.set_child(listing); page.append(scroll)
+        return page, listing
+
+    def replace_list(self, listing, records, format_row):
+        """Keep matching rows alive so selection and scroll position survive a sample."""
+        cache = getattr(listing, '_tm_rows', {})
+        seen = set()
+        for key, record in records:
+            seen.add(key)
+            row = cache.get(key)
+            if row is None:
+                row = Gtk.ListBoxRow()
+                row.label = Gtk.Label(xalign=0, margin_top=7, margin_bottom=7, margin_start=10, margin_end=10,
+                                      selectable=True, ellipsize=3)
+                row.set_child(row.label)
+                row.record = record
+                cache[key] = row
+                listing.append(row)
+            row.record = record
+            row.label.set_text(format_row(record))
+        for key in set(cache) - seen:
+            listing.remove(cache.pop(key))
+        listing._tm_rows = cache
+
+    def build_history(self):
+        page, self.history_list = self.simple_page(tr('Verlauf zurücksetzen', 'Reset history'), self.reset_history)
+        return page
+
+    def reset_history(self, *_):
+        with self.lock: self.sampler.reset_history()
+        if self.snapshot:
+            self.snapshot['history'] = {}
+            self.update_history(self.snapshot)
+
+    def update_history(self, snapshot):
+        history = snapshot.get('history', {})
+        order = {'apps': 0, 'background': 1, 'system': 2}
+        names = {'apps': tr('Apps', 'Apps'), 'background': tr('Hintergrund', 'Background'), 'system': tr('System', 'System')}
+        cpu_time = lambda seconds: f'{seconds:.1f} s' if seconds < 60 else duration(seconds)
+        self.replace_list(self.history_list, sorted(history.items(), key=lambda item: (order.get(item[1].get('category'), 3), -item[1]['cpu_seconds'])),
+                          lambda h: f"{names.get(h.get('category'), '')}   {h['name']}   CPU {cpu_time(h['cpu_seconds'])}   {tr('Datenträger', 'Disk')} {size(h['disk_bytes'])}   {tr('Netzwerk nicht messbar', 'Network not measured')}")
+
+    def build_startup(self):
+        page, self.startup_list = self.simple_page(tr('Aktivieren oder deaktivieren', 'Enable or disable'), self.toggle_startup)
+        self.startup_entries = []
+        GLib.idle_add(self.load_startup)
+        return page
+
+    def load_startup(self):
+        def work():
+            entries = taskmgr.startup_entries() + taskmgr.user_startup_units()
+            GLib.idle_add(self.show_startup, entries, taskmgr.startup_impact())
+        threading.Thread(target=work, daemon=True).start()
+        return False
+
+    def show_startup(self, entries, impact=None):
+        self.startup_entries = entries
+        def display(entry):
+            label = tr('Aktiviert', 'Enabled') if entry['enabled'] else tr('Deaktiviert', 'Disabled')
+            if impact is not None:
+                seconds = impact.get(entry['id'])
+                impact_label = (tr('Nicht gemessen', 'Not measured') if seconds is None else
+                                tr('Hoch', 'High') if seconds >= 2 else
+                                tr('Mittel', 'Medium') if seconds >= 0.5 else tr('Niedrig', 'Low'))
+                label += '   ' + impact_label
+            return f"{entry['name']}   {label}   {entry['command']}"
+        self.replace_list(self.startup_list, [(e['id'], e) for e in entries],
+                          display)
+        return False
+
+    def toggle_startup(self, *_):
+        row = self.startup_list.get_selected_row()
+        if not row: return
+        try:
+            taskmgr.set_startup_enabled(row.record, not row.record['enabled'])
+            self.load_startup()
+        except (OSError, subprocess.SubprocessError) as error: self.status.set_text(str(error))
+
+    def build_users(self):
+        page, self.users_list = self.simple_page(tr('Sitzung abmelden', 'Sign out session'), self.sign_out_session)
+        self.users_list.connect('row-selected', self.user_selected)
+        self.sessions = []
+        GLib.idle_add(self.load_sessions)
+        return page
+
+    def load_sessions(self):
+        def work(): GLib.idle_add(self.show_sessions, taskmgr.login_sessions())
+        threading.Thread(target=work, daemon=True).start()
+        return False
+
+    def show_sessions(self, sessions):
+        self.sessions = sessions
+        if self.snapshot: self.update_users(self.snapshot)
+        return False
+
+    def update_users(self, snapshot):
+        per_user = {}
+        for proc in snapshot['processes']:
+            entry = per_user.setdefault(proc['uid'], {'name': proc['user'], 'pids': [], 'cpu': 0.0, 'memory': 0})
+            entry['pids'].append(proc['pid']); entry['cpu'] += proc['cpu']; entry['memory'] += proc['memory']
+        self.replace_list(self.users_list, [(s['session'], {**s, **per_user.get(s['uid'], {'pids': [], 'cpu': 0.0, 'memory': 0})}) for s in self.sessions],
+                          lambda u: f"{u['user']}   {tr('Sitzung', 'Session')} {u['session']}   {len(u['pids'])} {tr('Prozesse', 'processes')}   CPU {u['cpu']:.1f} %   {size(u['memory'])}")
+        for row in self.users_list._tm_rows.values():
+            if not hasattr(row, 'revealer'):
+                box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                row.set_child(None)
+                box.append(row.label)
+                row.details = Gtk.Label(xalign=0, selectable=True, margin_start=20)
+                row.revealer = Gtk.Revealer(child=row.details)
+                box.append(row.revealer)
+                row.set_child(box)
+        self.user_selected(self.users_list, self.users_list.get_selected_row())
+
+    def user_selected(self, _, row):
+        for other in getattr(self.users_list, '_tm_rows', {}).values():
+            if hasattr(other, 'revealer'): other.revealer.set_reveal_child(other is row)
+        if row and hasattr(row, 'details') and self.snapshot:
+            processes = [self.processes[pid] for pid in row.record['pids'] if pid in self.processes]
+            set_text(row.details, '\n'.join(f"{p['pid']}   {p['name']}   CPU {p['cpu']:.1f} %   {size(p['memory'])}" for p in processes))
+
+    def privileged(self, action, payload, callback=None):
+        def work():
+            try:
+                result = subprocess.run(['pkexec', '/usr/lib/windoesnot/system_tools.py', action, json.dumps(payload)],
+                                        capture_output=True, text=True, timeout=120, check=False)
+                message = result.stdout.strip() if result.returncode else tr('Aktion abgeschlossen', 'Action completed')
+            except (OSError, subprocess.SubprocessError) as error: message = str(error)
+            GLib.idle_add(self.privileged_done, message, callback)
+        threading.Thread(target=work, daemon=True).start()
+
+    def privileged_done(self, message, callback):
+        self.status.set_text(message)
+        if callback: callback()
+        return False
+
+    def confirm_action(self, title, description, callback):
+        dialog = Gtk.Dialog(title=title, transient_for=self, modal=True)
+        dialog.get_content_area().append(Gtk.Label(label=description, wrap=True, margin_top=12, margin_bottom=12,
+                                                    margin_start=12, margin_end=12))
+        dialog.add_button(tr('Abbrechen', 'Cancel'), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr('Bestätigen', 'Confirm'), Gtk.ResponseType.OK)
+        def response(_, code):
+            dialog.destroy()
+            if code == Gtk.ResponseType.OK: callback()
+        dialog.connect('response', response); dialog.present()
+
+    def sign_out_session(self, *_):
+        row = self.users_list.get_selected_row()
+        if not row: return
+        session = row.record['session']
+        self.confirm_action(tr('Sitzung abmelden?', 'Sign out session?'),
+                            tr('Nicht gespeicherte Daten dieser Sitzung gehen verloren.', 'Unsaved data in this session will be lost.'),
+                            lambda: self.privileged('taskmgr-session-end', {'session': session}, self.load_sessions))
+
+    def build_details(self):
+        page, self.details_list = self.simple_page(tr('Prozess beenden', 'End process'), self.end_detail)
+        bar = Gtk.Box(spacing=8)
+        for label, callback in ((tr('Priorität', 'Priority'), self.priority_dialog),
+                                (tr('I/O-Priorität', 'I/O priority'), self.io_priority_dialog),
+                                (tr('Zugehörigkeit', 'Affinity'), self.affinity_dialog),
+                                (tr('Prozessbaum beenden', 'End process tree'), self.end_detail_tree)):
+            button = Gtk.Button(label=label); button.connect('clicked', callback); bar.append(button)
+        page.prepend(bar)
+        return page
+
+    def update_details(self, snapshot):
+        self.replace_list(self.details_list, [(p['pid'], p) for p in snapshot['processes']],
+                          lambda p: f"{p['name']}   {p['pid']}   {p['state']}   {p['user']}   CPU {p['cpu']:.1f} %   "
+                                    f"{size(p['memory'])}   {p['threads']} {tr('Threads', 'threads')}   nice {p['nice']}   "
+                                    f"I/O {p.get('io_priority', '')}   CPU {','.join(map(str, p['affinity']))}   {p['command']}")
+
+    def selected_detail(self):
+        row = self.details_list.get_selected_row()
+        return row.record if row else None
+
+    def end_detail(self, *_):
+        proc = self.selected_detail()
+        if not proc: return
+        def action():
+            if proc['uid'] == self.sampler.uid:
+                threading.Thread(target=lambda: self.sampler.end_task(proc['pid'], start=proc['start']), daemon=True).start()
+            else:
+                self.privileged('taskmgr-process-signal', {'pid': proc['pid'], 'start': proc['start'], 'signal': 'TERM'})
+        self.confirm_action(tr('Prozess beenden?', 'End process?'),
+                            tr('Nicht gespeicherte Daten gehen verloren.', 'Unsaved data will be lost.'), action)
+
+    def end_detail_tree(self, *_):
+        proc = self.selected_detail()
+        if not proc or not self.snapshot: return
+        targets = self.sampler.tree(proc['pid'], self.snapshot)
+        def action():
+            def work():
+                for pid, start in targets:
+                    current = self.processes.get(pid)
+                    if not current: continue
+                    if current['uid'] == self.sampler.uid: self.sampler.end_task(pid, timeout=1.0, start=start)
+                GLib.idle_add(self.refresh)
+            threading.Thread(target=work, daemon=True).start()
+        self.confirm_action(tr('Prozessbaum beenden?', 'End process tree?'),
+                            tr('Alle untergeordneten Prozesse beenden?', 'End all child processes?'), action)
+
+    def priority_dialog(self, *_):
+        proc = self.selected_detail()
+        if not proc: return
+        dialog = Gtk.Dialog(title=tr('Priorität setzen', 'Set priority'), transient_for=self, modal=True)
+        spin = Gtk.SpinButton.new_with_range(-20, 19, 1); spin.set_value(proc['nice'])
+        dialog.get_content_area().append(spin)
+        dialog.add_button(tr('Abbrechen', 'Cancel'), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr('Übernehmen', 'Apply'), Gtk.ResponseType.OK)
+        def response(_, code):
+            if code == Gtk.ResponseType.OK:
+                threading.Thread(target=lambda: self.sampler.set_priority(proc['pid'], proc['start'], spin.get_value_as_int()), daemon=True).start()
+            dialog.destroy()
+        dialog.connect('response', response); dialog.present()
+
+    def affinity_dialog(self, *_):
+        proc = self.selected_detail()
+        if not proc: return
+        dialog = Gtk.Dialog(title=tr('CPU-Zugehörigkeit', 'CPU affinity'), transient_for=self, modal=True)
+        scroll = Gtk.ScrolledWindow(min_content_height=250)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        checks = []
+        for cpu in range(os.cpu_count() or 1):
+            check = Gtk.CheckButton(label=f'CPU {cpu}', active=cpu in proc['affinity'])
+            box.append(check); checks.append(check)
+        scroll.set_child(box); dialog.get_content_area().append(scroll)
+        dialog.add_button(tr('Abbrechen', 'Cancel'), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr('Übernehmen', 'Apply'), Gtk.ResponseType.OK)
+        def response(_, code):
+            cpus = {cpu for cpu, check in enumerate(checks) if check.get_active()}
+            if code == Gtk.ResponseType.OK and cpus:
+                threading.Thread(target=lambda: self.sampler.set_affinity(proc['pid'], proc['start'], cpus), daemon=True).start()
+            dialog.destroy()
+        dialog.connect('response', response); dialog.present()
+
+    def io_priority_dialog(self, *_):
+        proc = self.selected_detail()
+        if not proc: return
+        dialog = Gtk.Dialog(title=tr('I/O-Priorität', 'I/O priority'), transient_for=self, modal=True)
+        options = Gtk.DropDown.new_from_strings([tr('Normal', 'Normal'), tr('Leerlauf', 'Idle')])
+        options.set_selected(1 if proc.get('io_priority') == 'idle' else 0)
+        dialog.get_content_area().append(options)
+        dialog.add_button(tr('Abbrechen', 'Cancel'), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr('Übernehmen', 'Apply'), Gtk.ResponseType.OK)
+        def response(_, code):
+            if code == Gtk.ResponseType.OK:
+                mode = ('normal', 'idle')[options.get_selected()]
+                threading.Thread(target=lambda: self.sampler.set_io_priority(proc['pid'], proc['start'], mode), daemon=True).start()
+            dialog.destroy()
+        dialog.connect('response', response); dialog.present()
+
+    def build_services(self):
+        page, self.services_list = self.simple_page(tr('Aktualisieren', 'Refresh'), self.load_services)
+        actions = Gtk.Box(spacing=4)
+        for verb, label in (('start', tr('Starten', 'Start')), ('stop', tr('Stoppen', 'Stop')),
+                            ('restart', tr('Neu starten', 'Restart')), ('enable', tr('Aktivieren', 'Enable')),
+                            ('disable', tr('Deaktivieren', 'Disable'))):
+            button = Gtk.Button(label=label)
+            button.connect('clicked', self.control_service, verb)
+            actions.append(button)
+        journal = Gtk.Button(label=tr('Journal öffnen', 'Open journal'))
+        journal.connect('clicked', self.open_journal); actions.append(journal)
+        page.prepend(actions)
+        self.services = []
+        GLib.idle_add(self.load_services)
+        return page
+
+    def load_services(self, *_):
+        def work(): GLib.idle_add(self.show_services, taskmgr.service_units())
+        threading.Thread(target=work, daemon=True).start()
+        return False
+
+    def show_services(self, services):
+        self.services = services
+        self.replace_list(self.services_list, [((s['scope'], s['name']), s) for s in services],
+                          lambda s: f"{s['name']}   {s['status']}   {s.get('startup', '')}   PID {s.get('pid', 0)}   {s['description']}   ({s['scope']})")
+        return False
+
+    def open_journal(self, *_):
+        row = self.services_list.get_selected_row()
+        if not row: return
+        service = row.record
+        try:
+            subprocess.Popen(['foot', '-e', 'journalctl', *(['--user'] if service['scope'] == 'user' else []),
+                              '-u', service['name'], '-f', '--no-pager'], start_new_session=True)
+        except OSError as error: self.status.set_text(str(error))
+
+    def control_service(self, _, verb):
+        row = self.services_list.get_selected_row()
+        if not row: return
+        item = row.record
+        def action():
+            if item['scope'] == 'system':
+                self.privileged('taskmgr-service-control', {'unit': item['name'], 'verb': verb}, self.load_services)
+            else:
+                def work():
+                    result = subprocess.run(['systemctl', '--user', verb, item['name']], capture_output=True, text=True,
+                                            timeout=30, check=False)
+                    GLib.idle_add(self.privileged_done, result.stderr.strip() or tr('Aktion abgeschlossen', 'Action completed'), self.load_services)
+                threading.Thread(target=work, daemon=True).start()
+        self.confirm_action(tr('Dienst steuern?', 'Control service?'), f"{verb} {item['name']}", action)
+
+    def run_task_dialog(self, *_):
+        dialog = Gtk.Dialog(title=tr('Neuen Task starten', 'Run new task'), transient_for=self, modal=True)
+        entry = Gtk.Entry(placeholder_text=tr('Befehl', 'Command'), hexpand=True)
+        dialog.get_content_area().append(entry)
+        admin = Gtk.CheckButton(label=tr('Als Administrator ausführen', 'Run as administrator'))
+        dialog.get_content_area().append(admin)
+        dialog.add_button(tr('Abbrechen', 'Cancel'), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr('Starten', 'Run'), Gtk.ResponseType.OK)
+        def response(_, code):
+            if code == Gtk.ResponseType.OK:
+                try:
+                    args = shlex.split(entry.get_text())
+                    if args:
+                        subprocess.Popen((['pkexec'] if admin.get_active() else []) + args, start_new_session=True)
+                except (OSError, ValueError) as error: self.status.set_text(str(error))
+            dialog.destroy()
+        dialog.connect('response', response); dialog.present()
 
     # sampling happens in a worker thread; widgets are only touched from the main loop
     def refresh(self):
@@ -179,7 +685,7 @@ class Window(Adw.ApplicationWindow):
     def work(self):
         try:
             with self.lock:
-                snapshot = self.sampler.sample()
+                snapshot = self.sampler.sample(details=self.details_active)
         except Exception as error:
             snapshot = {'error': str(error)}
         GLib.idle_add(self.apply, snapshot)
@@ -188,45 +694,144 @@ class Window(Adw.ApplicationWindow):
         self.busy = False
         if 'error' in snapshot:
             self.status.set_text(snapshot['error']); return False
+        self.snapshot = snapshot
         self.processes = {p['pid']: p for p in snapshot['processes']}
-        seen = set()
-        for group in snapshot['groups']:
-            seen.add(group['key'])
-            row = self.rows.get(group['key'])
-            if not row:
-                row = self.rows[group['key']] = Row(group['key'])
-                self.list.append(row)
-            members = sorted((self.processes[pid] for pid in group['pids']), key=lambda p: -p['cpu'])
-            row.update(group, members)
-        for key in set(self.rows) - seen:
-            self.list.remove(self.rows.pop(key))
-        self.list.invalidate_sort(); self.list.invalidate_filter()
-        self.selected(self.list, self.list.get_selected_row())
-        self.status.set_text(tr(f"{len(snapshot['groups'])} Anwendungen, {len(self.processes)} Prozesse", f"{len(snapshot['groups'])} applications, {len(self.processes)} processes"))
+        active = self.stack.get_visible_child_name()
+        if active == 'history': self.update_history(snapshot)
+        if active == 'details': self.update_details(snapshot)
+        if active == 'users': self.update_users(snapshot)
+        if active not in ('processes', 'performance'): return False
         system = snapshot['system']
+        if active == 'processes':
+            gpu = sum(device['utilisation'] for device in system.get('devices', {}).get('gpu', []))
+            has_gpu = bool(system.get('devices', {}).get('gpu'))
+            self.column_heads['gpu'].set_visible(has_gpu and 'gpu' in self.visible_columns)
+            seen = set()
+            for group in snapshot['groups']:
+                group['network'] = system['net_down'] + system['net_up']
+                group['gpu'] = gpu
+                seen.add(group['key'])
+                row = self.rows.get(group['key'])
+                if not row:
+                    row = self.rows[group['key']] = Row(group['key'])
+                    self.list.append(row)
+                    click = Gtk.GestureClick(button=3)
+                    click.connect('pressed', self.process_context, row)
+                    row.add_controller(click)
+                    for key in ('cpu', 'memory', 'disk', 'network', 'gpu', 'status'):
+                        getattr(row, key).set_visible(key in self.visible_columns and (key != 'gpu' or has_gpu))
+                row.gpu.set_visible(has_gpu and 'gpu' in self.visible_columns)
+                members = sorted((self.processes[pid] for pid in group['pids']), key=lambda p: -p['cpu']) if row.revealer.get_reveal_child() else []
+                row.update(group, members)
+            for key in set(self.rows) - seen:
+                self.list.remove(self.rows.pop(key))
+            for key, (button, title) in self.category_buttons.items():
+                count = sum(group['category'] == key for group in snapshot['groups'])
+                title_text = ('▸ ' if key in self.collapsed else '▾ ') + f'{title} ({count})'
+                if button.get_label() != title_text: button.set_label(title_text)
+            order = tuple(group['key'] for group in sorted(snapshot['groups'], key=self.group_sort_key))
+            if order != self.order:
+                self.order = order
+                self.list.invalidate_sort()
+            self.selected(self.list, self.list.get_selected_row())
+            set_text(self.status, tr(f"{len(snapshot['groups'])} Anwendungen, {len(self.processes)} Prozesse", f"{len(snapshot['groups'])} applications, {len(self.processes)} processes"))
+            return False
         used = 100.0 * system['memory_used'] / max(system['memory_total'], 1)
         self.graphs['cpu'].push(system['cpu']); self.graphs['memory'].push(used)
         self.graphs['disk'].push(system['disk_read'] + system['disk_write']); self.graphs['net'].push(system['net_down'] + system['net_up'])
-        text = {'cpu': f"{system['cpu']:.0f} %", 'memory': f"{size(system['memory_used'])} / {size(system['memory_total'])}  ({used:.0f} %)  Swap {size(system['swap_used'])} / {size(system['swap_total'])}",
+        text = {'cpu': f"{system['cpu']:.0f} %   {system['cpu_model']}   {system.get('cpu_speed_mhz', '')} MHz   "
+                       f"{system.get('sockets', 1)} {tr('Sockel', 'sockets')}   {system.get('physical_cores', 0)} {tr('Kerne', 'cores')}   "
+                       f"{system.get('logical_processors', 0)} {tr('logische Prozessoren', 'logical processors')}   "
+                       f"{system['process_count']} {tr('Prozesse', 'processes')}   {system['thread_count']} {tr('Threads', 'threads')}   "
+                       f"{system['handles']} {tr('Handles', 'handles')}   "
+                       f"{tr('Virtualisierung', 'Virtualisation')} {'✓' if system.get('virtualisation') else '×'}   "
+                       f"{', '.join(k + ': ' + v for k, v in system.get('caches', {}).items())}",
+                'memory': f"{size(system['memory_used'])} / {size(system['memory_total'])}  ({used:.0f} %)  "
+                          f"Swap {size(system['swap_used'])} / {size(system['swap_total'])}   "
+                          f"{tr('Verfügbar', 'Available')} {size(system['memory_available'])}   "
+                          f"{tr('Cache', 'Cached')} {size(system['memory_cached'])}   "
+                          f"{tr('Puffer', 'Buffers')} {size(system.get('memory_buffers', 0))}   "
+                          f"zram {size(system.get('memory_zram', 0))}",
                 'disk': f"{tr('Lesen', 'Read')} {rate(system['disk_read'])}   {tr('Schreiben', 'Write')} {rate(system['disk_write'])}",
                 'net': f"↓ {rate(system['net_down'])}   ↑ {rate(system['net_up'])}"}
         for key, (caption, title) in self.captions.items(): caption.set_text(f'{title}   {text[key]}')
+        if self.selected_performance in self.captions:
+            self.big_caption.set_text(self.captions[self.selected_performance][0].get_text())
+            self.select_performance(self.selected_performance)
         if len(self.core_bars) != len(system['cores']):
             while (child := self.cores.get_first_child()): self.cores.remove(child)
             self.core_bars = [Gtk.ProgressBar() for _ in system['cores']]
             for bar in self.core_bars: self.cores.append(bar)
         for bar, value in zip(self.core_bars, system['cores']): bar.set_fraction(min(value / 100.0, 1.0))
         self.uptime.set_text(tr('Laufzeit ', 'Uptime ') + duration(system['uptime']))
+        self.update_devices(system.get('devices', {}))
         return False
+
+    def update_devices(self, devices):
+        seen = set()
+        for kind, entries in devices.items():
+            for entry in entries:
+                key = (kind, entry['name']); seen.add(key)
+                card = self.device_cards.get(key)
+                if card is None:
+                    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                    card.add_css_class('card')
+                    label = Gtk.Label(xalign=0)
+                    graph = Graph(100.0 if kind in ('disk', 'gpu', 'battery') else None, height=55)
+                    card.append(label); card.append(graph)
+                    click = Gtk.GestureClick()
+                    click.connect('pressed', lambda _gesture, _count, _x, _y, selected=key: self.select_performance(selected))
+                    card.add_controller(click)
+                    self.device_box.append(card)
+                    self.device_cards[key] = (card, label, graph)
+                card, label, graph = self.device_cards[key]
+                if kind == 'disk':
+                    value = entry['active']; detail = f"{entry['type']} {entry['model']}   {tr('Lesen', 'Read')} {rate(entry['read'])}   {tr('Schreiben', 'Write')} {rate(entry['write'])}"
+                elif kind == 'network':
+                    value = entry['receive'] + entry['send']
+                    speed = f"{entry['speed']} Mb/s   " if entry.get('speed') else ''
+                    detail = (f"↓ {rate(entry['receive'])}   ↑ {rate(entry['send'])}   {speed}"
+                              f"IPv4 {', '.join(entry.get('ipv4', []))}   IPv6 {', '.join(entry.get('ipv6', []))}   "
+                              f"{entry.get('ssid', '')}")
+                elif kind == 'gpu':
+                    value = entry['utilisation']; detail = f"{value} %   {size(entry['memory_used'])} / {size(entry['memory_total'])}"
+                    if entry.get('temperature') is not None: detail += f"   {entry['temperature']} °C"
+                    if entry.get('encoder') is not None: detail += f"   {tr('Kodierung', 'Encoder')} {entry['encoder']} %"
+                    if entry.get('decoder') is not None: detail += f"   {tr('Dekodierung', 'Decoder')} {entry['decoder']} %"
+                else:
+                    value = entry['capacity']; detail = f"{value} %   {entry['status']}"
+                label.set_text(f"{entry['name']}   {detail}")
+                graph.push(value)
+                if self.selected_performance == key:
+                    self.big_caption.set_text(label.get_text())
+                    self.select_performance(key)
+        for key in set(self.device_cards) - seen:
+            card, _, _ = self.device_cards.pop(key)
+            self.device_box.remove(card)
+            if self.selected_performance == key:
+                self.selected_performance = 'cpu'
+                self.big_caption.set_text(self.captions['cpu'][0].get_text())
+                self.select_performance('cpu')
 
     # list behaviour
     def sort_func(self, a, b):
         x, y = a.group, b.group
         if not x or not y: return 0
-        key = {'cpu': lambda g: (-g['cpu'], g['name'].lower()), 'memory': lambda g: (-g['memory'], g['name'].lower()), 'name': lambda g: (g['name'].lower(),)}[self.sort]
-        return (key(x) > key(y)) - (key(x) < key(y))
+        first = self.group_sort_key(x)
+        second = self.group_sort_key(y)
+        return (first > second) - (first < second)
+
+    def group_sort_key(self, group):
+        key = {'cpu': lambda g: (-g['cpu'], g['name'].lower()), 'memory': lambda g: (-g['memory'], g['name'].lower()),
+               'disk': lambda g: (-g.get('disk', 0), g['name'].lower()), 'status': lambda g: (g.get('status', ''), g['name'].lower()),
+               'network': lambda g: (-g.get('network', 0), g['name'].lower()),
+               'gpu': lambda g: (-g.get('gpu', 0), g['name'].lower()),
+               'name': lambda g: (g['name'].lower(),)}[self.sort]
+        category = {'apps': 0, 'background': 1, 'system': 2}
+        return (category.get(group['category'], 3), key(group))
 
     def filter_func(self, row):
+        if row.group and row.group['category'] in self.collapsed: return False
         if not self.query: return True
         text = self.query.lower()
         return bool(row.group) and (text in row.group['name'].lower() or any(text in self.processes[pid]['name'].lower() or text in self.processes[pid]['command'].lower() or text == str(pid) for pid in row.group['pids'] if pid in self.processes))
@@ -235,13 +840,29 @@ class Window(Adw.ApplicationWindow):
         self.query = entry.get_text().strip()
         self.list.invalidate_filter()
 
+    def toggle_category(self, _, key):
+        if key in self.collapsed: self.collapsed.remove(key)
+        else: self.collapsed.add(key)
+        self.list.invalidate_filter()
+
+    def column_toggled(self, check, key):
+        if check.get_active(): self.visible_columns.add(key)
+        else: self.visible_columns.discard(key)
+        self.column_heads[key].set_visible(key in self.visible_columns)
+        for row in self.rows.values(): getattr(row, key).set_visible(key in self.visible_columns and (key != 'gpu' or bool(self.snapshot and self.snapshot['system'].get('devices', {}).get('gpu'))))
+
     def sort_changed(self, *_):
-        self.sort = ('cpu', 'memory', 'name')[self.sorter.get_selected()]
+        self.sort = ('cpu', 'memory', 'name', 'disk', 'network', 'gpu', 'status')[self.sorter.get_selected()]
+        self.order = ()
         self.list.invalidate_sort()
 
     def selected(self, _, row):
         for other in self.rows.values(): other.revealer.set_reveal_child(other is row)
+        if row and row.group:
+            row.update_details(sorted((self.processes[pid] for pid in row.group['pids'] if pid in self.processes),
+                                      key=lambda proc: -proc['cpu']))
         self.end_button.set_sensitive(bool(row and row.group and row.group['own']))
+        self.tree_button.set_sensitive(bool(row and row.group and row.group['own']))
 
     # ending tasks: the confirmation names the application; the backend refuses anything that is not the user's own
     def confirm_end(self, *_):
@@ -259,6 +880,99 @@ class Window(Adw.ApplicationWindow):
             if code == Gtk.ResponseType.OK: self.end_group(group)
         dialog.connect('response', response)
         dialog.present()
+
+    def confirm_tree(self, *_):
+        row = self.list.get_selected_row()
+        if not row or not row.group or not self.snapshot: return
+        group = row.group
+        dialog = Gtk.Dialog(title=tr('Prozessbaum beenden?', 'End process tree?'), transient_for=self, modal=True)
+        dialog.get_content_area().append(Gtk.Label(label=tr('Alle untergeordneten Prozesse beenden? Ungespeicherte Daten gehen verloren.',
+                                                        'End all child processes? Unsaved data will be lost.'), wrap=True))
+        dialog.add_button(tr('Abbrechen', 'Cancel'), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr('Beenden', 'End'), Gtk.ResponseType.OK)
+        def response(_, code):
+            dialog.destroy()
+            if code != Gtk.ResponseType.OK: return
+            targets = []
+            for pid in group['pids']:
+                targets.extend(self.sampler.tree(pid, self.snapshot))
+            targets = list(dict.fromkeys(targets))
+            def work():
+                for pid, start in targets:
+                    self.sampler.end_task(pid, timeout=1.0, start=start)
+                GLib.idle_add(self.refresh)
+            threading.Thread(target=work, daemon=True).start()
+        dialog.connect('response', response); dialog.present()
+
+    def process_context(self, gesture, presses, x, y, row):
+        self.list.select_row(row)
+        group = row.group
+        if not group: return
+        proc = self.processes.get(group['pids'][0])
+        if not proc: return
+        popover = Gtk.Popover()
+        menu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_top=5, margin_bottom=5,
+                       margin_start=5, margin_end=5)
+        actions = [
+            (tr('Task beenden', 'End task'), self.confirm_end),
+            (tr('Prozessbaum beenden', 'End process tree'), self.confirm_tree),
+            (tr('Zu Details', 'Go to details'), lambda *_: self.go_to_details(proc['pid'])),
+            (tr('Eigenschaften', 'Properties'), lambda *_: self.show_properties(proc)),
+            (tr('Befehlszeile kopieren', 'Copy command line'), lambda *_: Gdk.Display.get_default().get_clipboard().set_text(proc['command'])),
+            (tr('Dateispeicherort öffnen', 'Open file location'), lambda *_: self.open_location(proc)),
+            (tr('Zum Fenster wechseln', 'Switch to window'), lambda *_: self.focus_process(group['pids'])),
+            (tr('Effizienzmodus', 'Efficiency mode'), lambda *_: self.set_efficiency(proc)),
+        ]
+        for label, callback in actions:
+            button = Gtk.Button(label=label, halign=Gtk.Align.FILL)
+            button.connect('clicked', lambda _button, action=callback: (popover.popdown(), action()))
+            menu.append(button)
+        popover.set_child(menu)
+        popover.set_parent(row)
+        popover.connect('closed', lambda widget: widget.unparent())
+        popover.popup()
+
+    def show_properties(self, proc):
+        proc = self.sampler.read_process(proc['pid'], details=True) or proc
+        dialog = Gtk.Dialog(title=tr('Eigenschaften', 'Properties'), transient_for=self, modal=True)
+        start = time.time() - (self.snapshot['system']['uptime'] if self.snapshot else 0) + proc['start'] / os.sysconf('SC_CLK_TCK')
+        content = (f"PID: {proc['pid']}\n{tr('Pfad', 'Path')}: {proc['path']}\n"
+                   f"{tr('Befehlszeile', 'Command line')}: {proc['command']}\n"
+                   f"{tr('Benutzer', 'User')}: {proc['user']}\n"
+                   f"{tr('Startzeit', 'Start time')}: {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start))}\n"
+                   f"cgroup: {proc['cgroup'].strip()}")
+        dialog.get_content_area().append(Gtk.Label(label=content, selectable=True, wrap=True, xalign=0,
+                                                    margin_top=12, margin_bottom=12, margin_start=12, margin_end=12))
+        dialog.add_button(tr('Schließen', 'Close'), Gtk.ResponseType.CLOSE)
+        dialog.connect('response', lambda *_: dialog.destroy()); dialog.present()
+
+    def go_to_details(self, pid):
+        self.stack.set_visible_child_name('details')
+        row = getattr(self.details_list, '_tm_rows', {}).get(pid)
+        if row: self.details_list.select_row(row)
+
+    def open_location(self, proc):
+        current = self.sampler.read_process(proc['pid'], details=True)
+        if current and current['start'] == proc['start'] and current['path']:
+            subprocess.Popen(['xdg-open', str(Path(current['path']).parent)])
+
+    def focus_process(self, pids):
+        def work():
+            try:
+                raw = subprocess.run(['windoesnot-hyprctl', 'clients', '-j'], capture_output=True, text=True, timeout=3, check=True).stdout
+                window = next((w for w in json.loads(raw) if w.get('pid') in pids), None)
+                if window:
+                    subprocess.run(['windoesnot-hyprctl', 'dispatch', 'focuswindow', 'address:' + window['address']],
+                                   timeout=3, check=False)
+            except (OSError, ValueError, subprocess.SubprocessError): pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def set_efficiency(self, proc):
+        def work():
+            result = self.sampler.set_priority(proc['pid'], proc['start'], 19)
+            if result == 'ok' and shutil.which('ionice'):
+                subprocess.run(['ionice', '-c', '3', '-p', str(proc['pid'])], timeout=3, check=False)
+        threading.Thread(target=work, daemon=True).start()
 
     def end_group(self, group):
         targets = [(pid, self.processes[pid]['start']) for pid in group['pids'] if pid in self.processes]
@@ -278,9 +992,12 @@ class Window(Adw.ApplicationWindow):
 class App(Adw.Application):
     def __init__(self): super().__init__(application_id='me.windoesnot.TaskManager')
     def do_activate(self):
-        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
-        provider = Gtk.CssProvider(); provider.load_from_data(CSS)
+        style = Adw.StyleManager.get_default()
+        provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        def sync_style(*_): provider.load_from_data(CSS if style.get_dark() else LIGHT_CSS)
+        style.connect('notify::dark', sync_style)
+        sync_style()
         self.window = self.props.active_window or Window(self)
         self.window.present()
 

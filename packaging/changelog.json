@@ -6,6 +6,7 @@
       "date": "unreleased",
       "unreleased": true,
       "de": [
+        "Task-Manager: App-Verlauf, Autostart, Benutzer, Details und Dienste; Datenträger, Netzwerk, GPU und Akku in der Leistungsansicht sowie sichere Aktionen für Prozesse und Dienste.",
         "CachyOS-Wiederherstellungsabbild auf der ESP nach UEFI-Installationen.",
         "Das Live-System findet Wiederherstellungspunkte auf Datenträgern und kann einen schreibgeschützt starten (Bootmenüeintrag, Liste unter Einstellungen > Sicherungen).",
         "Easy Anti-Cheat: neuer Abschnitt in Einstellungen > Kernel.",
@@ -50,6 +51,7 @@
         "Im Terminal zeigt auch ein einfaches „fastfetch“ jetzt die WinDoesNot-Übersicht (Wortmarke, Spruch, Infokästen) statt der CachyOS-Ausgabe; Akzentfarbe und Sprache folgen den Einstellungen."
       ],
       "en": [
+        "Task Manager: app history, startup, users, details and services; disks, network, GPU and battery in Performance, plus guarded process and service actions.",
         "CachyOS recovery image on the ESP after UEFI installations.",
         "The live session finds restore points on disks and can start one read-only (boot menu entry, list in Settings > Backups).",
         "Easy Anti-Cheat: new section in Settings > Kernel.",
