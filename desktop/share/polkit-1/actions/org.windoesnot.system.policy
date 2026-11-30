@@ -326,4 +326,31 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">locale-set</annotate>
   </action>
+  <action id="org.windoesnot.system.taskmgr-service-control">
+    <description>Control a system service</description>
+    <description xml:lang="de">Systemdienst steuern</description>
+    <message>Confirm the Task Manager service action</message>
+    <message xml:lang="de">Task-Manager-Aktion für einen Dienst bestätigen</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">taskmgr-service-control</annotate>
+  </action>
+  <action id="org.windoesnot.system.taskmgr-process-signal">
+    <description>End another user's process</description>
+    <description xml:lang="de">Prozess eines anderen Benutzers beenden</description>
+    <message>Confirm ending another user's process</message>
+    <message xml:lang="de">Beenden eines fremden Prozesses bestätigen</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">taskmgr-process-signal</annotate>
+  </action>
+  <action id="org.windoesnot.system.taskmgr-session-end">
+    <description>Sign out another session</description>
+    <description xml:lang="de">Andere Sitzung abmelden</description>
+    <message>Confirm signing out the selected session</message>
+    <message xml:lang="de">Abmelden der ausgewählten Sitzung bestätigen</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">taskmgr-session-end</annotate>
+  </action>
 </policyconfig>

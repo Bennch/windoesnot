@@ -13,6 +13,7 @@ import pwd
 from pathlib import Path
 import re
 import shlex
+import signal
 import shutil
 import subprocess
 import stat
@@ -54,6 +55,8 @@ SDDM_PRESETS = {
     'windoesnot': ('cinder', 'cinder-still', 'fire', 'glut-dunkel'),
     'silentsddm': ('default',),
 }
+TASKMGR_UNIT = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.@:-]{0,200}\.service\Z')
+TASKMGR_VERBS = ('start', 'stop', 'restart', 'enable', 'disable')
 
 
 def command(*args, allowed=(0,), timeout=60):
@@ -920,6 +923,19 @@ def validate(action, payload):
                   'drivers-configure', 'printer-service-start', 'firmware-apply') + STDIN_ACTIONS:
         if payload:
             raise ValueError('This action takes no arguments')
+    elif action == 'taskmgr-service-control':
+        if (set(payload) != {'unit', 'verb'} or type(payload['unit']) is not str
+                or not TASKMGR_UNIT.fullmatch(payload['unit']) or payload['verb'] not in TASKMGR_VERBS):
+            raise ValueError('Invalid service control request')
+    elif action == 'taskmgr-process-signal':
+        if (set(payload) != {'pid', 'start', 'signal'} or type(payload['pid']) is not int or payload['pid'] <= 2
+                or type(payload['start']) is not int or payload['start'] <= 0
+                or payload['signal'] not in ('TERM', 'KILL')):
+            raise ValueError('Invalid process signal request')
+    elif action == 'taskmgr-session-end':
+        if (set(payload) != {'session'} or type(payload['session']) is not str
+                or not re.fullmatch(r'[1-9][0-9]{0,9}', payload['session'])):
+            raise ValueError('Invalid session request')
     elif action == 'account-delete':
         if (set(payload) != {'name', 'remove_home'} or type(payload['remove_home']) is not bool
                 or type(payload['name']) is not str or not re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', payload['name'])):
@@ -1165,6 +1181,34 @@ def set_language_locale(locale):
 
 
 def apply(action, payload):
+    if action == 'taskmgr-service-control':
+        command('/usr/bin/systemctl', payload['verb'], payload['unit'])
+        return {'reboot': False}
+    if action == 'taskmgr-session-end':
+        command('/usr/bin/loginctl', 'terminate-session', payload['session'])
+        return {'reboot': False}
+    if action == 'taskmgr-process-signal':
+        pid = payload['pid']
+        base = Path('/proc') / str(pid)
+        try:
+            pidfd = os.pidfd_open(pid)
+        except OSError:
+            raise ValueError('Process disappeared') from None
+        try:
+            try:
+                stat_text = (base / 'stat').read_text()
+                fields = stat_text.rpartition(')')[2].split()
+                start = int(fields[19])
+                ppid = int(fields[1])
+                cmd = (base / 'cmdline').read_bytes()
+            except (OSError, ValueError, IndexError):
+                raise ValueError('Process disappeared') from None
+            if start != payload['start'] or ppid == 2 or not cmd:
+                raise ValueError('Process changed or is protected')
+            signal.pidfd_send_signal(pidfd, {'TERM': signal.SIGTERM, 'KILL': signal.SIGKILL}[payload['signal']])
+        finally:
+            os.close(pidfd)
+        return {'reboot': False}
     if action == 'lite-mode-set':
         if payload['enabled']:
             LITE_MODE_FLAG.parent.mkdir(parents=True, exist_ok=True)

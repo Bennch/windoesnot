@@ -14,6 +14,39 @@ spec = importlib.util.spec_from_file_location('system_tools', ROOT/'desktop/lib/
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 
 class SystemTools(unittest.TestCase):
+    def test_taskmgr_privileged_payloads(self):
+        valid = {
+            'taskmgr-service-control': {'unit': 'demo@user.service', 'verb': 'restart'},
+            'taskmgr-process-signal': {'pid': 123, 'start': 42, 'signal': 'TERM'},
+            'taskmgr-session-end': {'session': '12'},
+        }
+        for action, payload in valid.items(): m.validate(action, payload)
+        bad = {
+            'taskmgr-service-control': [
+                {'unit': '../demo.service', 'verb': 'start'}, {'unit': 'demo.target', 'verb': 'stop'},
+                {'unit': 'demo.service', 'verb': 'daemon-reexec'}, {'unit': 'demo.service;id', 'verb': 'start'},
+                {'unit': 'demo.service', 'verb': 'start', 'extra': 1}],
+            'taskmgr-process-signal': [
+                {'pid': 1, 'start': 42, 'signal': 'TERM'}, {'pid': True, 'start': 42, 'signal': 'TERM'},
+                {'pid': 123, 'start': 0, 'signal': 'TERM'}, {'pid': 123, 'start': 42, 'signal': 'USR1'},
+                {'pid': 123, 'start': 42, 'signal': 'TERM', 'extra': 1}],
+            'taskmgr-session-end': [{'session': '../1'}, {'session': '0'}, {'session': 1}, {'session': '1;id'}],
+        }
+        for action, cases in bad.items():
+            for payload in cases:
+                with self.subTest(action=action, payload=payload), self.assertRaises(ValueError):
+                    m.validate(action, payload)
+        with patch.object(m.signal, 'pidfd_send_signal') as send:
+            with self.assertRaises(ValueError):
+                m.apply('taskmgr-process-signal', {'pid': os.getpid(), 'start': 1, 'signal': 'TERM'})
+            send.assert_not_called()
+        with patch.object(m, 'command') as command:
+            m.apply('taskmgr-service-control', {'unit': 'demo.service', 'verb': 'restart'})
+            command.assert_called_once_with('/usr/bin/systemctl', 'restart', 'demo.service')
+        with patch.object(m, 'command') as command:
+            m.apply('taskmgr-session-end', {'session': '12'})
+            command.assert_called_once_with('/usr/bin/loginctl', 'terminate-session', '12')
+
     def test_lite_mode_flag_is_fixed_path_and_toggled(self):
         with tempfile.TemporaryDirectory() as tmp:
             flag = Path(tmp) / 'etc/windoesnot/lite-mode'
