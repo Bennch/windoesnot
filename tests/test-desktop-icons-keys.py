@@ -18,7 +18,7 @@ Gdk = module.Gdk
 
 class Icon:
     def __init__(self, name, trash=False, visible=True):
-        self.spec = {'name': name, **({'is_trash': True} if trash else {})}
+        self.spec = {'name': name, 'file_path': '/tmp/' + name, **({'is_trash': True} if trash else {})}
         self.visible = visible; self.selected = False; self.renamed = False
     def get_visible(self): return self.visible
     def set_selected(self, value): self.selected = value
@@ -53,4 +53,9 @@ assert not c.selected and not d.selected, 'Esc clears the selection on the other
 assert window.on_key_pressed(None, Gdk.KEY_Escape, 0, 0) is False, 'nothing selected anywhere: not handled, no endless forwarding'
 d.selected = True
 assert window.on_key_pressed(None, Gdk.KEY_F2, 0, 0) is True and d.renamed, 'F2 renames the single selected icon of the other monitor'
+# A launcher has no file_path: F2 must not offer a rename (it used to start one on Path(''), the current directory)
+launcher = Icon('launcher'); launcher.spec.pop('file_path')
+d.selected = c.selected = False   # nothing is selected on the other monitor
+window.icons = [launcher]; launcher.selected = True; launcher.renamed = False
+assert window.on_key_pressed(None, Gdk.KEY_F2, 0, 0) is False and not launcher.renamed, 'no rename for a launcher'
 print('PASS: Ctrl+A, Esc and F2 on the desktop icons (also across two monitors)')

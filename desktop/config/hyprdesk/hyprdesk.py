@@ -1765,6 +1765,10 @@ class DesktopIcon(Gtk.Box):
         """Öffnet Rename-Popover (xdg_popup bekommt automatisch Tastatur-Fokus)."""
         if getattr(self, '_rename_popover', None) is not None:
             return
+        # Only files and folders can be renamed (the context menu offers it for them only). A launcher (.desktop) or the trash has no
+        # file_path: Path('') is the current directory, which must never be renamed.
+        if not self.spec.get('file_path') or self.spec.get('is_trash'):
+            return
         self._original_name = self.spec['name']
         self._original_file_path = self.spec.get('file_path', '')
         self._rename_escape = False
@@ -1820,6 +1824,8 @@ class DesktopIcon(Gtk.Box):
         if not new_name or new_name == self._original_name:
             return
 
+        if not self._original_file_path:
+            return
         old_path = Path(self._original_file_path)
         if old_path.exists():
             new_path = old_path.parent / new_name
@@ -3501,7 +3507,7 @@ class MonitorWindow:
                 self.selection_area.queue_draw()
                 return True
             if keyval == Gdk.KEY_F2:
-                if len(chosen) == 1 and self._icon_being_renamed is None:
+                if len(chosen) == 1 and self._icon_being_renamed is None and chosen[0].spec.get("file_path"):
                     chosen[0].start_rename()
                     return True
                 return False
