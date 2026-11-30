@@ -7,8 +7,10 @@ name is CachyOS-branded and which we cannot rebuild. Every function here is pure
 installation. Nothing happens on BIOS or when the image is missing.
 
 Assumptions about each loader (not verified on real hardware):
-  systemd-boot  auto-discovers the UKI with the id 'cachyos-recovery.efi'. A type 1 entry file named
-                cachyos-recovery.efi.conf has the same id (file name minus '.conf'), so it replaces the discovered one.
+  systemd-boot  auto-discovers the UKI as "CachyOS Recovery". Our type 1 entry file cachyos-recovery.efi.conf was meant to
+                replace it, but it does not (measured 2026-11-30 in a VM install: both entries are listed, also under the
+                id without '.efi'). The discovered one sorts first, so `default @saved` booted it on the first start:
+                loader.conf therefore gets `default linux-cachyos*` (see sdboot_loader_conf).
   GRUB          chainloads the UKI; the firmware then finds the root.addon.efi in cachyos-recovery.efi.extra.d itself.
   Limine        limine-entry-tool adds its own entry; we only rename it (or add one when none exists).
   rEFInd        a manual stanza; the stanza's volume defaults to the ESP that holds refind.conf.
@@ -89,6 +91,31 @@ def limine_apply(text, name):
     return result if result.endswith('\n') else result + '\n'
 
 
+SDBOOT_DEFAULT = 'default linux-cachyos*'
+
+
+def sdboot_loader_conf(text):
+    """loader.conf with the default pointing at the normal kernel entries.
+
+    The CachyOS installer writes `default @saved` (the entry booted last). A fresh installation has none saved, so
+    systemd-boot takes the first entry of the menu: since the recovery image exists, that is the auto-discovered
+    "CachyOS Recovery" UKI, and the new system booted into the recovery menu (found 2026-11-30 in a VM install).
+    The glob picks linux-cachyos.conf, or linux-cachyos-lts.conf when that is the only kernel. A default somebody set
+    on purpose (anything other than @saved) stays."""
+    lines = text.splitlines()
+    result, seen = [], False
+    for line in lines:
+        match = re.match(r'\s*default\s+(\S+)', line)
+        if match:
+            seen = True
+            result.append(SDBOOT_DEFAULT if match.group(1) == '@saved' else line)
+        else:
+            result.append(line)
+    if not seen:
+        result.insert(0, SDBOOT_DEFAULT)
+    return '\n'.join(result) + '\n'
+
+
 def write_if_changed(path, text, mode=0o644):
     path = Path(path)
     if path.is_file() and path.read_text() == text:
@@ -117,6 +144,9 @@ def configure(bootloader, firmware, root=Path('/'), locale=None, ids=esp_ids):
             path = root / 'boot/loader/entries' / SDBOOT_ENTRY
             if write_if_changed(path, sdboot_entry(name)):
                 changed.append(str(path))
+            conf = root / 'boot/loader/loader.conf'
+            if conf.is_file() and write_if_changed(conf, sdboot_loader_conf(conf.read_text())):
+                changed.append(str(conf))
         elif bootloader == 'grub':
             uuid = ids()[0]
             if not uuid:

@@ -54,15 +54,19 @@ def tree(directory, image=True):
     (root / 'boot/EFI/refind').mkdir(parents=True)
     (root / 'boot/EFI/refind/refind.conf').write_text('timeout 20\n')
     (root / 'boot/limine.conf').write_text('timeout: 5\n/+WinDoesNot\n')
+    (root / 'boot/loader').mkdir(parents=True, exist_ok=True)
+    (root / 'boot/loader/loader.conf').write_text('default @saved\ntimeout 5\nconsole-mode keep\n')
     return root
 
 with tempfile.TemporaryDirectory(prefix='wdn-recovery-entries-') as tmp:
     root = tree(tmp)
     sd = r.configure('systemd-boot', 'efi', root, 'de_DE.UTF-8', ids)
-    assert sd == [str(root / 'boot/loader/entries/cachyos-recovery.efi.conf')]
+    assert sd == [str(root / 'boot/loader/entries/cachyos-recovery.efi.conf'), str(root / 'boot/loader/loader.conf')]
+    # A fresh install has no saved entry: `default @saved` would pick the first menu entry, the auto-discovered recovery UKI
+    assert (root / 'boot/loader/loader.conf').read_text() == 'default linux-cachyos*\ntimeout 5\nconsole-mode keep\n'
     assert (root / 'boot/loader/entries/cachyos-recovery.efi.conf').read_text() == r.sdboot_entry(DE)
     assert r.configure('systemd-boot', 'efi', root, 'de_DE.UTF-8', ids) == []  # idempotent
-    assert len(r.configure('systemd-boot', 'efi', root, 'en_US.UTF-8', ids)) == 1  # language change rewrites
+    assert len(r.configure('systemd-boot', 'efi', root, 'en_US.UTF-8', ids)) == 1  # language change rewrites (loader.conf is final)
     assert r.configure('grub', 'efi', root, 'de_DE.UTF-8', ids) == [str(root / r.GRUB_SCRIPT)]
     assert (root / r.GRUB_SCRIPT).stat().st_mode & 0o111 and r.configure('grub', 'efi', root, 'de_DE.UTF-8', ids) == []
     assert len(r.configure('limine', 'efi', root, 'en_US.UTF-8', ids)) == 1
@@ -82,12 +86,13 @@ with tempfile.TemporaryDirectory(prefix='wdn-recovery-entries-') as tmp:
     root = tree(tmp, image=False)
     for loader in ('systemd-boot', 'grub', 'limine', 'refind'):
         assert r.configure(loader, 'efi', root, 'de', ids) == []  # image missing
-    assert not (root / 'boot/loader').exists() and not (root / r.GRUB_SCRIPT).exists()
+    assert not (root / 'boot/loader/entries').exists() and not (root / r.GRUB_SCRIPT).exists()
+    assert (root / 'boot/loader/loader.conf').read_text() == 'default @saved\ntimeout 5\nconsole-mode keep\n'  # untouched
 with tempfile.TemporaryDirectory(prefix='wdn-recovery-entries-') as tmp:
     root = tree(tmp)
     for loader in ('systemd-boot', 'grub', 'limine', 'refind'):
         assert r.configure(loader, 'bios', root, 'de', ids) == []  # BIOS skipped
-    assert not (root / 'boot/loader').exists() and 'WinDoesNot Recovery' not in (root / 'boot/limine.conf').read_text()
+    assert not (root / 'boot/loader/entries').exists() and 'WinDoesNot Recovery' not in (root / 'boot/limine.conf').read_text()
 
 # esp_ids: bounded subprocess, tolerant of empty output.
 with patch.object(r.subprocess, 'run') as run:
@@ -95,4 +100,8 @@ with patch.object(r.subprocess, 'run') as run:
     assert r.esp_ids() == ('ABCD-1234', 'ab12-34') and run.call_args.kwargs['timeout'] == 30
     run.return_value.stdout = ''
     assert r.esp_ids() == (None, None)
+assert r.sdboot_loader_conf('default @saved\ntimeout 5\n') == 'default linux-cachyos*\ntimeout 5\n'
+assert r.sdboot_loader_conf('timeout 5\n') == 'default linux-cachyos*\ntimeout 5\n'          # no default at all
+assert r.sdboot_loader_conf('default windoesnot-custom.conf\ntimeout 5\n') == 'default windoesnot-custom.conf\ntimeout 5\n'  # a chosen default stays
+assert r.sdboot_loader_conf(r.sdboot_loader_conf('default @saved\n')) == 'default linux-cachyos*\n'  # idempotent
 print('PASS: recovery entries are branded, idempotent and UEFI-only in systemd-boot, GRUB, Limine and rEFInd')
