@@ -131,23 +131,38 @@ def table(columns):
     return scroll, view
 
 
+def point_rect(x, y):
+    """A 1x1 rectangle at x, y. Gdk.Rectangle(x, y, 1, 1) ignores its arguments in PyGObject (all zero), which put every
+    context menu at the corner of its parent instead of at the click."""
+    rect = Gdk.Rectangle()
+    rect.x, rect.y, rect.width, rect.height = int(x), int(y), 1, 1
+    return rect
+
+
 def table_context(view, label, x, y):
     """Right click in a table: select the row under the pointer, then offer its actions where the pointer is."""
     item = getattr(label, '_tm_item', None)
     builder = getattr(view, '_tm_context', None)
     if item is None or builder is None: return
+    # Where the menu goes, in the table's own coordinates: the cell may be recycled or move (selection, scrolling,
+    # rebuilt rows), the table itself stays put, so the menu stays exactly where it was clicked.
+    point = label.translate_coordinates(view, x, y)
+    px, py = (int(point[0]), int(point[1])) if point else (int(x), int(y))
     view._tm_selection.set_selected(item.get_position())
     entries = builder(item.get_item().record)
     if not entries: return
     popover = Gtk.Popover()
+    popover.set_has_arrow(False)
+    popover.set_halign(Gtk.Align.START)
+    popover.set_position(Gtk.PositionType.BOTTOM)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_top=5, margin_bottom=5, margin_start=5, margin_end=5)
     for text, callback in entries:
         button = Gtk.Button(label=text, halign=Gtk.Align.FILL)
         button.connect('clicked', lambda _button, action=callback: (popover.popdown(), action()))
         box.append(button)
     popover.set_child(box)
-    popover.set_parent(label)
-    popover.set_pointing_to(Gdk.Rectangle(int(x), int(y), 1, 1))
+    popover.set_parent(view)
+    popover.set_pointing_to(point_rect(px, py))
     # While the menu is open the table keeps its rows: rebuilding the list (every 500 ms) removed the cell the menu hangs on
     # and closed the menu after a second. Updates that arrive meanwhile are applied when the menu closes.
     view._tm_menu_open = True
@@ -1122,7 +1137,13 @@ class Window(Adw.ApplicationWindow):
             button.connect('clicked', lambda _button, action=callback: (popover.popdown(), action()))
             menu.append(button)
         popover.set_child(menu)
-        popover.set_parent(row)
+        # exactly at the click, anchored to the list itself (rows are rebuilt and move)
+        point = row.translate_coordinates(self.list, x, y)
+        popover.set_has_arrow(False)
+        popover.set_halign(Gtk.Align.START)
+        popover.set_position(Gtk.PositionType.BOTTOM)
+        popover.set_parent(self.list)
+        popover.set_pointing_to(point_rect(*(point if point else (x, y))))
         popover.connect('closed', lambda widget: widget.unparent())
         popover.popup()
 

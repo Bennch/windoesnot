@@ -54,10 +54,10 @@
         "Sicherheit: Fehlende Festplattenverschlüsselung ist eine Warnung und kein roter Fehler mehr direkt nach der Installation.",
         "Installer: neue Kategorie „Windows-Programme“ (Office, Adobe Creative Cloud, Acrobat und mehr) als Wunschliste für den späteren Windows-Modus.",
         "Tray: „Bluetooth öffnen“ startet die Bluetooth-App statt des kleinen Fensters.",
-        "Anmeldebildschirm: neues Layout „Dämmerung“ (große Uhr, runder Avatar, Passwort-Pille) und der Desktop-Hintergrund oder ein eigenes Bild als Anmeldehintergrund, einstellbar unter Einstellungen > Hintergrund.",
         "Start-Wiederherstellung (UEFI mit systemd-boot): Schlägt der Start mehrfach fehl, startet die Wiederherstellung mit einer Auswahl für frühere Versionen. Abschaltbar mit /etc/windoesnot/boot-recovery.disabled.",
         "Tray: Bluetooth-, Netzwerk-, Firewall- und Audio-App blieben nach dem Öffnen aus dem Tray-Menü nur 8 Sekunden offen; jetzt bleiben sie offen.",
-        "Einstellungen > Apps: Die Standard-Apps zeigen die Programmnamen in deiner Sprache."
+        "Einstellungen > Apps: Die Standard-Apps zeigen die Programmnamen in deiner Sprache.",
+        "Anmeldebildschirm: neues Layout „Dämmerung“ (große Uhr, runder Avatar, Passwort-Pille), auswählbar unter Einstellungen > Hintergrund."
       ],
       "en": [
         "Task Manager: app history, startup, users, details and services; disks, network, GPU and battery in Performance, plus guarded process and service actions.",
@@ -108,10 +108,10 @@
         "Security: missing disk encryption is a warning and no longer a red error right after installation.",
         "Installer: new category \"Windows programs\" (Office, Adobe Creative Cloud, Acrobat and more) as a wish list for the later Windows mode.",
         "Tray: \"Open Bluetooth\" starts the Bluetooth app instead of the small window.",
-        "Login screen: new layout \"Dusk\" (large clock, round avatar, password pill) and the desktop wallpaper or your own image as the login background, set under Settings > Background.",
         "Start-up recovery (UEFI with systemd-boot): if starting fails repeatedly, recovery starts with a choice of earlier versions. Can be switched off with /etc/windoesnot/boot-recovery.disabled.",
         "Tray: the Bluetooth, Network, Firewall and Audio apps closed after 8 seconds when opened from the tray menu; they now stay open.",
-        "Settings > Apps: the default apps show program names in your language."
+        "Settings > Apps: the default apps show program names in your language.",
+        "Login screen: new layout \"Dusk\" (large clock, round avatar, password pill), selectable under Settings > Background."
       ]
     },
     {
