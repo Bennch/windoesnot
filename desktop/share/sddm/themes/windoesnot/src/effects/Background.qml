@@ -15,6 +15,7 @@ Item {
     readonly property bool isVideo: ["avi", "mp4", "mov", "mkv", "m4v", "webm"].indexOf(backgroundExtension) !== -1
     readonly property bool hasImage: hasBackground && !isVideo
     readonly property bool hasVideo: hasBackground && isVideo
+    readonly property bool useLoginWallpaper: config.LoginWallpaper === "true"
     // WinDoesNot: absolute paths reuse the shared wallpapers in /usr/share/backgrounds/windoesnot.
     readonly property url backgroundUrl: !hasBackground ? "" : (backgroundPath.charAt(0) === "/" ? "file://" + backgroundPath : Qt.resolvedUrl("../../" + backgroundPath))
 
@@ -36,20 +37,29 @@ Item {
         horizontalAlignment: Image.AlignHCenter
         verticalAlignment: Image.AlignVCenter
         fillMode: Image.PreserveAspectCrop
-        visible: background.hasImage && status === Image.Ready
+        visible: background.hasImage && status === Image.Ready && (!background.useLoginWallpaper || loginImage.status !== Image.Ready)
+    }
+
+    Image {
+        id: loginImage
+        anchors.fill: parent
+        source: background.useLoginWallpaper ? "file:///var/lib/windoesnot/sddm-wallpaper/current.jpg" : ""
+        fillMode: Image.PreserveAspectCrop
+        visible: background.useLoginWallpaper && status === Image.Ready
+        asynchronous: false
     }
 
     VideoOutput {
         id: videoOutput
         anchors.fill: parent
-        visible: background.hasVideo
+        visible: background.hasVideo && (!background.useLoginWallpaper || loginImage.status !== Image.Ready)
         fillMode: VideoOutput.PreserveAspectCrop
     }
 
     MediaPlayer {
         id: player
         videoOutput: videoOutput
-        autoPlay: background.hasVideo
+        autoPlay: background.hasVideo && (!background.useLoginWallpaper || loginImage.status !== Image.Ready)
         loops: -1
         source: background.hasVideo ? background.backgroundUrl : ""
     }

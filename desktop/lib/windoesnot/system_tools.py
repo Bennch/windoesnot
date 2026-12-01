@@ -51,8 +51,10 @@ REFIND_CONF =Path('/boot/EFI/refind/refind.conf')
 SDDM_THEMES_DIR = Path('/usr/share/sddm/themes')
 SDDM_CONF = Path('/etc/sddm.conf.d/windoesnot.conf')
 SDDM_WALLPAPER_DIR = Path('/var/lib/windoesnot/sddm-wallpaper')
+SDDM_WALLPAPER_STATE = SDDM_WALLPAPER_DIR / 'state.json'
+SDDM_WALLPAPER_MAX = 20 * 1024 * 1024
 SDDM_PRESETS = {
-    'windoesnot': ('cinder', 'cinder-still', 'fire', 'glut-dunkel'),
+    'windoesnot': ('cinder', 'cinder-still', 'fire', 'glut-dunkel', 'dusk'),
     'silentsddm': ('default',),
 }
 TASKMGR_UNIT = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.@:-]{0,200}\.service\Z')
@@ -661,7 +663,112 @@ def sddm_theme_status():
                 preset = marked
     except (OSError, IndexError):
         pass
-    return {'theme': current, 'preset': preset}
+    return {'theme': current, 'preset': preset, **sddm_wallpaper_status()}
+
+
+def sddm_wallpaper_status():
+    try:
+        info = SDDM_WALLPAPER_STATE.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            raise ValueError('Invalid wallpaper state')
+        state = json.loads(SDDM_WALLPAPER_STATE.read_text())
+        if state.get('mode') in ('desktop', 'custom'):
+            return {'wallpaperMode': state['mode'], 'wallpaperName': state.get('name', '')}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {'wallpaperMode': 'desktop', 'wallpaperName': ''}
+
+
+def sddm_root_encrypted():
+    """Only advertise encryption when the mounted root's block ancestry has dm-crypt."""
+    try:
+        source = query('/usr/bin/findmnt', '-n', '-o', 'SOURCE', '/').split('[', 1)[0]
+        if not source.startswith('/dev/'):
+            return False
+        types = query('/usr/bin/lsblk', '-s', '-n', '-o', 'TYPE', source).splitlines()
+        return 'crypt' in [item.strip() for item in types]
+    except (OSError, RuntimeError):
+        return False
+
+
+def sddm_open_image(path, account):
+    """Open a bounded image without following symlinks in any path component."""
+    if not isinstance(path, str) or not path.startswith('/') or '\x00' in path:
+        raise ValueError('Invalid wallpaper path')
+    parts = Path(path).parts[1:]
+    if not parts or any(part in ('', '.', '..') for part in parts):
+        raise ValueError('Invalid wallpaper path')
+    if Path(path).suffix.lower() not in ('.jpg', '.jpeg', '.png', '.webp'):
+        raise ValueError('Unsupported wallpaper type')
+    directory = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in parts[:-1]:
+            next_dir = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            os.close(directory)
+            directory = next_dir
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    finally:
+        os.close(directory)
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_size == 0 or info.st_size > SDDM_WALLPAPER_MAX:
+        os.close(fd)
+        raise ValueError('Wallpaper must be a regular image under 20 MiB')
+    if info.st_uid != account.pw_uid and not (info.st_uid == 0 and path.startswith('/usr/share/backgrounds/')):
+        os.close(fd)
+        raise ValueError('Wallpaper must belong to your account')
+    signature = os.read(fd, 16)
+    suffix = Path(path).suffix.lower()
+    valid = ((suffix in ('.jpg', '.jpeg') and signature.startswith(b'\xff\xd8\xff'))
+             or (suffix == '.png' and signature.startswith(b'\x89PNG\r\n\x1a\n'))
+             or (suffix == '.webp' and signature[:4] == b'RIFF' and signature[8:12] == b'WEBP'))
+    if not valid:
+        os.close(fd)
+        raise ValueError('Wallpaper content does not match its image type')
+    os.lseek(fd, 0, os.SEEK_SET)
+    return fd
+
+
+def sddm_set_wallpaper(payload):
+    account = shell_account()
+    mode = payload['mode']
+    source = sddm_wallpaper_source(account) if mode == 'desktop' else Path(payload['path'])
+    if source is None:
+        raise ValueError('No desktop wallpaper is configured')
+    fd = sddm_open_image(str(source), account)
+    SDDM_WALLPAPER_DIR.mkdir(parents=True, exist_ok=True, mode=0o755)
+    if SDDM_WALLPAPER_DIR.is_symlink():
+        os.close(fd)
+        raise ValueError('Invalid wallpaper directory')
+    if os.geteuid() == 0:
+        os.chown(SDDM_WALLPAPER_DIR, 0, 0)
+    os.chmod(SDDM_WALLPAPER_DIR, 0o755)
+    raw = SDDM_WALLPAPER_DIR / ('.source-' + uuid.uuid4().hex)
+    converted = SDDM_WALLPAPER_DIR / ('.converted-' + uuid.uuid4().hex + '.jpg')
+    try:
+        with os.fdopen(fd, 'rb') as inp, raw.open('xb') as out:
+            shutil.copyfileobj(inp, out, SDDM_WALLPAPER_MAX + 1)
+        # Decode and normalize the image before the greeter reads it. No user path
+        # reaches ImageMagick and the published cache is always a real JPEG.
+        command('/usr/bin/magick', '-limit', 'memory', '128MiB', '-limit', 'map', '256MiB',
+                '-limit', 'area', '64MP', str(raw), '-auto-orient', '-strip',
+                '-resize', '3840x2160>', '-quality', '88', str(converted), timeout=30)
+        with converted.open('rb') as image:
+            if image.read(3) != b'\xff\xd8\xff':
+                raise ValueError('Wallpaper conversion failed')
+        os.chmod(converted, 0o644)
+        os.replace(converted, SDDM_WALLPAPER_DIR / 'current.jpg')
+        atomic_write(SDDM_WALLPAPER_STATE, json.dumps({'mode': mode, 'name': source.name}) + '\n')
+        os.chmod(SDDM_WALLPAPER_STATE, 0o644)
+        config = SDDM_THEMES_DIR / 'windoesnot/theme.conf.user'
+        if config.is_file():
+            content = config.read_text()
+            content = re.sub(r'(?m)^LoginWallpaper=.*\n?', '', content)
+            content = content.replace('[General]\n', '[General]\nLoginWallpaper="true"\n', 1)
+            atomic_write(config, content)
+    finally:
+        raw.unlink(missing_ok=True)
+        converted.unlink(missing_ok=True)
+    return {'reboot': False}
 
 
 def sddm_wallpaper_source(account):
@@ -694,16 +801,10 @@ def sddm_sync_wallpaper(account, force=False):
 
     The cache directory is owned by the real user (not root) so the unprivileged
     Settings UI can keep it in sync on every wallpaper change without re-prompting."""
-    SDDM_WALLPAPER_DIR.mkdir(parents=True, exist_ok=True, mode=0o755)
-    os.chown(SDDM_WALLPAPER_DIR, account.pw_uid, account.pw_gid)
-    target = SDDM_WALLPAPER_DIR / 'current.jpg'
-    if target.exists() and not force:
-        return
-    source = sddm_wallpaper_source(account)
-    if source and source.is_file():
-        shutil.copy2(source, target)
-        os.chown(target, account.pw_uid, account.pw_gid)
-        os.chmod(target, 0o644)
+    if (sddm_wallpaper_status()['wallpaperMode'] == 'desktop'
+            and (force or not (SDDM_WALLPAPER_DIR / 'current.jpg').exists())
+            and sddm_wallpaper_source(account) is not None):
+        sddm_set_wallpaper({'mode': 'desktop'})
 
 
 def sddm_write_conf(current, general_extra):
@@ -732,6 +833,11 @@ def sddm_set_theme(payload):
     if theme == 'windoesnot':
         preset = payload['preset']
         base = (SDDM_THEMES_DIR / 'windoesnot/presets' / (preset + '.conf')).read_text()
+        sddm_sync_wallpaper(account, force=True)
+        if (SDDM_WALLPAPER_DIR / 'current.jpg').is_file():
+            base = base.replace('[General]\n', '[General]\nLoginWallpaper="true"\n', 1)
+        if sddm_root_encrypted():
+            base = base.replace('[General]\n', '[General]\nRootEncrypted="true"\n', 1)
         atomic_write(SDDM_THEMES_DIR / 'windoesnot/theme.conf.user', f'; windoesnot-preset: {preset}\n' + base)
         sddm_write_conf('windoesnot', {})
     elif theme == 'silentsddm':
@@ -951,6 +1057,18 @@ def validate(action, payload):
         if (set(payload) != {'theme', 'preset'} or theme not in SDDM_PRESETS
                 or payload.get('preset') not in SDDM_PRESETS[theme]):
             raise ValueError('Unsupported SDDM theme')
+    elif action == 'sddm-set-wallpaper':
+        mode = payload.get('mode')
+        if mode == 'desktop':
+            if set(payload) != {'mode'}:
+                raise ValueError('Invalid wallpaper request')
+        elif mode == 'custom':
+            path = payload.get('path')
+            if (set(payload) != {'mode', 'path'} or type(path) is not str
+                    or len(path) > 4096 or not path.startswith('/')):
+                raise ValueError('Invalid wallpaper request')
+        else:
+            raise ValueError('Invalid wallpaper mode')
     elif action == 'shell-set':
         if set(payload) != {'shell'} or payload['shell'] not in SHELLS:
             raise ValueError('Unsupported shell')
@@ -1224,6 +1342,8 @@ def apply(action, payload):
         return set_shell(payload['shell'])
     if action == 'sddm-set-theme':
         return sddm_set_theme(payload)
+    if action == 'sddm-set-wallpaper':
+        return sddm_set_wallpaper(payload)
     if action == 'bootloader-theme-set':
         return bootloader_theme_set(payload)
     if action in ('mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove', 'orphans-remove', 'drivers-configure'):

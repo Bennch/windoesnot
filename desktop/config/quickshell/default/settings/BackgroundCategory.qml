@@ -437,25 +437,13 @@ Item {
                 // Emit signal
                 wallpaperChanged(monitorName, wallpaperPath)
 
-                // Keep the SilentSDDM login-screen background mirroring the primary
-                // monitor's wallpaper. No-op (and no pkexec) if that theme was never
-                // set up: the cache directory only exists once sddm-set-theme created it.
-                if (settingsMenu && monitorName === settingsMenu.primaryMonitor) {
-                    sddmWallpaperSyncProc.command = ["bash", "-c",
-                        'test -d "$1" && cp -- "$2" "$1/current.jpg"', "_",
-                        "/var/lib/windoesnot/sddm-wallpaper", wallpaperPath]
-                    sddmWallpaperSyncProc.running = true
-                }
+                if (settingsMenu && monitorName === settingsMenu.primaryMonitor
+                        && sddmThemeSection.wallpaperMode === "desktop")
+                    sddmThemeSection.applyWallpaper("desktop", "")
 
                 tag = ""
             }
         }
-    }
-
-    Process {
-        id: sddmWallpaperSyncProc
-        command: ["bash", "-c", ""]
-        running: false
     }
 
     // Keep the established config path and syntax for existing user settings.
@@ -1129,12 +1117,36 @@ Item {
                 {theme: "windoesnot", preset: "cinder-still", label: Lang.get("background.sddmCinderStill", _lang)},
                 {theme: "windoesnot", preset: "fire", label: Lang.get("background.sddmFire", _lang)},
                 {theme: "windoesnot", preset: "glut-dunkel", label: Lang.get("background.sddmGlutDunkel", _lang)},
+                {theme: "windoesnot", preset: "dusk", label: Lang.get("background.sddmDusk", _lang)},
                 {theme: "silentsddm", preset: "default", label: Lang.get("background.sddmSilent", _lang)}
             ]
             property string currentTheme: "windoesnot"
             property string currentPreset: "cinder"
             property bool busy: false
             property string resultText: ""
+            property string wallpaperMode: "desktop"
+            property string wallpaperName: ""
+            property int imageRevision: 0
+            readonly property string previewImage: wallpaperMode === "custom"
+                ? "file:///var/lib/windoesnot/sddm-wallpaper/current.jpg?rev=" + imageRevision
+                : (settingsMenu && monitorWallpapers[settingsMenu.primaryMonitor]
+                    ? "file://" + monitorWallpapers[settingsMenu.primaryMonitor] : "")
+            function applyWallpaper(mode, path) {
+                if (busy) return
+                busy = true
+                resultText = Lang.get("background.sddmApplying", _lang)
+                sddmWallpaperApplyProc.requestMode = mode
+                sddmWallpaperApplyProc.requestName = mode === "custom" ? path.split("/").pop() : ""
+                var args = mode === "custom" ? {mode: mode, path: path} : {mode: mode}
+                sddmWallpaperApplyProc.command = ["/usr/bin/pkexec", "--disable-internal-agent",
+                    "/usr/lib/windoesnot/system_tools.py", "sddm-set-wallpaper", JSON.stringify(args)]
+                sddmWallpaperApplyProc.running = true
+            }
+            function openCustomDialog() {
+                if (settingsMenu) settingsMenu.fileDialogOpen = true
+                sddmFileDialogProc.command = ["zenity", "--file-selection", "--title=" + Lang.get("background.sddmChoose", _lang), "--file-filter=Images | *.jpg *.jpeg *.png *.webp"]
+                sddmFileDialogProc.running = true
+            }
             // Theme/preset shown in the preview: the hovered button, else the active one.
             property string hoverTheme: ""
             property string hoverPreset: ""
@@ -1164,6 +1176,42 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
+            Flow {
+                width: parent.width
+                spacing: 10
+                Switch {
+                    id: sddmFollowSwitch
+                    checked: sddmThemeSection.wallpaperMode === "desktop"
+                    enabled: !sddmThemeSection.busy
+                    text: Lang.get("background.sddmDesktop", _lang)
+                    onClicked: {
+                        if (checked) sddmThemeSection.applyWallpaper("desktop", "")
+                        else sddmThemeSection.openCustomDialog()
+                    }
+                }
+                Rectangle {
+                    width: customLabel.implicitWidth + 26; height: 36; radius: 6
+                    color: sddmThemeSection.wallpaperMode === "custom" ? root.accentColor : (root.dark ? "#2a2a2a" : "#eeeeee")
+                    Text { id: customLabel; anchors.centerIn: parent; text: Lang.get("background.sddmChoose", _lang); color: sddmThemeSection.wallpaperMode === "custom" ? "white" : (root.dark ? "#ddd" : "#222"); font.pixelSize: UiI.UiScale.px(12) }
+                    MouseArea { anchors.fill: parent; enabled: !sddmThemeSection.busy; onClicked: sddmThemeSection.openCustomDialog() }
+                }
+            }
+
+            Text {
+                visible: sddmThemeSection.wallpaperMode === "custom"
+                text: Lang.get("background.sddmReturn", _lang)
+                color: root.accentColor
+                font.pixelSize: UiI.UiScale.px(12)
+                MouseArea { anchors.fill: parent; enabled: !sddmThemeSection.busy; onClicked: sddmThemeSection.applyWallpaper("desktop", "") }
+            }
+
+            Row {
+                spacing: 10
+                visible: sddmThemeSection.previewImage !== ""
+                Image { width: 44; height: 30; source: sddmThemeSection.previewImage; fillMode: Image.PreserveAspectCrop }
+                Text { text: sddmThemeSection.wallpaperMode === "desktop" ? Lang.get("background.sddmDesktopName", _lang) : sddmThemeSection.wallpaperName; color: root.dark ? "#ccc" : "#333"; font.pixelSize: UiI.UiScale.px(11) }
+            }
+
             Rectangle {
                 width: Math.min(parent.width, 480)
                 height: width * 9 / 16
@@ -1181,6 +1229,18 @@ Item {
                     cache: false
                     source: "file:///usr/share/sddm/themes/" + sddmThemeSection.previewTheme
                             + "/previews/" + sddmThemeSection.previewPreset + ".jpg"
+                    visible: sddmThemeSection.previewImage === ""
+                }
+                Image { anchors.fill: parent; source: sddmThemeSection.previewImage; fillMode: Image.PreserveAspectCrop; visible: sddmThemeSection.previewImage !== "" }
+                Rectangle { anchors.fill: parent; color: "#4408121a"; visible: sddmThemeSection.previewImage !== "" }
+                Column {
+                    x: sddmThemeSection.previewPreset === "dusk" || sddmThemeSection.previewTheme === "silentsddm" ? (parent.width - width) / 2 : 24
+                    y: (parent.height - height) / 2
+                    visible: sddmThemeSection.previewImage !== ""
+                    spacing: 7
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "12:34"; color: "white"; font.pixelSize: sddmThemeSection.previewPreset === "dusk" ? 55 : 38 }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: sddmThemeSection.previewPreset === "dusk" ? "●  " + Lang.get("background.sddmPreviewUser", _lang) : Lang.get("background.sddmPreviewUser", _lang); color: "white"; font.pixelSize: 16 }
+                    Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 160; height: 25; radius: 13; color: "#cc182029"; Text { anchors.centerIn: parent; text: Lang.get("background.sddmPreviewPassword", _lang) + "   ➜"; color: "white"; font.pixelSize: 10 } }
                 }
             }
 
@@ -1325,9 +1385,48 @@ Item {
                     var status = JSON.parse(sddmThemeStatusProc.accumulatedData)
                     sddmThemeSection.currentTheme = status.theme
                     sddmThemeSection.currentPreset = status.preset
+                    sddmThemeSection.wallpaperMode = status.wallpaperMode || "desktop"
+                    sddmThemeSection.wallpaperName = status.wallpaperName || ""
+                    sddmFollowSwitch.checked = sddmThemeSection.wallpaperMode === "desktop"
                 } catch (e) {}
                 sddmThemeStatusProc.accumulatedData = ""
             }
+        }
+    }
+
+    Process {
+        id: sddmFileDialogProc
+        running: false
+        property string selected: ""
+        stdout: SplitParser { onRead: function(data) { sddmFileDialogProc.selected += data } }
+        onRunningChanged: if (!running) {
+            if (settingsMenu) settingsMenu.fileDialogOpen = false
+            var path = selected.trim()
+            selected = ""
+            if (path) sddmThemeSection.applyWallpaper("custom", path)
+            else sddmFollowSwitch.checked = sddmThemeSection.wallpaperMode === "desktop"
+        }
+    }
+
+    Process {
+        id: sddmWallpaperApplyProc
+        running: false
+        property string requestMode: "desktop"
+        property string requestName: ""
+        stdout: StdioCollector { id: sddmWallpaperApplyOutput }
+        onExited: (code) => {
+            sddmThemeSection.busy = false
+            var ok = false
+            try { ok = JSON.parse(sddmWallpaperApplyOutput.text).ok === true } catch (e) {}
+            sddmThemeSection.resultText = ok ? Lang.get("background.sddmApplied", _lang)
+                : (code === 126 ? Lang.get("systemTools.cancelled", _lang) : Lang.get("systemTools.failed", _lang))
+            if (ok) {
+                sddmThemeSection.wallpaperMode = requestMode
+                sddmThemeSection.wallpaperName = requestName
+                sddmThemeSection.imageRevision++
+                sddmThemeStatusProc.running = true
+            }
+            sddmFollowSwitch.checked = sddmThemeSection.wallpaperMode === "desktop"
         }
     }
 

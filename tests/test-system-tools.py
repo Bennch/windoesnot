@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -229,10 +230,10 @@ class SystemTools(unittest.TestCase):
             themes = Path(temp)/'themes'; (themes/'windoesnot').mkdir(parents=True)
             conf = Path(temp)/'windoesnot.conf'
             with patch.object(m, 'SDDM_THEMES_DIR', themes), patch.object(m, 'SDDM_CONF', conf):
-                self.assertEqual(m.sddm_theme_status(), {'theme': 'windoesnot', 'preset': 'cinder'})
+                self.assertEqual(m.sddm_theme_status()['preset'], 'cinder')
                 conf.write_text('[Theme]\nCurrent=windoesnot\n')
                 (themes/'windoesnot/theme.conf.user').write_text('; windoesnot-preset: fire\n[General]\n')
-                self.assertEqual(m.sddm_theme_status(), {'theme': 'windoesnot', 'preset': 'fire'})
+                self.assertEqual(m.sddm_theme_status()['preset'], 'fire')
                 conf.write_text('[Theme]\nCurrent=not-a-real-theme\n')
                 self.assertEqual(m.sddm_theme_status()['theme'], 'windoesnot')
 
@@ -266,9 +267,12 @@ class SystemTools(unittest.TestCase):
             (themes/'windoesnot/presets').mkdir(parents=True)
             (themes/'windoesnot/presets/fire.conf').write_text('[General]\nBackground="fire.jpg"\n')
             conf = Path(temp)/'windoesnot.conf'
+            cache = Path(temp)/'cache'
             with patch.object(m, 'SDDM_THEMES_DIR', themes), patch.object(m, 'SDDM_CONF', conf), \
+                 patch.object(m, 'SDDM_WALLPAPER_DIR', cache), patch.object(m, 'SDDM_WALLPAPER_STATE', cache/'state.json'), \
                  patch.object(m, 'shell_account') as account:
                 account.return_value.pw_uid = 1000; account.return_value.pw_gid = 1000
+                account.return_value.pw_dir = temp
                 m.sddm_set_theme({'theme': 'windoesnot', 'preset': 'fire'})
                 written = (themes/'windoesnot/theme.conf.user').read_text()
                 self.assertTrue(written.startswith('; windoesnot-preset: fire\n'))
@@ -283,9 +287,11 @@ class SystemTools(unittest.TestCase):
             (themes/'silentsddm/configs/default.conf').write_text(
                 '[LoginScreen]\nbackground = "smoky.jpg"\nblur = 0\n[LockScreen]\nbackground = "smoky.jpg"\n')
             cache = Path(temp)/'cache'; conf = Path(temp)/'windoesnot.conf'
-            source = Path(temp)/'wallpaper.jpg'; source.write_bytes(b'fake-jpeg')
+            source = Path(temp)/'wallpaper.jpg'
+            subprocess.run(['/usr/bin/magick', '-size', '2x2', 'xc:#fe6f2d', str(source)], check=True)
             with patch.object(m, 'SDDM_THEMES_DIR', themes), patch.object(m, 'SDDM_CONF', conf), \
                  patch.object(m, 'SDDM_WALLPAPER_DIR', cache), \
+                 patch.object(m, 'SDDM_WALLPAPER_STATE', cache/'state.json'), \
                  patch.object(m, 'shell_account') as account, \
                  patch.object(m, 'sddm_wallpaper_source', return_value=source):
                 account.return_value.pw_uid = os.getuid(); account.return_value.pw_gid = os.getgid()
@@ -297,7 +303,7 @@ class SystemTools(unittest.TestCase):
                 link = themes/'silentsddm/backgrounds/current.jpg'
                 self.assertTrue(link.is_symlink())
                 self.assertEqual(link.resolve(), (cache/'current.jpg').resolve())
-                self.assertEqual((cache/'current.jpg').read_bytes(), b'fake-jpeg')
+                self.assertEqual((cache/'current.jpg').read_bytes()[:3], b'\xff\xd8\xff')
                 parser = m._ini_parser(); parser.read(conf)
                 self.assertEqual(parser.get('Theme', 'Current'), 'silentsddm')
                 self.assertEqual(parser.get('General', 'InputMethod'), 'qtvirtualkeyboard')
