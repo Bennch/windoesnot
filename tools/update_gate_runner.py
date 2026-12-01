@@ -158,7 +158,8 @@ class Runner:
                     'windoesnot-device-manager', 'windoesnot-device-manager-core', 'windoesnot-bluetooth',
                     'windoesnot-network', 'windoesnot-audio', 'windoesnot-graphics', 'windoesnot-store'}
         # windoesnot-quickshell is optional: it only exists while Arch's own build lags behind Qt (see docs/RELEASE-PROCEDURE.md).
-        if not expected <= set(metadata) or set(metadata) - expected - {'windoesnot-quickshell'}:
+        # windoesnot-nautilus (the Files fork, replaces nautilus) is optional too.
+        if not expected <= set(metadata) or set(metadata) - expected - {'windoesnot-quickshell', 'windoesnot-nautilus'}:
             raise RuntimeError('Candidate repository lacks required packages')
         core = ('windoesnot-desktop', 'windoesnot-tools', 'windoesnot-plugins', 'windoesnot-components')
         versions = {metadata[x]['version'] for x in core}

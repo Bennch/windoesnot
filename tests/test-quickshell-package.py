@@ -16,7 +16,7 @@ assert 'CRASH_REPORTER=Off' in pkgbuild and "DISTRIBUTOR='WinDoesNot'" in pkgbui
 assert 'replaces=(quickshell)' in pkgbuild, 'existing installations must swap to the package on update'
 assert "'windoesnot-quickshell'" in (ROOT / 'tools/build-repository.py').read_text().split('optional=')[1].split('\n')[0]
 gate = (ROOT / 'tools/update_gate_runner.py').read_text()
-assert "set(metadata) - expected - {'windoesnot-quickshell'}" in gate
+assert "set(metadata) - expected - {'windoesnot-quickshell', 'windoesnot-nautilus'}" in gate
 assert 'qt-mismatch warnings' in (ROOT / 'tools/vm-test/checks.sh').read_text()
 assert 'windoesnot-quickshell' in (ROOT / 'docs/RELEASE-PROCEDURE.md').read_text()
 script = (ROOT / 'tools/build-image-quickshell.sh').read_text()
