@@ -1,8 +1,8 @@
 diff --git a/po/de.po b/po/de.po
-index 73ce336..9dc95ff 100644
+index 73ce336..7982cf8 100644
 --- a/po/de.po
 +++ b/po/de.po
-@@ -7195,3 +7195,7 @@ msgstr "Netzwerkadressen"
+@@ -7195,3 +7195,35 @@ msgstr "Netzwerkadressen"
  #: src/nautilus-computer-view.c
  msgid "External Drives"
  msgstr "Externe Laufwerke"
@@ -10,11 +10,72 @@ index 73ce336..9dc95ff 100644
 +#: src/resources/ui/nautilus-window.blp
 +msgid "New"
 +msgstr "Neu"
++
++#: src/resources/ui/nautilus-window.blp
++msgid "Cut"
++msgstr "Ausschneiden"
++
++#: src/resources/ui/nautilus-window.blp
++msgid "Copy"
++msgstr "Kopieren"
++
++#: src/resources/ui/nautilus-window.blp
++msgid "Paste"
++msgstr "Einfügen"
++
++#: src/resources/ui/nautilus-window.blp
++msgid "Rename"
++msgstr "Umbenennen"
++
++#: src/resources/ui/nautilus-window.blp
++msgid "New Empty File"
++msgstr "Neue leere Datei"
++
++#: src/resources/ui/nautilus-window.blp
++msgid "New Shell Script"
++msgstr "Neues Shell-Skript"
++
++#: src/resources/ui/nautilus-window.blp
++msgid "New Script.sh"
++msgstr "Neues Skript.sh"
+diff --git a/src/nautilus-files-view.c b/src/nautilus-files-view.c
+index 8caa927..5c68cbf 100644
+--- a/src/nautilus-files-view.c
++++ b/src/nautilus-files-view.c
+@@ -6895,6 +6895,20 @@ action_template_empty (GSimpleAction *action,
+     nautilus_files_view_new_file (self, NULL, NULL);
+ }
+ 
++static void
++action_new_shell_script (GSimpleAction *action,
++                         GVariant      *state,
++                         gpointer       user_data)
++{
++    NautilusFilesView *self = NAUTILUS_FILES_VIEW (user_data);
++    g_autofree char *container_uri = nautilus_files_view_get_backing_uri (self);
++    static const char contents[] = "#!/bin/sh\n";
++
++    self->selection_source = NAUTILUS_SELECTION_SOURCE_OP_START;
++    nautilus_files_view_new_file_with_initial_contents (self, container_uri, _("New Script.sh"),
++                                                        contents, sizeof contents - 1);
++}
++
+ const GActionEntry view_entries[] =
+ {
+     /* Toolbar menu */
+@@ -6978,6 +6992,7 @@ const GActionEntry view_entries[] =
+     { .name = "preview-selection", .activate = action_preview_selection },
+     { .name = "popup-menu", .activate = action_popup_menu },
+     { .name = "template-empty", .activate = action_template_empty },
++    { .name = "new-shell-script", .activate = action_new_shell_script },
+ };
+ 
+ static gboolean
 diff --git a/src/resources/style.css b/src/resources/style.css
-index 4e8aed9..e095aef 100644
+index 4e8aed9..4fccb9f 100644
 --- a/src/resources/style.css
 +++ b/src/resources/style.css
-@@ -388,3 +388,11 @@ rubberband {
+@@ -388,3 +388,16 @@ rubberband {
  .toolbar.no-bottom-padding {
    padding-bottom: 0px;
  }
@@ -23,72 +84,62 @@ index 4e8aed9..e095aef 100644
 +.wdn-command-bar { padding: 2px 8px; }
 +.wdn-command-bar { border-bottom: 1px solid alpha(currentColor, 0.1); }
 +.wdn-command-bar button { min-height: 32px; min-width: 32px; }
-+.nautilus-pathbar, .wdn-search { min-height: 36px; }
-+.wdn-search { border-radius: 9px; background-color: color-mix(in srgb, currentColor 10%, transparent); padding: 0 10px; margin: 0; }
-+.wdn-search:checked { background-color: color-mix(in srgb, currentColor 18%, transparent); }
++
++/* tab strip: lighter bar, the active tab takes the colour of the toolbar below it, "+" sits next to the tabs */
++.wdn-tabstrip { background-color: color-mix(in srgb, @headerbar_bg_color 80%, white); padding: 4px 6px 0 6px; }
++.wdn-tabstrip tabbar, .wdn-tabstrip tabbar > revealer > box, .wdn-tabstrip tabbar .box { background: none; box-shadow: none; border: none; }
++.wdn-tabstrip tabbar tab { background: none; border-radius: 8px 8px 0 0; margin: 0 1px; }
++.wdn-tabstrip tabbar tab:selected { background-color: @headerbar_bg_color; }
++.wdn-tabstrip tabbar tab:hover:not(:selected) { background-color: alpha(currentColor, 0.08); }
++.wdn-newtab { min-width: 28px; min-height: 28px; margin: 0 0 4px 2px; }
 diff --git a/src/resources/ui/nautilus-toolbar.blp b/src/resources/ui/nautilus-toolbar.blp
-index e69f5ef..b6f2d19 100644
+index e69f5ef..18d2d00 100644
 --- a/src/resources/ui/nautilus-toolbar.blp
 +++ b/src/resources/ui/nautilus-toolbar.blp
-@@ -52,13 +52,33 @@ template $NautilusToolbar: Adw.Bin {
-         hhomogeneous: true;
-         transition-type: crossfade;
+@@ -54,10 +54,9 @@ template $NautilusToolbar: Adw.Bin {
  
-+        /* WinDoesNot: a search field look-alike (the real search opens in the path bar, as before). */
          ToggleButton search_button {
-+          styles [
-+            "wdn-search",
-+          ]
-+
            tooltip-text: _("Search Current Folder");
-           halign: center;
+-          halign: center;
++          icon-name: "edit-find-symbolic";
            valign: center;
-+          width-request: 220;
            action-name: "slot.search-visible";
 -          icon-name: "nautilus-folder-search-symbolic";
            active: bind template.window-slot as <$NautilusWindowSlot>.search-visible;
-+
-+          child: Box {
-+            spacing: 8;
-+
-+            Image {
-+              icon-name: "edit-find-symbolic";
-+            }
-+
-+            Label {
-+              label: _("Search");
-+              hexpand: true;
-+              xalign: 0;
-+              opacity: 0.7;
-+            }
-+          };
          }
  
-         Adw.Bin search_button_placeholder {}
 diff --git a/src/resources/ui/nautilus-window.blp b/src/resources/ui/nautilus-window.blp
-index a955814..c2928c9 100644
+index a955814..24cf334 100644
 --- a/src/resources/ui/nautilus-window.blp
 +++ b/src/resources/ui/nautilus-window.blp
-@@ -184,17 +184,130 @@ template $NautilusWindow: Adw.ApplicationWindow {
+@@ -184,17 +184,138 @@ template $NautilusWindow: Adw.ApplicationWindow {
            };
  
            content: Adw.ToolbarView {
 +            [top]
-+            Adw.TabBar tab_bar {
-+              view: tab_view;
-+              autohide: false;
-+              expand-tabs: false;
++            Box tab_strip {
++              styles [
++                "wdn-tabstrip",
++              ]
 +
-+              [end]
++              Adw.TabBar tab_bar {
++                view: tab_view;
++                autohide: false;
++                expand-tabs: false;
++                hexpand: false;
++              }
++
 +              Button {
 +                styles [
 +                  "flat",
++                  "wdn-newtab",
 +                ]
 +
 +                icon-name: "list-add-symbolic";
 +                tooltip-text: _("New Tab");
 +                action-name: "win.new-tab";
 +                focus-on-click: false;
++                valign: center;
 +              }
 +            }
 +
@@ -203,10 +254,12 @@ index a955814..c2928c9 100644
              }
  
              content: Adw.TabView tab_view {
-@@ -252,6 +365,16 @@ template $NautilusWindow: Adw.ApplicationWindow {
+@@ -251,7 +372,27 @@ template $NautilusWindow: Adw.ApplicationWindow {
+       toolbar.show-history-controls: false;
        action_bar.revealed: true;
        progress_indicator.popover-position: 2;
-       tab_bar.visible: false;
+-      tab_bar.visible: false;
++      tab_strip.visible: false;
 +      command_bar.visible: false;
 +    }
 +  }
@@ -217,6 +270,16 @@ index a955814..c2928c9 100644
 +    item {
 +      label: _("New Folder");
 +      action: "view.new-folder";
++    }
++
++    item {
++      label: _("New Empty File");
++      action: "view.template-empty";
++    }
++
++    item {
++      label: _("New Shell Script");
++      action: "view.new-shell-script";
      }
    }
  }
