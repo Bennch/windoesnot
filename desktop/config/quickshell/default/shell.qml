@@ -3382,8 +3382,9 @@ FloatingWindow {
         } else if (kind === "toggleWifi") {
             run("state=$(nmcli radio wifi); nmcli radio wifi $([ \"$state\" = enabled ] && echo off || echo on)")
         } else if (kind === "openBluetooth") {
+            // The Bluetooth app itself (like Network), not the quick panel.
             visible = false
-            bluetoothWindow.visible = true
+            run("windoesnot-open-bluetooth")
         } else if (kind === "openFirewall") {
             // Network app, directly on its Firewall page.
             visible = false
