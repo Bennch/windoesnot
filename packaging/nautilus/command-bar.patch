@@ -71,8 +71,39 @@ index 8caa927..5c68cbf 100644
  };
  
  static gboolean
+diff --git a/src/nautilus-window.c b/src/nautilus-window.c
+index 4ca67af..7598cc5 100644
+--- a/src/nautilus-window.c
++++ b/src/nautilus-window.c
+@@ -385,6 +385,18 @@ tab_view_setup_menu_cb (AdwTabView     *tab_view,
+                                  menu_is_closed || n_pages > 1);
+ }
+ 
++/* WinDoesNot: the tab bar only takes the width its tabs need, so the "+" sits right next to the last tab.
++ * (A bar narrower than its tabs clips them with a fade, hence the explicit width.) */
++static void
++tab_view_notify_n_pages_cb (AdwTabView     *tab_view,
++                            GParamSpec     *pspec,
++                            NautilusWindow *window)
++{
++    int n_pages = adw_tab_view_get_n_pages (tab_view);
++
++    gtk_widget_set_size_request (GTK_WIDGET (window->tab_bar), MAX (n_pages, 1) * 232, -1);
++}
++
+ static void
+ tab_view_notify_selected_page_cb (AdwTabView     *tab_view,
+                                   GParamSpec     *pspec,
+@@ -1695,6 +1707,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
+     gtk_widget_class_bind_template_callback (wclass, tab_view_close_page_cb);
+     gtk_widget_class_bind_template_callback (wclass, tab_view_setup_menu_cb);
+     gtk_widget_class_bind_template_callback (wclass, tab_view_notify_selected_page_cb);
++    gtk_widget_class_bind_template_callback (wclass, tab_view_notify_n_pages_cb);
+     gtk_widget_class_bind_template_callback (wclass, tab_view_create_window_cb);
+     gtk_widget_class_bind_template_callback (wclass, tab_view_page_attached_cb);
+     gtk_widget_class_bind_template_callback (wclass, tab_view_page_detached_cb);
 diff --git a/src/resources/style.css b/src/resources/style.css
-index 4e8aed9..4fccb9f 100644
+index 4e8aed9..ae81c61 100644
 --- a/src/resources/style.css
 +++ b/src/resources/style.css
 @@ -388,3 +388,16 @@ rubberband {
@@ -86,10 +117,10 @@ index 4e8aed9..4fccb9f 100644
 +.wdn-command-bar button { min-height: 32px; min-width: 32px; }
 +
 +/* tab strip: lighter bar, the active tab takes the colour of the toolbar below it, "+" sits next to the tabs */
-+.wdn-tabstrip { background-color: color-mix(in srgb, @headerbar_bg_color 80%, white); padding: 4px 6px 0 6px; }
++.wdn-tabstrip { background-color: @sidebar_bg_color; padding: 4px 6px 0 6px; }
 +.wdn-tabstrip tabbar, .wdn-tabstrip tabbar > revealer > box, .wdn-tabstrip tabbar .box { background: none; box-shadow: none; border: none; }
 +.wdn-tabstrip tabbar tab { background: none; border-radius: 8px 8px 0 0; margin: 0 1px; }
-+.wdn-tabstrip tabbar tab:selected { background-color: @headerbar_bg_color; }
++.wdn-tabstrip tabbar tab:selected { background-color: @view_bg_color; }
 +.wdn-tabstrip tabbar tab:hover:not(:selected) { background-color: alpha(currentColor, 0.08); }
 +.wdn-newtab { min-width: 28px; min-height: 28px; margin: 0 0 4px 2px; }
 diff --git a/src/resources/ui/nautilus-toolbar.blp b/src/resources/ui/nautilus-toolbar.blp
@@ -109,7 +140,7 @@ index e69f5ef..18d2d00 100644
          }
  
 diff --git a/src/resources/ui/nautilus-window.blp b/src/resources/ui/nautilus-window.blp
-index a955814..24cf334 100644
+index a955814..313456c 100644
 --- a/src/resources/ui/nautilus-window.blp
 +++ b/src/resources/ui/nautilus-window.blp
 @@ -184,17 +184,138 @@ template $NautilusWindow: Adw.ApplicationWindow {
@@ -254,7 +285,15 @@ index a955814..24cf334 100644
              }
  
              content: Adw.TabView tab_view {
-@@ -251,7 +372,27 @@ template $NautilusWindow: Adw.ApplicationWindow {
+@@ -202,6 +323,7 @@ template $NautilusWindow: Adw.ApplicationWindow {
+               close-page => $tab_view_close_page_cb();
+               setup-menu => $tab_view_setup_menu_cb();
+               notify::selected-page => $tab_view_notify_selected_page_cb();
++              notify::n-pages => $tab_view_notify_n_pages_cb();
+               create-window => $tab_view_create_window_cb();
+               page-attached => $tab_view_page_attached_cb();
+               page-detached => $tab_view_page_detached_cb();
+@@ -251,7 +373,27 @@ template $NautilusWindow: Adw.ApplicationWindow {
        toolbar.show-history-controls: false;
        action_bar.revealed: true;
        progress_indicator.popover-position: 2;
