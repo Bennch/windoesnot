@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import Quickshell
 import Quickshell.Io
 import "." as Tools
 import "../i18n/Lang.js" as Lang
@@ -60,7 +61,8 @@ Column {
         var categories = { display: "monitors", suspend: "power", snapshots: "backups" }
         if (categories[id]) { settingsMenu.currentCategory = categories[id]; return }
         var command = opener(id)
-        if (command) { openApp.command = command; openApp.running = true }
+        // detached: the app must outlive this page (a Process child ends when the page is unloaded)
+        if (command) Quickshell.execDetached(["setsid", "-f"].concat(command))
     }
     Process {
         id: copyProc
