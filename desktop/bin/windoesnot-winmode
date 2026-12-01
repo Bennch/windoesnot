@@ -45,14 +45,10 @@ VERSIONS = [
      'download_gb': 4.8, 'disk_gb': 40, 'ram_gb': 3,
      'note_de': 'Weniger Zusatzprogramme, lange Updates. Für Firmenlizenzen.',
      'note_en': 'Fewer bundled apps, long-term updates. For volume licences.'},
-    {'id': 'tiny11', 'label': 'Tiny11', 'group': 'slim', 'experimental': True, 'recommended': False,
-     'download_gb': 3.0, 'disk_gb': 24, 'ram_gb': 2,
-     'note_de': 'Noch stärker abgespecktes Windows 11, startet besonders schnell und braucht wenig Platz. Fremd verändertes Medium, nicht von Microsoft.',
-     'note_en': 'Even more heavily trimmed Windows 11, boots especially fast and needs little space. Third-party modified media, not from Microsoft.'},
-    {'id': 'tiny10', 'label': 'Tiny10', 'group': 'slim', 'experimental': True, 'recommended': False,
-     'download_gb': 2.5, 'disk_gb': 20, 'ram_gb': 2,
-     'note_de': 'Abgespecktes Windows 10 für schwache Rechner. Fremd verändertes Medium, nicht von Microsoft.',
-     'note_en': 'Trimmed Windows 10 for weak machines. Third-party modified media, not from Microsoft.'},
+    {'id': '11e', 'label': 'Windows 11 Enterprise (Testversion)', 'group': 'test', 'experimental': False, 'recommended': False,
+     'download_gb': 5.5, 'disk_gb': 48, 'ram_gb': 4,
+     'note_de': 'Kostenlos von Microsoft, ohne Lizenz, aber nur etwa 90 Tage nutzbar. Zum Ausprobieren, wird automatisch schlank gemacht.',
+     'note_en': 'Free from Microsoft, no licence needed, but usable for about 90 days only. For trying it out, slimmed down automatically.'},
 ]
 
 APPS = [
@@ -186,4 +182,17 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:])
+    if os.environ.get('WINDOESNOT_WINMODE_DEMO') == '1' or '--demo' in sys.argv[1:]:
+        main([arg for arg in sys.argv[1:] if arg != '--demo'])
+    else:
+        if sys.argv[1:] == ['agent']:
+            sys.path.insert(0, os.environ.get('WINDOESNOT_WINMODE_LIB', str(Path(__file__).resolve().parents[2] / 'winmode')))
+            from winmode import agent
+            sys.exit(agent.main())
+        sys.path.insert(0, os.environ.get('WINDOESNOT_WINMODE_LIB', str(Path(__file__).resolve().parents[2] / 'winmode')))
+        from winmode import backend
+        try:
+            print(json.dumps(backend.run(sys.argv[1:], VERSIONS, enabled, host_facts)))
+        except (backend.BackendError, ValueError) as exc:
+            print(json.dumps({'ok': False, 'error': str(exc)}))
+            sys.exit(1)

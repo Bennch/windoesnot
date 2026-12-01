@@ -1836,5 +1836,6 @@ var strings = {
     "winmode.panel.windows": "Fenster offen: %1",
     "winmode.optimized": "Optimiert",
     "winmode.access.lean": "Windows schlank halten",
-    "winmode.access.leanDesc": "Telemetrie, Werbe-Apps und unnötige Hintergrunddienste aus. Wird nach Windows-Updates erneut angewendet. Updates und Aktivierung bleiben unberührt."
+    "winmode.access.leanDesc": "Telemetrie, Werbe-Apps und unnötige Hintergrunddienste aus. Wird nach Windows-Updates erneut angewendet. Updates und Aktivierung bleiben unberührt.",
+    "winmode.group.test": "Zum Ausprobieren"
 }

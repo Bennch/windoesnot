@@ -1836,5 +1836,6 @@ var strings = {
     "winmode.panel.windows": "Windows open: %1",
     "winmode.optimized": "Optimized",
     "winmode.access.lean": "Keep Windows lean",
-    "winmode.access.leanDesc": "Telemetry, promotional apps and unneeded background services off. Applied again after Windows updates. Updates and activation stay untouched."
+    "winmode.access.leanDesc": "Telemetry, promotional apps and unneeded background services off. Applied again after Windows updates. Updates and activation stay untouched.",
+    "winmode.group.test": "To try it out"
 }

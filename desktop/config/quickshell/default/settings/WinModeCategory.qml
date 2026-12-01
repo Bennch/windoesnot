@@ -189,7 +189,7 @@ Column {
         width: parent.width; spacing: 10
         Heading { text: page.tr("versions.title") }
         Repeater {
-            model: ["official", "slim"]
+            model: ["official", "test"]
             delegate: Column {
                 required property string modelData
                 width: page.width; spacing: 8
@@ -215,7 +215,7 @@ Column {
                                 Text { text: modelData.label; font.pixelSize: UiI.UiScale.px(14); font.bold: true; color: page.textColor; anchors.verticalCenter: parent.verticalCenter }
                                 Rectangle { visible: modelData.recommended; height: 18; width: recText.width + 12; radius: 9; color: page.accent
                                             Text { id: recText; anchors.centerIn: parent; text: page.tr("recommended"); font.pixelSize: UiI.UiScale.px(10); font.bold: true; color: "#ffffff" } }
-                                Rectangle { visible: !modelData.experimental; height: 18; width: optText.width + 12; radius: 9; color: "transparent"; border.width: 1; border.color: "#3fb950"
+                                Rectangle { visible: true; height: 18; width: optText.width + 12; radius: 9; color: "transparent"; border.width: 1; border.color: "#3fb950"
                                             Text { id: optText; anchors.centerIn: parent; text: page.tr("optimized"); font.pixelSize: UiI.UiScale.px(10); font.bold: true; color: "#3fb950" } }
                                 Rectangle { visible: modelData.experimental; height: 18; width: expText.width + 12; radius: 9; color: "transparent"; border.width: 1; border.color: "#f5a524"
                                             Text { id: expText; anchors.centerIn: parent; text: page.tr("experimental"); font.pixelSize: UiI.UiScale.px(10); font.bold: true; color: "#f5a524" } }
