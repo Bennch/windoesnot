@@ -76,6 +76,7 @@ Column {
         onExited: { try { page.apps = JSON.parse(appsOut.text).apps || [] } catch (e) {} }
     }
     Process { id: actProc; onExited: { page.refresh(); appsProc.running = true } }
+    Process { id: pickFolderProc; command: ["windoesnot-windows-program", "--winmode-pick-folder"]; onExited: page.refresh() }
     Process { id: pickProc; command: ["windoesnot-windows-program", "--winmode-pick"]; onExited: { page.refresh(); appsProc.running = true } }
 
     component Card: Rectangle {
@@ -318,6 +319,48 @@ Column {
         }
     }
 
+    // Shared folders (Save as ... in Windows programs lands here)
+    Column {
+        visible: page.ready
+        width: parent.width; spacing: 10
+        Heading { text: page.tr("folders.title") }
+        Text { width: parent.width; text: page.tr("folders.desc"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
+        Card {
+            Column {
+                width: parent.width
+                Repeater {
+                    model: page.st.folders || []
+                    delegate: Column {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        Divider { visible: index > 0 }
+                        Item {
+                            width: parent.width; height: 58
+                            Column {
+                                x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 200; spacing: 2
+                                Text { width: parent.width; text: modelData.label; elide: Text.ElideRight; font.pixelSize: UiI.UiScale.px(14); color: page.textColor }
+                                Text { width: parent.width; text: modelData.path; elide: Text.ElideMiddle; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+                            }
+                            Row {
+                                anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; spacing: 12
+                                Tools.SystemToolsButton { visible: modelData.custom === true; anchors.verticalCenter: parent.verticalCenter; settingsMenu: page.settingsMenu
+                                                          text: page.tr("folders.remove"); onClicked: page.run(["folder-remove", modelData.id]) }
+                                Toggle { anchors.verticalCenter: parent.verticalCenter; on: modelData.enabled
+                                         onToggled: page.run(["folder", modelData.id, on ? "off" : "on"]) }
+                            }
+                        }
+                    }
+                }
+                Divider {}
+                Row2 {
+                    title: page.tr("folders.add"); desc: page.tr("folders.addDesc")
+                    Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: page.tr("folders.choose"); onClicked: pickFolderProc.running = true }
+                }
+            }
+        }
+    }
+
     // Access and network
     Column {
         visible: page.ready
@@ -326,6 +369,11 @@ Column {
         Card {
             Column {
                 width: parent.width
+                Row2 {
+                    title: page.tr("access.printers"); desc: page.tr("access.printersDesc")
+                    Toggle { on: page.st.printers !== false; onToggled: page.run(["set", "printers", on ? "off" : "on"]) }
+                }
+                Divider {}
                 Row2 {
                     title: page.tr("access.clipboard"); desc: page.tr("access.clipboardDesc")
                     Toggle { on: page.st.clipboard === true; onToggled: page.run(["set", "clipboard", on ? "off" : "on"]) }

@@ -120,7 +120,22 @@ class Picker(Adw.Application):
             pass
         self.release()
 
+class FolderPicker(Picker):
+    """Settings > Windows mode > "Add folder ...": share one more folder with Windows."""
+    def do_activate(self):
+        self.hold()
+        Gtk.FileDialog(title=tr('Ordner für Windows freigeben', 'Share a folder with Windows')).select_folder(None, None, self.chosen)
+    def chosen(self, dialog, result):
+        try:
+            folder = dialog.select_folder_finish(result)
+            if folder: winmode('folder-add', folder.get_path())
+        except GLib.Error:
+            pass
+        self.release()
+
 if __name__ == '__main__':
+    if '--winmode-pick-folder' in sys.argv[1:]:
+        raise SystemExit(FolderPicker().run([sys.argv[0]]))
     if '--winmode-pick' in sys.argv[1:]:
         raise SystemExit(Picker().run([sys.argv[0]]))
     raise SystemExit(App(sys.argv[1] if len(sys.argv) > 1 else '').run([sys.argv[0]]))

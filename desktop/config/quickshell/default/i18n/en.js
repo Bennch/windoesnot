@@ -1837,5 +1837,13 @@ var strings = {
     "winmode.optimized": "Optimized",
     "winmode.access.lean": "Keep Windows lean",
     "winmode.access.leanDesc": "Telemetry, promotional apps and unneeded background services off. Applied again after Windows updates. Updates and activation stay untouched.",
-    "winmode.group.test": "To try it out"
+    "winmode.group.test": "To try it out",
+    "winmode.access.printers": "Share printers",
+    "winmode.access.printersDesc": "Your printers appear in Windows programs, for example when printing from Word.",
+    "winmode.folders.title": "Shared folders",
+    "winmode.folders.desc": "Only these folders are visible in Windows. Save As in Word and others lands here directly and is also there in Linux.",
+    "winmode.folders.remove": "Remove",
+    "winmode.folders.add": "Share another folder",
+    "winmode.folders.addDesc": "Choose a folder on this computer. You can remove it at any time.",
+    "winmode.folders.choose": "Choose folder …"
 }

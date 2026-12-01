@@ -1837,5 +1837,13 @@ var strings = {
     "winmode.optimized": "Optimiert",
     "winmode.access.lean": "Windows schlank halten",
     "winmode.access.leanDesc": "Telemetrie, Werbe-Apps und unnötige Hintergrunddienste aus. Wird nach Windows-Updates erneut angewendet. Updates und Aktivierung bleiben unberührt.",
-    "winmode.group.test": "Zum Ausprobieren"
+    "winmode.group.test": "Zum Ausprobieren",
+    "winmode.access.printers": "Drucker teilen",
+    "winmode.access.printersDesc": "Deine Drucker erscheinen in Windows-Programmen, zum Beispiel beim Drucken aus Word.",
+    "winmode.folders.title": "Geteilte Ordner",
+    "winmode.folders.desc": "Nur diese Ordner sind in Windows sichtbar. Speichern unter in Word und Co. landet direkt hier und ist auch in Linux da.",
+    "winmode.folders.remove": "Entfernen",
+    "winmode.folders.add": "Weiteren Ordner teilen",
+    "winmode.folders.addDesc": "Wähle einen Ordner von diesem Rechner. Du kannst ihn jederzeit wieder entfernen.",
+    "winmode.folders.choose": "Ordner wählen …"
 }
