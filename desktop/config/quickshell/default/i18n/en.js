@@ -1850,5 +1850,8 @@ var strings = {
     "winmode.terms": "I have a valid Windows licence and accept Microsoft's licence terms.",
     "winmode.panel.reach": "What Windows can reach",
     "winmode.panel.reachDocs": "Documents folder",
-    "winmode.panel.reachNote": "Changes apply from the next program start."
+    "winmode.panel.reachNote": "Changes apply from the next program start.",
+    "welcome.pendingWindowsTitle": "Windows programs noted",
+    "welcome.pendingWindowsHint": "You chose these Windows programs in the installer. They are not downloaded: they are installed in Windows once you have set up Windows mode.",
+    "welcome.pendingWindows": "Waiting for Windows mode"
 }

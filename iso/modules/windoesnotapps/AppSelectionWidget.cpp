@@ -58,9 +58,20 @@ QString AppSelectionWidget::summary() const {
 }
 void AppSelectionWidget::notify() { updateCount(); if (selectionChanged) selectionChanged(); }
 void AppSelectionWidget::updateCount() {
-    int optional = 0;
-    for (const auto& app : m_catalog.value("apps").toArray()) if (m_selected.contains(app.toObject().value("id").toString()) && !app.toObject().value("required").toBool()) ++optional;
-    m_count->setText((m_online ? text("%1 zusätzliche Programme ausgewählt · Download aus dem Internet", "%1 additional apps selected · Download over the internet") : text("%1 zusätzliche Programme ausgewählt · Offline installierbar", "%1 additional apps selected · Available offline")).arg(optional));
+    int optional = 0, windows = 0;
+    for (const auto& item : m_catalog.value("apps").toArray()) {
+        const auto app = item.toObject();
+        if (!m_selected.contains(app.value("id").toString()) || app.value("required").toBool()) continue;
+        const QString source = app.value("source").toString("offline");
+        if (source == "winget" || source == "office") ++windows; else ++optional;   // Windows programs are installed later in Windows mode: not downloaded, not offline
+    }
+    QString line = (m_online ? text("%1 zusätzliche Programme ausgewählt · Download aus dem Internet", "%1 additional apps selected · Download over the internet") : text("%1 zusätzliche Programme ausgewählt · Offline installierbar", "%1 additional apps selected · Available offline")).arg(optional);
+    if (optional == 0 && windows > 0) line.clear();
+    if (windows > 0) {
+        const QString winText = text("%1 Windows-Programme für den Windows-Modus", "%1 Windows programs for Windows mode").arg(windows);
+        line = line.isEmpty() ? winText : line + " · " + winText;
+    }
+    m_count->setText(line);
 }
 void AppSelectionWidget::build() {
     m_updating = true;

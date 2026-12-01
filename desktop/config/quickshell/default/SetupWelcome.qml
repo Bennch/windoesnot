@@ -20,6 +20,9 @@ ShellRoot {
         property var checklistState: ({})
         property bool windowsPresent: false
         property var pendingApps: []
+        // Windows programs wait for Windows mode, they are not downloaded: listed separately
+        readonly property var downloadApps: pendingApps.filter(function(a) { return a.kind !== "windows" })
+        readonly property var windowsApps: pendingApps.filter(function(a) { return a.kind === "windows" })
         readonly property bool showAtStart: !!checklistState.showAtStart
         property string uiLanguage: payload.language || "de"
         Process {
@@ -90,19 +93,20 @@ ShellRoot {
                     radius: 12
                     color: welcome.darkMode ? "#141414" : "#f5f5f5"
                     border.width: 1; border.color: welcome.darkMode ? "#3a3a3a" : "#d0d0d0"
-                    readonly property int doneCount: welcome.pendingApps.filter(function(a) { return a.done }).length
+                    readonly property int doneCount: welcome.downloadApps.filter(function(a) { return a.done }).length
                     ColumnLayout {
                         id: pendingColumn
                         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
                         spacing: 8
                         Text {
                             Layout.fillWidth: true; wrapMode: Text.WordWrap
-                            text: Lang.get("welcome.pendingTitle", welcome.uiLanguage) + " (" + pendingCard.doneCount + " / " + welcome.pendingApps.length + ")"
+                            text: welcome.downloadApps.length > 0 ? Lang.get("welcome.pendingTitle", welcome.uiLanguage) + " (" + pendingCard.doneCount + " / " + welcome.downloadApps.length + ")"
+                                                              : Lang.get("welcome.pendingWindowsTitle", welcome.uiLanguage)
                             color: welcome.foreground; font.pixelSize: UiI.UiScale.px(16); font.bold: true
                         }
                         Text {
                             Layout.fillWidth: true; wrapMode: Text.WordWrap
-                            text: Lang.get("welcome.pendingHint", welcome.uiLanguage)
+                            text: welcome.downloadApps.length > 0 ? Lang.get("welcome.pendingHint", welcome.uiLanguage) : Lang.get("welcome.pendingWindowsHint", welcome.uiLanguage)
                             color: welcome.secondary; font.pixelSize: UiI.UiScale.px(13)
                         }
                         Repeater {
@@ -116,7 +120,8 @@ ShellRoot {
                                 }
                                 Text {
                                     text: modelData.done ? "✓ " + Lang.get("welcome.pendingDone", welcome.uiLanguage)
-                                          : (modelData.kind === "store" ? Lang.get("welcome.pendingStore", welcome.uiLanguage) : Lang.get("welcome.pendingLoading", welcome.uiLanguage))
+                                          : (modelData.kind === "windows" ? Lang.get("welcome.pendingWindows", welcome.uiLanguage)
+                                          : modelData.kind === "store" ? Lang.get("welcome.pendingStore", welcome.uiLanguage) : Lang.get("welcome.pendingLoading", welcome.uiLanguage))
                                     color: modelData.done ? welcome.accentColor : welcome.secondary
                                     font.pixelSize: UiI.UiScale.px(13); font.bold: modelData.done
                                 }

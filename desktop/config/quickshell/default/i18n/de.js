@@ -1850,5 +1850,8 @@ var strings = {
     "winmode.terms": "Ich habe eine gültige Windows-Lizenz und akzeptiere die Lizenzbedingungen von Microsoft.",
     "winmode.panel.reach": "Was Windows erreicht",
     "winmode.panel.reachDocs": "Ordner Dokumente",
-    "winmode.panel.reachNote": "Änderungen gelten ab dem nächsten Programmstart."
+    "winmode.panel.reachNote": "Änderungen gelten ab dem nächsten Programmstart.",
+    "welcome.pendingWindowsTitle": "Windows-Programme vorgemerkt",
+    "welcome.pendingWindowsHint": "Diese Windows-Programme hast du im Installer gewählt. Sie werden nicht heruntergeladen, sondern in Windows installiert, sobald du den Windows-Modus eingerichtet hast.",
+    "welcome.pendingWindows": "Wartet auf den Windows-Modus"
 }
