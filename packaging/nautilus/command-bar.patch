@@ -72,7 +72,7 @@ index 8caa927..5c68cbf 100644
  
  static gboolean
 diff --git a/src/nautilus-window.c b/src/nautilus-window.c
-index 4ca67af..6c024dc 100644
+index 4ca67af..0d85ca5 100644
 --- a/src/nautilus-window.c
 +++ b/src/nautilus-window.c
 @@ -99,6 +99,10 @@ struct _NautilusWindow
@@ -195,7 +195,79 @@ index 4ca67af..6c024dc 100644
  static void
  tab_view_notify_selected_page_cb (AdwTabView     *tab_view,
                                    GParamSpec     *pspec,
-@@ -1255,6 +1361,7 @@ nautilus_window_dispose (GObject *object)
+@@ -435,6 +541,59 @@ on_update_page_tooltip (NautilusWindowSlot *slot,
+     adw_tab_page_set_tooltip (page, escaped_name);
+ }
+ 
++
++static gboolean
++wdn_tab_icon_transform (GBinding     *binding,
++                        const GValue *from_value,
++                        GValue       *to_value,
++                        gpointer      user_data)
++{
++    GFile *location = g_value_get_object (from_value);
++    const char *name = "folder-symbolic";
++
++    if (location != NULL)
++    {
++        g_autofree char *scheme = g_file_get_uri_scheme (location);
++
++        if (g_strcmp0 (scheme, "trash") == 0)
++        {
++            name = "user-trash-symbolic";
++        }
++        else if (g_strcmp0 (scheme, "recent") == 0)
++        {
++            name = "document-open-recent-symbolic";
++        }
++        else if (g_strcmp0 (scheme, "starred") == 0)
++        {
++            name = "starred-symbolic";
++        }
++        else if (g_strcmp0 (scheme, "computer") == 0)
++        {
++            name = "computer-symbolic";
++        }
++        else if (g_strcmp0 (scheme, "network") == 0 || g_strcmp0 (scheme, "smb") == 0)
++        {
++            name = "network-workgroup-symbolic";
++        }
++        else if (g_strcmp0 (scheme, "search") == 0)
++        {
++            name = "system-search-symbolic";
++        }
++        else if (g_file_is_native (location))
++        {
++            g_autofree char *path = g_file_get_path (location);
++
++            if (g_strcmp0 (path, g_get_home_dir ()) == 0)
++            {
++                name = "user-home-symbolic";
++            }
++        }
++    }
++
++    g_value_take_object (to_value, G_ICON (g_themed_icon_new (name)));
++    return TRUE;
++}
++
+ static NautilusWindowSlot *
+ nautilus_window_create_and_init_slot (NautilusWindow *window)
+ {
+@@ -454,6 +613,11 @@ nautilus_window_create_and_init_slot (NautilusWindow *window)
+     g_object_bind_property (slot, "title",
+                             page, "title",
+                             G_BINDING_SYNC_CREATE);
++    /* WinDoesNot: the tab shows the folder's icon in front of its name */
++    g_object_bind_property_full (slot, "location",
++                                 page, "icon",
++                                 G_BINDING_SYNC_CREATE,
++                                 wdn_tab_icon_transform, NULL, NULL, NULL);
+     g_signal_connect (slot, "notify::title", G_CALLBACK (on_update_page_tooltip), page);
+ 
+     /* Assure that AdwTabView has added slot to slot list */
+@@ -1255,6 +1419,7 @@ nautilus_window_dispose (GObject *object)
      GList *slots_copy;
  
      window = NAUTILUS_WINDOW (object);
@@ -203,7 +275,7 @@ index 4ca67af..6c024dc 100644
  
      g_debug ("Destroying window");
  
-@@ -1564,6 +1671,25 @@ nautilus_window_init (NautilusWindow *window)
+@@ -1564,6 +1729,25 @@ nautilus_window_init (NautilusWindow *window)
      g_type_ensure (NAUTILUS_TYPE_SHORTCUT_MANAGER);
      gtk_widget_init_template (GTK_WIDGET (window));
  
@@ -229,7 +301,7 @@ index 4ca67af..6c024dc 100644
      g_signal_connect (window, "notify::maximized",
                        G_CALLBACK (on_is_maximized_changed), NULL);
  
-@@ -1683,6 +1809,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
+@@ -1683,6 +1867,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, undo_redo_section);
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, toolbar);
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, split_view);
@@ -237,7 +309,7 @@ index 4ca67af..6c024dc 100644
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, places_sidebar);
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, toast_overlay);
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_overview);
-@@ -1695,6 +1822,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
+@@ -1695,6 +1880,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
      gtk_widget_class_bind_template_callback (wclass, tab_view_close_page_cb);
      gtk_widget_class_bind_template_callback (wclass, tab_view_setup_menu_cb);
      gtk_widget_class_bind_template_callback (wclass, tab_view_notify_selected_page_cb);
