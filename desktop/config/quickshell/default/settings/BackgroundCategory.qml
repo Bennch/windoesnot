@@ -1204,7 +1204,7 @@ Item {
                     source: "file:///usr/share/sddm/themes/" + sddmThemeSection.previewTheme
                             + "/previews/" + sddmThemeSection.previewPreset + ".jpg"
                 }
-                // Cinder is animated: the short loop plays over the still when the file exists.
+                // Cinder (moving background) and Silent (lock screen switching to the login) have a short loop that plays over the still.
                 AnimatedImage {
                     anchors.fill: parent
                     anchors.margins: 1
@@ -1212,9 +1212,10 @@ Item {
                     asynchronous: true
                     cache: false
                     playing: visible
-                    visible: sddmThemeSection.previewPreset === "cinder" && status === Image.Ready
-                    source: sddmThemeSection.previewPreset === "cinder" ? "file:///usr/share/sddm/themes/"
-                            + sddmThemeSection.previewTheme + "/previews/cinder.gif" : ""
+                    readonly property bool hasLoop: sddmThemeSection.previewPreset === "cinder" || sddmThemeSection.previewTheme === "silentsddm"
+                    visible: hasLoop && status === Image.Ready
+                    source: hasLoop ? "file:///usr/share/sddm/themes/" + sddmThemeSection.previewTheme
+                            + "/previews/" + sddmThemeSection.previewPreset + ".gif" : ""
                 }
             }
 
