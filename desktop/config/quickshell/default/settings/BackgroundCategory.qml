@@ -1132,6 +1132,7 @@ Item {
             function applyTheme(theme, preset) {
                 busy = true
                 resultText = ""
+                if (settingsMenu) settingsMenu.fileDialogOpen = true   // an authentication dialog must not close Settings
                 sddmThemeApplyProc.command = ["bash", "-c",
                     'T=/usr/lib/windoesnot/system_tools.py; [ -f "$T" ] || exit 127; exec /usr/bin/pkexec --disable-internal-agent "$T" "$@"',
                     "_", "sddm-set-theme", JSON.stringify({theme: theme, preset: preset})]
@@ -1141,6 +1142,7 @@ Item {
                 if (busy) return
                 busy = true
                 resultText = Lang.get("background.sddmApplying", _lang)
+                if (settingsMenu) settingsMenu.fileDialogOpen = true
                 sddmWallpaperApplyProc.requestMode = mode
                 sddmWallpaperApplyProc.requestName = mode === "custom" ? path.split("/").pop() : ""
                 var args = mode === "custom" ? {mode: mode, path: path} : {mode: mode}
@@ -1395,6 +1397,7 @@ Item {
                 onToggled: {
                     bootloaderThemeSection.busy = true
                     bootloaderThemeSection.resultText = ""
+                    if (root.settingsMenu) root.settingsMenu.fileDialogOpen = true
                     bootloaderThemeApplyProc.command = ["/usr/bin/pkexec", "--disable-internal-agent",
                         "/usr/lib/windoesnot/system_tools.py", "bootloader-theme-set",
                         JSON.stringify({enabled: checked})]
@@ -1458,6 +1461,7 @@ Item {
         stdout: StdioCollector { id: sddmWallpaperApplyOutput }
         onExited: (code) => {
             sddmThemeSection.busy = false
+            if (settingsMenu) settingsMenu.fileDialogOpen = false
             var ok = false
             try { ok = JSON.parse(sddmWallpaperApplyOutput.text).ok === true } catch (e) {}
             sddmThemeSection.resultText = ok ? Lang.get("background.sddmApplied", _lang)
@@ -1480,6 +1484,7 @@ Item {
         stderr: StdioCollector { id: sddmThemeApplyErrors }
         onExited: (code) => {
             sddmThemeSection.busy = false
+            if (settingsMenu) settingsMenu.fileDialogOpen = false
             var ok = false
             try { ok = JSON.parse(sddmThemeApplyOutput.text).ok === true } catch (e) {}
             sddmThemeSection.resultText = ok ? Lang.get("systemTools.done", _lang)
@@ -1520,6 +1525,7 @@ Item {
         stderr: StdioCollector { id: bootloaderThemeApplyErrors }
         onExited: (code) => {
             bootloaderThemeSection.busy = false
+            if (settingsMenu) settingsMenu.fileDialogOpen = false
             var ok = false
             try { ok = JSON.parse(bootloaderThemeApplyOutput.text).ok === true } catch (e) {}
             bootloaderThemeSection.resultText = ok ? Lang.get("systemTools.done", _lang)
