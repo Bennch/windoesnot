@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """windoesnot-winmode: command line contract for the Windows mode (Quickshell widget + Settings page).
 
-THIS IS A DEMO BACKEND. It keeps a fake state in a JSON file and simulates setup progress, so the
-user interface can be built and reviewed before the real backend (dockur/libvirt + FreeRDP, see
-docs/dev/codex-20261130/PLAN-WINMODE-REUSE.md) exists. The real backend must keep the same commands and
-the same JSON fields; the UI only talks to this program. Every answer carries "demo": true while this stub is in use.
+The normal path calls the ported Wild OS services through the JSON adapter in winmode/.
+--demo or WINDOESNOT_WINMODE_DEMO=1 selects the original simulated state in a
+JSON file. Demo answers carry "demo": true; service answers carry "demo": false.
 
 Commands (all print one JSON object, exit code 0 on success):
   status                       state + settings + running summary
@@ -14,9 +13,10 @@ Commands (all print one JSON object, exit code 0 on success):
   start | pause | save | shutdown | cancel-setup
   launch <app-id>              open a Windows program (starts Windows first when needed)
   open-file <path>             open/install a .exe/.msi from the host in Windows
-  set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean
+  set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean | printers
   app-visible <app-id> <on|off>
-  reset                        demo only: back to "not set up"
+  folder <id> <on|off> | folder-add <path> | folder-remove <id>   shared folders (default: none)
+  reset | remove               remove Windows mode (demo: clear fake state)
 
 The feature is hidden in the desktop until "enabled" is true (preview file ~/.config/windoesnot/winmode-preview
 or WINDOESNOT_WINMODE_PREVIEW=1).
@@ -61,7 +61,9 @@ APPS = [
 
 DEFAULT = {
     'state': 'not_setup', 'version': '', 'ram_gb': 4, 'cpus': 2, 'disk_gb': 64, 'disk_used_gb': 0.0,
-    'clipboard': False, 'network': 'internet', 'autosave': True, 'lean': True, 'setup_started': 0, 'open_windows': 0,
+    'clipboard': False, 'network': 'internet', 'autosave': True, 'lean': True, 'printers': False,
+    'folders': [{'id': 'documents', 'label': 'Dokumente', 'path': '~/Dokumente', 'enabled': False}, {'id': 'downloads', 'label': 'Downloads', 'path': '~/Downloads', 'enabled': False},
+                {'id': 'pictures', 'label': 'Bilder', 'path': '~/Bilder', 'enabled': False}, {'id': 'desktop', 'label': 'Desktop', 'path': '~/Schreibtisch', 'enabled': False}], 'setup_started': 0, 'open_windows': 0,
     'installed': [], 'hidden': ['cmd', 'regedit'],
 }
 
@@ -111,7 +113,7 @@ def status():
     return {'demo': True, 'enabled': enabled(), 'state': data['state'],
             'version': data['version'], 'version_label': version['label'] if version else '',
             'ram_gb': data['ram_gb'], 'cpus': data['cpus'], 'disk_gb': data['disk_gb'], 'disk_used_gb': data['disk_used_gb'],
-            'clipboard': data['clipboard'], 'network': data['network'], 'autosave': data['autosave'], 'lean': data['lean'],
+            'clipboard': data['clipboard'], 'network': data['network'], 'autosave': data['autosave'], 'lean': data['lean'], 'printers': data['printers'], 'folders': data['folders'],
             'open_windows': data['open_windows'], 'setup': setup, 'error': None, **host_facts()}
 
 
@@ -166,7 +168,7 @@ def main(argv):
     elif cmd == 'set' and len(args) == 2:
         key, value = args
         if key in ('ram_gb', 'cpus'): data[key] = int(value)
-        elif key in ('clipboard', 'autosave', 'lean'): data[key] = value in ('1', 'true', 'on')
+        elif key in ('clipboard', 'autosave', 'lean', 'printers'): data[key] = value in ('1', 'true', 'on')
         elif key == 'network' and value in ('internet', 'offline'): data[key] = value
         else: raise SystemExit(json.dumps({'ok': False, 'error': 'bad_key'}))
         save(data); out = {'ok': True}
@@ -174,7 +176,21 @@ def main(argv):
         hidden = set(data['hidden'])
         (hidden.discard if args[1] in ('on', '1', 'true') else hidden.add)(args[0])
         data['hidden'] = sorted(hidden); save(data); out = {'ok': True}
-    elif cmd == 'reset':
+    elif cmd == 'folder' and len(args) == 2:
+        for f in data['folders']:
+            if f['id'] == args[0]: f['enabled'] = args[1] in ('on', '1', 'true')
+        save(data); out = {'ok': True}
+    elif cmd == 'folder-add' and args:
+        path = str(Path(args[0]).expanduser())
+        if not Path(path).is_dir():
+            raise SystemExit(json.dumps({'ok': False, 'error': 'not_a_folder'}))
+        if not any(f['path'] == path for f in data['folders']):
+            data['folders'].append({'id': 'x-' + Path(path).name.lower(), 'label': Path(path).name, 'path': path, 'enabled': True, 'custom': True})
+        save(data); out = {'ok': True}
+    elif cmd == 'folder-remove' and args:
+        data['folders'] = [f for f in data['folders'] if f['id'] != args[0] or not f.get('custom')]
+        save(data); out = {'ok': True}
+    elif cmd in ('reset', 'remove'):
         STATE.unlink(missing_ok=True); out = {'ok': True}
     else:
         raise SystemExit(__doc__)
@@ -185,11 +201,12 @@ if __name__ == '__main__':
     if os.environ.get('WINDOESNOT_WINMODE_DEMO') == '1' or '--demo' in sys.argv[1:]:
         main([arg for arg in sys.argv[1:] if arg != '--demo'])
     else:
+        source_root = Path(__file__).resolve().parents[2] / 'winmode'
+        library_root = source_root if source_root.is_dir() else Path('/usr/lib/windoesnot')
+        sys.path.insert(0, os.environ.get('WINDOESNOT_WINMODE_LIB', str(library_root)))
         if sys.argv[1:] == ['agent']:
-            sys.path.insert(0, os.environ.get('WINDOESNOT_WINMODE_LIB', str(Path(__file__).resolve().parents[2] / 'winmode')))
             from winmode import agent
             sys.exit(agent.main())
-        sys.path.insert(0, os.environ.get('WINDOESNOT_WINMODE_LIB', str(Path(__file__).resolve().parents[2] / 'winmode')))
         from winmode import backend
         try:
             print(json.dumps(backend.run(sys.argv[1:], VERSIONS, enabled, host_facts)))

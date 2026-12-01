@@ -1,0 +1,23 @@
+# The file types Windows apps open by default when "Open Windows files in
+# Windows apps" is on (brief 5.7). windoesnot-winmode copies the lines for apps
+# that are installed into the person's own mimeapps.list.
+[Default Applications]
+application/vnd.openxmlformats-officedocument.wordprocessingml.document=windows.word.desktop
+application/msword=windows.word.desktop
+application/vnd.ms-word.document.macroEnabled.12=windows.word.desktop
+application/vnd.openxmlformats-officedocument.wordprocessingml.template=windows.word.desktop
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=windows.excel.desktop
+application/vnd.ms-excel=windows.excel.desktop
+application/vnd.ms-excel.sheet.macroEnabled.12=windows.excel.desktop
+application/vnd.openxmlformats-officedocument.spreadsheetml.template=windows.excel.desktop
+application/vnd.openxmlformats-officedocument.presentationml.presentation=windows.powerpoint.desktop
+application/vnd.ms-powerpoint=windows.powerpoint.desktop
+application/vnd.openxmlformats-officedocument.presentationml.slideshow=windows.powerpoint.desktop
+application/vnd.ms-powerpoint.presentation.macroEnabled.12=windows.powerpoint.desktop
+application/vnd.ms-outlook=windows.outlook.desktop
+application/onenote=windows.onenote.desktop
+application/vnd.ms-access=windows.access.desktop
+application/x-msaccess=windows.access.desktop
+application/x-mspublisher=windows.publisher.desktop
+application/vnd.visio=windows.visio.desktop
+application/vnd.ms-visio.drawing=windows.visio.desktop

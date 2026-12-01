@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.windoesnot.WindowsMode1
+Exec=/usr/bin/windoesnot-winmode agent
+SystemdService=windoesnot-winmode-agent.service

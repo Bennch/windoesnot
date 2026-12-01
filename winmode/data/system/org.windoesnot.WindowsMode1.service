@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.windoesnot.WindowsMode1
+Exec=/usr/libexec/windoesnot/winmoded
+User=root
+SystemdService=windoesnot-winmoded.service

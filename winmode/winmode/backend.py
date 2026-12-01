@@ -1,0 +1,173 @@
+"""JSON contract adapter around the ported Wild OS D-Bus services.
+
+This file is WinDoesNot integration code; the lifecycle and guest control live
+in the GPLv3 Wild OS port. No command silently accepts Windows licence terms.
+"""
+
+import json
+import os
+from pathlib import Path
+
+from . import cli, config, launchers, paths
+
+
+class BackendError(Exception):
+    pass
+
+
+def _call(which, method, args=None, signature=None, timeout=600):
+    try:
+        return getattr(cli, which)(method, args, signature, timeout=timeout)
+    except Exception as exc:
+        raise BackendError(f"{which}_unavailable: {exc}") from exc
+
+
+def _json(which, method):
+    return json.loads(_call(which, method, timeout=10))
+
+
+def _result(which, method, args=None, signature=None):
+    answer = _call(which, method, args, signature)
+    if answer:
+        raise BackendError(str(answer))
+    return {"ok": True}
+
+
+def _settings():
+    value = config.read_json(os.path.join(config.user_data_dir(), "visibility.json"), {})
+    return value if isinstance(value, dict) else {}
+
+
+def _save_settings(value):
+    config.write_json(os.path.join(config.user_data_dir(), "visibility.json"), value, mode=0o600)
+
+
+FOLDER_LABELS = (("documents", "Documents", "Dokumente"),
+                 ("downloads", "Downloads", "Downloads"),
+                 ("pictures", "Pictures", "Bilder"),
+                 ("desktop", "Desktop", "Desktop"))
+
+
+def _folders(selected):
+    user_paths = paths.user_dirs()
+    return [{"id": slug, "label": label, "path": user_paths[name], "enabled": name in selected}
+            for slug, name, label in FOLDER_LABELS]
+
+
+def status(enabled, host_facts):
+    facts = host_facts()
+    try:
+        user = _json("agent", "Status")
+        host = _json("host", "Status")
+        error = host.get("error")
+    except (BackendError, ValueError) as exc:
+        user, host, error = {}, {}, str(exc)
+    states = {"none": "not_setup", "setup": "setting_up", "failed": "error"}
+    state = states.get(user.get("state"), {
+        "Running": "running", "Paused": "paused", "Saved": "saved",
+        "Stopped": "stopped", "NotInstalled": "not_setup", "SettingUp": "setting_up",
+    }.get(host.get("state"), "not_setup"))
+    opts = user.get("options") or {}
+    setup = host.get("setup") or {}
+    version = "11" if host.get("state") != "NotInstalled" else ""
+    return {"demo": False, "enabled": enabled(), "state": state, "version": version,
+            "version_label": "Windows 11 Pro" if version else "", "ram_gb": round((host.get("memory_bytes") or 0) / 1024**3) or 4,
+            "cpus": host.get("cpus") or 2, "disk_gb": 64, "disk_used_gb": round((host.get("disk_bytes") or 0) / 1024**3, 2),
+            "clipboard": bool(opts.get("clipboard")), "printers": bool(opts.get("printers")),
+            "folders": _folders(opts.get("folders") or []), "network": "internet", "autosave": host.get("when_idle") != "keep",
+            "lean": True, "open_windows": user.get("windows") or 0,
+            "setup": {"phase": setup.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0}
+            if state == "setting_up" else None, "error": error, **facts}
+
+
+def apps():
+    hidden = set(_settings().get("hidden_apps") or [])
+    registry = launchers.load_registry()
+    return {"demo": False, "apps": [
+        {"id": app_id, "name": app.get("name", app_id), "exe": app.get("target", ""),
+         "wm_class": launchers.PREFIX + app_id, "visible": app_id not in hidden}
+        for app_id, app in sorted(registry.items())]}
+
+
+def run(argv, versions, enabled, host_facts):
+    if not argv:
+        raise BackendError("missing_command")
+    command, args = argv[0], argv[1:]
+    if command == "status" and not args:
+        return status(enabled, host_facts)
+    if command == "versions" and not args:
+        return {"demo": False, "versions": [dict(v, available=v["id"] == "11") for v in versions]}
+    if command == "apps" and not args:
+        return apps()
+    if command == "setup" and len(args) == 1:
+        if args[0] != "11":
+            raise BackendError("version_not_supported")
+        if os.environ.get("WINDOESNOT_WINMODE_TERMS_ACCEPTED") != "1":
+            raise BackendError("licence_terms_required")
+        req = {"terms": {"windows": True}, "licence": {"source": "none"},
+               "options": {"office": False, "openFiles": False, "memoryGb": 4}, "background": True}
+        if os.environ.get("WINDOESNOT_WINMODE_ISO"):
+            req["iso"] = str(Path(os.environ["WINDOESNOT_WINMODE_ISO"]).expanduser().resolve())
+        return _result("agent", "StartSetup", (json.dumps(req),), "(s)")
+    if command == "cancel-setup" and not args:
+        return _result("agent", "CancelSetup")
+    if command in ("start", "pause", "save", "shutdown") and not args:
+        return _result("agent", "Power", (command,), "(s)")
+    if command == "launch" and len(args) == 1:
+        if args[0] not in launchers.load_registry():
+            raise BackendError("unknown_app")
+        out = _result("agent", "Launch", (args[0], []), "(sas)")
+        out["launched"] = args[0]
+        return out
+    if command == "open-file" and len(args) == 1:
+        path = Path(args[0]).expanduser().resolve()
+        if path.suffix.lower() not in (".exe", ".msi"):
+            raise BackendError("not_a_windows_program")
+        if not path.is_file():
+            raise BackendError("file_not_found")
+        out = _result("agent", "RunInstaller", (str(path),), "(s)")
+        out["file"] = str(path)
+        return out
+    if command == "set" and len(args) == 2:
+        key, value = args
+        if key == "ram_gb":
+            return _result("agent", "SetOption", ("memoryGb", str(int(value))), "(ss)")
+        if key in ("clipboard", "printers") and value in ("on", "off", "true", "false", "1", "0"):
+            return _result("agent", "SetOption", (key, value), "(ss)")
+        if key == "folders":
+            selected = value.split(",") if value else []
+            if any(folder not in config.FOLDER_CHOICES for folder in selected):
+                raise BackendError("bad_folder")
+            return _result("agent", "SetOption", ("folders", value), "(ss)")
+        if key == "autosave" and value in ("on", "off", "true", "false", "1", "0"):
+            policy = "automatic" if value in ("on", "true", "1") else "memory"
+            return _result("agent", "SetOption", ("whenIdle", policy), "(ss)")
+        raise BackendError("unsupported_setting")
+    if command == "app-visible" and len(args) == 2:
+        app_id, value = args
+        if app_id not in launchers.load_registry() or value not in ("on", "off"):
+            raise BackendError("bad_app_or_value")
+        settings = _settings()
+        hidden = set(settings.get("hidden_apps") or [])
+        (hidden.discard if value == "on" else hidden.add)(app_id)
+        settings["hidden_apps"] = sorted(hidden)
+        _save_settings(settings)
+        launchers.set_visibility(app_id, value == "on")
+        return {"ok": True}
+    if command == "folder" and len(args) == 2:
+        slug, value = args
+        names = {item[0]: item[1] for item in FOLDER_LABELS}
+        if slug not in names or value not in ("on", "off"):
+            raise BackendError("bad_folder_or_value")
+        user = _json("agent", "Status")
+        selected = set((user.get("options") or {}).get("folders") or [])
+        (selected.add if value == "on" else selected.discard)(names[slug])
+        ordered = [name for _, name, _ in FOLDER_LABELS if name in selected]
+        return _result("agent", "SetOption", ("folders", ",".join(ordered)), "(ss)")
+    if command in ("folder-add", "folder-remove"):
+        raise BackendError("custom_folders_not_supported")
+    if command in ("reset", "remove") and not args:
+        out = _result("agent", "Remove")
+        Path(config.user_data_dir(), "visibility.json").unlink(missing_ok=True)
+        return out
+    raise BackendError("bad_command")

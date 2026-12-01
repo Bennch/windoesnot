@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Start the ported system service (installed as /usr/libexec/windoesnot/winmoded)."""
+import os
+import sys
+from pathlib import Path
+source_root = Path(__file__).resolve().parents[1]
+library_root = source_root if (source_root / "winmode").is_dir() else Path("/usr/lib/windoesnot")
+sys.path.insert(0, os.environ.get("WINDOESNOT_WINMODE_LIB", str(library_root)))
+from winmode import system
+sys.exit(system.main())
