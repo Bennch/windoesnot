@@ -3,7 +3,7 @@
 # Follow the distribution: when nautilus moves to a new version, update pkgver, the tarball, the checksums and re-check the patches.
 pkgname=windoesnot-nautilus
 pkgver=51.1
-pkgrel=21
+pkgrel=22
 pkgdesc="Files with a 'This PC' sidebar entry (Nautilus with a small WinDoesNot patch)"
 url="https://apps.gnome.org/Nautilus/"
 arch=(x86_64)
@@ -16,6 +16,8 @@ depends=(
 makedepends=(appstream blueprint-compiler gobject-introspection glib2-devel meson)
 provides=("nautilus=$pkgver")
 conflicts=(nautilus)
+# The signed update channel carries this package, so a normal update swaps the distribution's nautilus for it.
+replaces=(nautilus)
 source=("nautilus-$pkgver.tar.xz" this-pc-sidebar.patch this-pc-german.patch this-pc-sort.patch sidebar-places-and-ctrl-click.patch computer-view.patch start-page.patch system-disk.patch command-bar.patch)
 sha256sums=('a703bc152d18d161d9dab957e2390a36e6246bb5c24de7b15c9624fcfa2f2816'
             'f6061fd5446b81c2e2a15e81e937afee76d27f0a792dbc6f6a87f230b7426a18'
