@@ -1634,6 +1634,18 @@ PanelWindow {
         color: "transparent"
 
         property bool trayExpanded: false
+        // Apps from other vendors in the system tray (our own audio tray entry is shown elsewhere). The fold-out arrow
+        // only exists while there is at least one; without apps it would open nothing.
+        readonly property int trayAppCount: {
+            var items = SystemTray.items.values
+            var n = 0
+            for (var i = 0; i < items.length; i++) {
+                var id = String(items[i].id).toLowerCase()
+                if (id.indexOf("windoesnot.audio") < 0 && id.indexOf("easyeffects") < 0) n++
+            }
+            return n
+        }
+        onTrayAppCountChanged: if (trayAppCount === 0) trayExpanded = false
 
         // Right-click on the free space of the tray: same menu (icons have their own areas on top).
         MouseArea {
@@ -1661,7 +1673,7 @@ PanelWindow {
                 height: 32
                 radius: 6
                 color: trayToggleMouseArea.containsMouse ? Qt.rgba(1, 1, 1, 0.15) : "transparent"
-                visible: true
+                visible: systemTrayArea.trayAppCount > 0
 
                 Behavior on color { ColorAnimation { duration: 150 } }
 

@@ -1132,9 +1132,9 @@ Item {
             function applyTheme(theme, preset) {
                 busy = true
                 resultText = ""
-                sddmThemeApplyProc.command = ["/usr/bin/pkexec", "--disable-internal-agent",
-                    "/usr/lib/windoesnot/system_tools.py", "sddm-set-theme",
-                    JSON.stringify({theme: theme, preset: preset})]
+                sddmThemeApplyProc.command = ["bash", "-c",
+                    'T=/usr/lib/windoesnot/system_tools.py; [ -f "$T" ] || exit 127; exec /usr/bin/pkexec --disable-internal-agent "$T" "$@"',
+                    "_", "sddm-set-theme", JSON.stringify({theme: theme, preset: preset})]
                 sddmThemeApplyProc.running = true
             }
             function applyWallpaper(mode, path) {
@@ -1144,8 +1144,9 @@ Item {
                 sddmWallpaperApplyProc.requestMode = mode
                 sddmWallpaperApplyProc.requestName = mode === "custom" ? path.split("/").pop() : ""
                 var args = mode === "custom" ? {mode: mode, path: path} : {mode: mode}
-                sddmWallpaperApplyProc.command = ["/usr/bin/pkexec", "--disable-internal-agent",
-                    "/usr/lib/windoesnot/system_tools.py", "sddm-set-wallpaper", JSON.stringify(args)]
+                sddmWallpaperApplyProc.command = ["bash", "-c",
+                    'T=/usr/lib/windoesnot/system_tools.py; [ -f "$T" ] || exit 127; exec /usr/bin/pkexec --disable-internal-agent "$T" "$@"',
+                    "_", "sddm-set-wallpaper", JSON.stringify(args)]
                 sddmWallpaperApplyProc.running = true
             }
             function openCustomDialog() {
@@ -1192,16 +1193,26 @@ Item {
                 border.color: root.dark ? "#4a4a4a" : "#c0c0c0"
                 border.width: 1
 
+                Image {
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    source: "file:///usr/share/sddm/themes/" + sddmThemeSection.previewTheme
+                            + "/previews/" + sddmThemeSection.previewPreset + ".jpg"
+                }
+                // Cinder is animated: the short loop plays over the still when the file exists.
                 AnimatedImage {
                     anchors.fill: parent
                     anchors.margins: 1
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: false
-                    playing: true
-                    source: "file:///usr/share/sddm/themes/" + sddmThemeSection.previewTheme
-                            + "/previews/" + sddmThemeSection.previewPreset
-                            + (sddmThemeSection.previewPreset === "cinder" ? ".gif" : ".jpg")
+                    playing: visible
+                    visible: sddmThemeSection.previewPreset === "cinder" && status === Image.Ready
+                    source: sddmThemeSection.previewPreset === "cinder" ? "file:///usr/share/sddm/themes/"
+                            + sddmThemeSection.previewTheme + "/previews/cinder.gif" : ""
                 }
             }
 
@@ -1450,7 +1461,8 @@ Item {
             var ok = false
             try { ok = JSON.parse(sddmWallpaperApplyOutput.text).ok === true } catch (e) {}
             sddmThemeSection.resultText = ok ? Lang.get("background.sddmApplied", _lang)
-                : (code === 126 ? Lang.get("systemTools.cancelled", _lang) : Lang.get("systemTools.failed", _lang))
+                : (code === 127 ? Lang.get("background.sddmUnavailable", _lang)
+                : (code === 126 ? Lang.get("systemTools.cancelled", _lang) : Lang.get("systemTools.failed", _lang)))
             if (ok) {
                 sddmThemeSection.wallpaperMode = requestMode
                 sddmThemeSection.wallpaperName = requestName
@@ -1471,7 +1483,8 @@ Item {
             var ok = false
             try { ok = JSON.parse(sddmThemeApplyOutput.text).ok === true } catch (e) {}
             sddmThemeSection.resultText = ok ? Lang.get("systemTools.done", _lang)
-                : (code === 126 ? Lang.get("systemTools.cancelled", _lang) : Lang.get("systemTools.failed", _lang))
+                : (code === 127 ? Lang.get("background.sddmUnavailable", _lang)
+                : (code === 126 ? Lang.get("systemTools.cancelled", _lang) : Lang.get("systemTools.failed", _lang)))
             if (ok) sddmThemeStatusProc.running = true
         }
     }

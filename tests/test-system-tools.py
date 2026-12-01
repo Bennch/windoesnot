@@ -316,9 +316,10 @@ class SystemTools(unittest.TestCase):
     def test_policy_has_exact_entry_points(self):
         policy=ET.parse(ROOT/'desktop/share/polkit-1/actions/org.windoesnot.system.policy')
         for action in policy.findall('action'):
-            # The login screen wallpaper only copies an image of the caller's own account (validated in system_tools): no password.
+            # The login screen theme and wallpaper only pick a shipped preset or copy an image of the caller's own account
+            # (both validated in system_tools): no password.
             expected = ('auth_admin' if action.attrib['id'].endswith(('.locale-set', '.account-delete'))
-                        else 'yes' if action.attrib['id'].endswith('.sddm-set-wallpaper') else 'auth_admin_keep')
+                        else 'yes' if action.attrib['id'].endswith(('.sddm-set-wallpaper', '.sddm-set-theme')) else 'auth_admin_keep')
             self.assertEqual(action.findtext('defaults/allow_active'), expected)
             annotations={a.attrib['key']:a.text for a in action.findall('annotate')}
             self.assertEqual(annotations['org.freedesktop.policykit.exec.path'],'/usr/lib/windoesnot/system_tools.py')

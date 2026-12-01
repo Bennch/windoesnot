@@ -1868,5 +1868,6 @@ var strings = {
     "background.sddmBgTheme": "Theme background",
     "background.sddmBgDesktop": "Same as desktop wallpaper",
     "background.sddmBgCustom": "Own image …",
-    "background.sddmAnimation": "Animated background"
+    "background.sddmAnimation": "Animated background",
+    "background.sddmUnavailable": "Only available on an installed WinDoesNot."
 }
