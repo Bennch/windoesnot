@@ -1408,7 +1408,7 @@ PanelWindow {
 
     // Opens the graphics settings (the WinDoesNot Graphics app, "lact gui").
     function openGraphics() {
-        Qt.createQmlObject('import Quickshell.Io; Process { command: ["lact", "gui"]; running: true }', panelWindow)
+        Quickshell.execDetached(["setsid", "-f", "lact", "gui"])   // detached: an app window must not depend on the panel object
     }
 
     function reorderTrayIcons(fromIndex, toIndex) {
@@ -3403,6 +3403,13 @@ FloatingWindow {
         proc.running = true
     }
 
+    // Opens a program that stays open (an app window): detached and without a time limit. run() below has an
+    // 8 second deadline that kills the whole process group, which closed the Bluetooth and Network apps after 8 s.
+    function openApp(command) {
+        visible = false
+        Quickshell.execDetached(["setsid", "-f", "bash", "-c", command])
+    }
+
     function run(command) {
         var proc = Qt.createQmlObject('import Quickshell.Io; Process { }', quickSettingsContextMenu)
         proc.command = ["windoesnot-bounded", "8", "bash", "-c", command]
@@ -3417,16 +3424,13 @@ FloatingWindow {
             run("state=$(nmcli radio wifi); nmcli radio wifi $([ \"$state\" = enabled ] && echo off || echo on)")
         } else if (kind === "openBluetooth") {
             // The Bluetooth app itself (like Network), not the quick panel.
-            visible = false
-            run("windoesnot-open-bluetooth")
+            openApp("windoesnot-open-bluetooth")
         } else if (kind === "openFirewall") {
             // Network app, directly on its Firewall page.
-            visible = false
-            run("windoesnot-open-network --page firewall")
+            openApp("windoesnot-open-network --page firewall")
         } else if (kind === "openNetwork") {
             // Opens the Network app itself, not the quick panel.
-            visible = false
-            run("windoesnot-open-network")
+            openApp("windoesnot-open-network")
         } else if (kind === "weatherSettings") {
             // Settings > Apps, scrolled to the weather switch; same hand-over as the calendar settings
             visible = false
@@ -3441,7 +3445,7 @@ FloatingWindow {
         } else if (kind === "openAudio") {
             // The WinDoesNot audio app (the EasyEffects fork, binary "easyeffects"), the same one the audio panel opens
             visible = false
-            run("exec easyeffects")
+            openApp("exec easyeffects")
         } else if (kind === "openGraphics") {
             visible = false
             panelWindow.openGraphics()
