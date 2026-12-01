@@ -1,0 +1,210 @@
+diff --git a/src/resources/style.css b/src/resources/style.css
+index 4e8aed9..e095aef 100644
+--- a/src/resources/style.css
++++ b/src/resources/style.css
+@@ -388,3 +388,11 @@ rubberband {
+ .toolbar.no-bottom-padding {
+   padding-bottom: 0px;
+ }
++
++/* WinDoesNot command bar and search field */
++.wdn-command-bar { padding: 2px 8px; }
++.wdn-command-bar { border-bottom: 1px solid alpha(currentColor, 0.1); }
++.wdn-command-bar button { min-height: 32px; min-width: 32px; }
++.nautilus-pathbar, .wdn-search { min-height: 36px; }
++.wdn-search { border-radius: 9px; background-color: color-mix(in srgb, currentColor 10%, transparent); padding: 0 10px; margin: 0; }
++.wdn-search:checked { background-color: color-mix(in srgb, currentColor 18%, transparent); }
+diff --git a/src/resources/ui/nautilus-toolbar.blp b/src/resources/ui/nautilus-toolbar.blp
+index e69f5ef..b6f2d19 100644
+--- a/src/resources/ui/nautilus-toolbar.blp
++++ b/src/resources/ui/nautilus-toolbar.blp
+@@ -52,13 +52,33 @@ template $NautilusToolbar: Adw.Bin {
+         hhomogeneous: true;
+         transition-type: crossfade;
+ 
++        /* WinDoesNot: a search field look-alike (the real search opens in the path bar, as before). */
+         ToggleButton search_button {
++          styles [
++            "wdn-search",
++          ]
++
+           tooltip-text: _("Search Current Folder");
+           halign: center;
+           valign: center;
++          width-request: 220;
+           action-name: "slot.search-visible";
+-          icon-name: "nautilus-folder-search-symbolic";
+           active: bind template.window-slot as <$NautilusWindowSlot>.search-visible;
++
++          child: Box {
++            spacing: 8;
++
++            Image {
++              icon-name: "edit-find-symbolic";
++            }
++
++            Label {
++              label: _("Search");
++              hexpand: true;
++              xalign: 0;
++              opacity: 0.7;
++            }
++          };
+         }
+ 
+         Adw.Bin search_button_placeholder {}
+diff --git a/src/resources/ui/nautilus-window.blp b/src/resources/ui/nautilus-window.blp
+index a955814..c2928c9 100644
+--- a/src/resources/ui/nautilus-window.blp
++++ b/src/resources/ui/nautilus-window.blp
+@@ -184,17 +184,130 @@ template $NautilusWindow: Adw.ApplicationWindow {
+           };
+ 
+           content: Adw.ToolbarView {
++            [top]
++            Adw.TabBar tab_bar {
++              view: tab_view;
++              autohide: false;
++              expand-tabs: false;
++
++              [end]
++              Button {
++                styles [
++                  "flat",
++                ]
++
++                icon-name: "list-add-symbolic";
++                tooltip-text: _("New Tab");
++                action-name: "win.new-tab";
++                focus-on-click: false;
++              }
++            }
++
+             [top]
+             $NautilusToolbar toolbar {
+-              show-view-controls: true;
++              show-view-controls: false;
+               show-history-controls: true;
+               sidebar-button-active: bind split_view.show-sidebar bidirectional;
+               window-slot: bind template.active-slot;
+             }
+ 
++
++            /* WinDoesNot: command bar like the Windows Explorer's (New, cut/copy/paste, rename, delete, sort, view). */
+             [top]
+-            Adw.TabBar tab_bar {
+-              view: tab_view;
++            Box command_bar {
++              styles [
++                "toolbar",
++                "wdn-command-bar",
++              ]
++
++              spacing: 2;
++
++              MenuButton {
++                styles [
++                  "flat",
++                ]
++
++                tooltip-text: _("New");
++                focus-on-click: false;
++                always-show-arrow: true;
++                menu-model: wdn_new_menu;
++
++                child: Adw.ButtonContent {
++                  icon-name: "list-add-symbolic";
++                  label: _("New");
++                };
++              }
++
++              Separator {
++                orientation: vertical;
++                margin-top: 6;
++                margin-bottom: 6;
++                margin-start: 6;
++                margin-end: 6;
++              }
++
++              Button {
++                styles [
++                  "flat",
++                ]
++
++                icon-name: "edit-cut-symbolic";
++                tooltip-text: _("Cut");
++                action-name: "view.cut";
++                focus-on-click: false;
++              }
++
++              Button {
++                styles [
++                  "flat",
++                ]
++
++                icon-name: "edit-copy-symbolic";
++                tooltip-text: _("Copy");
++                action-name: "view.copy";
++                focus-on-click: false;
++              }
++
++              Button {
++                styles [
++                  "flat",
++                ]
++
++                icon-name: "edit-paste-symbolic";
++                tooltip-text: _("Paste");
++                action-name: "view.paste";
++                focus-on-click: false;
++              }
++
++              Button {
++                styles [
++                  "flat",
++                ]
++
++                icon-name: "document-edit-symbolic";
++                tooltip-text: _("Rename");
++                action-name: "view.rename";
++                focus-on-click: false;
++              }
++
++              Button {
++                styles [
++                  "flat",
++                ]
++
++                icon-name: "user-trash-symbolic";
++                tooltip-text: _("Move to Trash");
++                action-name: "view.move-to-trash";
++                focus-on-click: false;
++              }
++
++              Box {
++                hexpand: true;
++              }
++
++              $NautilusViewControls {
++                window-slot: bind template.active-slot;
++              }
+             }
+ 
+             content: Adw.TabView tab_view {
+@@ -252,6 +365,16 @@ template $NautilusWindow: Adw.ApplicationWindow {
+       action_bar.revealed: true;
+       progress_indicator.popover-position: 2;
+       tab_bar.visible: false;
++      command_bar.visible: false;
++    }
++  }
++}
++
++menu wdn_new_menu {
++  section {
++    item {
++      label: _("New Folder");
++      action: "view.new-folder";
+     }
+   }
+ }
