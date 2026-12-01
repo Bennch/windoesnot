@@ -3,8 +3,7 @@
   "releases": [
     {
       "version": "0.1.0-34",
-      "date": "unreleased",
-      "unreleased": true,
+      "date": "2026-12-01",
       "de": [
         "Task-Manager: App-Verlauf, Autostart, Benutzer, Details und Dienste; Datenträger, Netzwerk, GPU und Akku in der Leistungsansicht sowie sichere Aktionen für Prozesse und Dienste.",
         "CachyOS-Wiederherstellungsabbild auf der ESP nach UEFI-Installationen.",
