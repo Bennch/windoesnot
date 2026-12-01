@@ -4,8 +4,9 @@ import json
 from pathlib import Path
 import re
 
-SOURCES = ('offline', 'flatpak', 'repo', 'aur', 'webapp', 'link')
+SOURCES = ('offline', 'flatpak', 'repo', 'aur', 'webapp', 'link', 'winget')
 # https only, plain host and path: no credentials, ports, queries or fragments, no shell metacharacters.
+WINGET_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]{1,80}')
 WEBAPP_URL = re.compile(r'https://([a-z0-9-]+\.)+[a-z]{2,}(/[A-Za-z0-9._~%/-]*)?')
 # Extra Flatpak remotes: name and .flatpakrepo URL come only from the catalogue's fixed allowlist.
 REMOTE_NAME = re.compile(r'[a-z][a-z0-9-]*')
@@ -49,6 +50,8 @@ def load_catalog(path):
                 raise ValueError('Invalid Flatpak ID')
             if source == 'aur' and not re.fullmatch(r'[a-z0-9][a-z0-9@._+-]*', app.get('aur_package', '')):
                 raise ValueError('Invalid AUR package')
+            if source == 'winget' and not WINGET_ID.fullmatch(app.get('winget_id', '')):
+                raise ValueError('Windows application without a valid winget id')
             if source in ('webapp', 'link') and not WEBAPP_URL.fullmatch(app.get('url', '')):
                 raise ValueError('Invalid web app URL')
             if source == 'repo' and not app.get('repo_packages'):
@@ -114,6 +117,8 @@ def pending_reference(app):
         return source, [app['aur_package']]
     if source == 'repo':
         return source, list(app['repo_packages'])
+    if source == 'winget':
+        return source, [app['winget_id']]
     if source in ('webapp', 'link'):
         return source, [app['url']]
     raise ValueError('Not a deferred application')

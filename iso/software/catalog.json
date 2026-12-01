@@ -70,6 +70,13 @@
         "de": "Streaming",
         "en": "Streaming"
       }
+    },
+    {
+      "id": "windows",
+      "name": {
+        "de": "Windows-Programme",
+        "en": "Windows programs"
+      }
     }
   ],
   "profiles": [
@@ -2089,6 +2096,54 @@
       "repo_packages": [
         "kotlin"
       ]
+    },
+    {
+      "id": "win-office",
+      "name": {
+        "de": "Microsoft Office (Testversion)",
+        "en": "Microsoft Office (trial)"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Word, Excel und PowerPoint. Läuft im Windows-Modus, die Testversion richtest du danach mit deinem Konto ein.",
+        "en": "Word, Excel and PowerPoint. Runs in Windows mode; set up the trial with your account afterwards."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Microsoft.Office"
+    },
+    {
+      "id": "win-adobe-cc",
+      "name": {
+        "de": "Adobe Creative Cloud (Photoshop und mehr)",
+        "en": "Adobe Creative Cloud (Photoshop and more)"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Die Adobe-App für Photoshop, Premiere und Co. Nach der Installation meldest du dich an und startest die Testversion.",
+        "en": "The Adobe app for Photoshop, Premiere and more. Sign in afterwards to start the trial."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Adobe.CreativeCloud"
+    },
+    {
+      "id": "win-teams",
+      "name": {
+        "de": "Microsoft Teams",
+        "en": "Microsoft Teams"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Besprechungen und Chat für Arbeit und Schule. Läuft im Windows-Modus.",
+        "en": "Meetings and chat for work and school. Runs in Windows mode."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Microsoft.Teams"
     }
   ],
   "flatpak_remotes": {
