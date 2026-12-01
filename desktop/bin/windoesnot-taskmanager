@@ -148,7 +148,16 @@ def table_context(view, label, x, y):
     popover.set_child(box)
     popover.set_parent(label)
     popover.set_pointing_to(Gdk.Rectangle(int(x), int(y), 1, 1))
-    popover.connect('closed', lambda widget: GLib.idle_add(widget.unparent))
+    # While the menu is open the table keeps its rows: rebuilding the list (every 500 ms) removed the cell the menu hangs on
+    # and closed the menu after a second. Updates that arrive meanwhile are applied when the menu closes.
+    view._tm_menu_open = True
+    def closed(widget):
+        view._tm_menu_open = False
+        pending = getattr(view, '_tm_pending', None)
+        view._tm_pending = None
+        if pending is not None: update_table(view, pending)
+        GLib.idle_add(widget.unparent)
+    popover.connect('closed', closed)
     popover.popup()
 
 
@@ -158,6 +167,9 @@ def table_selected(view):
 
 
 def update_table(view, records):
+    if getattr(view, '_tm_menu_open', False):
+        view._tm_pending = records
+        return
     selected = view._tm_selection.get_selected_item()
     key = selected.key if selected else None
     store = view._tm_store
