@@ -78,6 +78,12 @@ with tempfile.TemporaryDirectory() as tmp:
     windowed = tm.Sampler(fake, uid=ME, own_pid=500, clock=lambda: 1.0, page_size=4096, users={ME: 'me', 0: 'root'}, app_dirs=[apps])
     windowed.window_pids = lambda: {701}
     assert {g['key']: g for g in windowed.sample()['groups']}['pid:700']['category'] == 'apps'
+    # The window's title names the app instead of the interpreter ("python3"); a desktop entry for the window class wins over the title.
+    windowed.window_info = lambda: {701: ('me.example.Tool', 'Task-Manager')}
+    assert {g['key']: g for g in windowed.sample()['groups']}['pid:700']['name'] == 'Task-Manager'
+    windowed.window_info = lambda: {701: ('org.mozilla.firefox', 'Some page')}
+    assert {g['key']: g for g in windowed.sample()['groups']}['pid:700']['name'] == 'Firefox'
+    assert 'pid:2' not in windowed.history and not any(k.startswith('pid:2') and v['name'] == 'kthreadd' for k, v in windowed.history.items()), 'kernel threads stay out of the app history'
     assert tm.Sampler(fake, uid=ME, own_pid=500, clock=lambda: 1.0, page_size=4096).window_pids() == set(), 'no hyprctl calls for a fake /proc'
 
     # second sample: 1000 more jiffies in total; firefox gets +100 and +40 ticks

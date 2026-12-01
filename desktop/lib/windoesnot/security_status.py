@@ -150,7 +150,7 @@ def check_encryption(root):
     sys_block = Path(root) / 'sys/class/block'
     if not (sys_block / name).exists():
         return item('encryption', 'unknown', 'unknown')
-    return item('encryption', 'ok', 'luks') if _is_crypt(sys_block, name) else item('encryption', 'bad', 'none')
+    return item('encryption', 'ok', 'luks') if _is_crypt(sys_block, name) else item('encryption', 'warn', 'none')
 
 
 def check_secure_boot(root):

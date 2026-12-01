@@ -324,19 +324,34 @@ class Sampler:
                     return match.group(1)
         return None
 
-    def window_pids(self):
-        """PIDs that own a window in the running Hyprland session (read-only `hyprctl clients -j`, cached for two seconds)."""
-        if self.root != Path('/proc') or self.sys_root != Path('/sys'): return set()
+    def window_info(self):
+        """{pid: (class, title)} of mapped windows in the running Hyprland session (read-only `hyprctl clients -j`, cached for two seconds)."""
+        if self.root != Path('/proc') or self.sys_root != Path('/sys'): return {}
         now = self.clock()
         cached = getattr(self, '_window_cache', None)
         if cached and now - cached[0] < 2: return cached[1]
-        pids = set()
+        info = {}
         try:
             out = subprocess.run(['hyprctl', 'clients', '-j'], capture_output=True, text=True, timeout=2, check=False).stdout
-            pids = {int(c['pid']) for c in json.loads(out) if c.get('mapped', True) and int(c.get('pid', 0)) > 0}
+            for c in json.loads(out):
+                if c.get('mapped', True) and int(c.get('pid', 0)) > 0:
+                    info.setdefault(int(c['pid']), (str(c.get('class') or ''), str(c.get('title') or '')))
         except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError): pass
-        self._window_cache = (now, pids)
-        return pids
+        self._window_cache = (now, info)
+        return info
+
+    def window_pids(self):
+        return set(self.window_info())
+
+    def window_label(self, group, info):
+        """Readable app name for a group that owns a window: desktop entry of the window class, else the window title."""
+        for pid in group['pids']:
+            if pid in info:
+                cls, title = info[pid]
+                for key in (cls, cls.lower()):
+                    if key in self.apps: return self.apps[key]
+                return (title or cls or group['name'], '')
+        return None
 
     def group_key(self, proc, table):
         scope = self.app_scope(proc['cgroup'])
@@ -376,8 +391,9 @@ class Sampler:
         for proc in procs.values():
             key, fallback = self.group_key(proc, procs)
             group = groups.setdefault(key, {'key': key, 'name': fallback, 'icon': '', 'pids': [], 'states': [], 'cpu': 0.0, 'cpu_ticks': 0, 'memory': 0,
-                                            'disk': 0.0, 'category': proc['category'], 'user': proc['user'], 'own': proc['uid'] == self.uid})
+                                            'disk': 0.0, 'category': proc['category'], 'user': proc['user'], 'own': proc['uid'] == self.uid, 'kernel': True})
             group['pids'].append(proc['pid'])
+            group['kernel'] = group['kernel'] and proc['kernel']
             group['states'].append(proc['state'])
             group['cpu'] += proc['cpu']
             if previous:
@@ -386,8 +402,13 @@ class Sampler:
             group['disk'] += proc['disk']
             proc['group'] = key
         windows = self.window_pids()
+        window_info = self.window_info()
         for group in groups.values():
-            if windows.intersection(group['pids']): group['category'] = 'apps'
+            if windows.intersection(group['pids']):
+                group['category'] = 'apps'
+                if group['key'].startswith('pid:'):
+                    label = self.window_label(group, window_info)
+                    if label: group['name'], group['icon'] = label[0], label[1] or group['icon']
         for key, group in groups.items():
             if key.startswith('app:'):
                 parts = key[4:].split('-')  # launcher prefixes ("hyprland-", "flatpak-") are dropped until a .desktop id matches
@@ -400,6 +421,10 @@ class Sampler:
             group['pids'].sort()
             states = group.pop('states')
             group['status'] = 'stopped' if all(state in ('T', 't') for state in states) else 'zombie' if all(state in ('Z', 'X') for state in states) else 'running'
+            kernel_only = group.pop('kernel')
+            if kernel_only or not (group['own'] or group['category'] == 'apps'):  # app history: the user's own programs, no kernel threads or system daemons
+                del group['cpu_ticks']
+                continue
             item = self.history.setdefault(key, {'cpu_seconds': 0.0, 'disk_bytes': 0.0, 'name': group['name'],
                                                  'category': group['category']})
             item['name'] = group['name']

@@ -105,8 +105,12 @@ def table(columns):
             label = Gtk.Label(xalign=1 if numeric else 0, ellipsize=Pango.EllipsizeMode.END,
                               margin_start=8, margin_end=8, margin_top=5, margin_bottom=5)
             label.set_hexpand(True)
+            click = Gtk.GestureClick(button=3)
+            click.connect('pressed', lambda _gesture, _n, x, y, label=label: table_context(view, label, x, y))
+            label.add_controller(click)
             item.set_child(label)
         def bind(_factory, item, display=display):
+            item.get_child()._tm_item = item
             item.get_child().set_text(str(display(item.get_item().record)))
         factory.connect('setup', setup); factory.connect('bind', bind)
         column = Gtk.ColumnViewColumn(title=title, factory=factory, resizable=True, fixed_width=width)
@@ -125,6 +129,27 @@ def table(columns):
     scroll.set_child(view)
     view._tm_store, view._tm_selection = store, selection
     return scroll, view
+
+
+def table_context(view, label, x, y):
+    """Right click in a table: select the row under the pointer, then offer its actions where the pointer is."""
+    item = getattr(label, '_tm_item', None)
+    builder = getattr(view, '_tm_context', None)
+    if item is None or builder is None: return
+    view._tm_selection.set_selected(item.get_position())
+    entries = builder(item.get_item().record)
+    if not entries: return
+    popover = Gtk.Popover()
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_top=5, margin_bottom=5, margin_start=5, margin_end=5)
+    for text, callback in entries:
+        button = Gtk.Button(label=text, halign=Gtk.Align.FILL)
+        button.connect('clicked', lambda _button, action=callback: (popover.popdown(), action()))
+        box.append(button)
+    popover.set_child(box)
+    popover.set_parent(label)
+    popover.set_pointing_to(Gdk.Rectangle(int(x), int(y), 1, 1))
+    popover.connect('closed', lambda widget: GLib.idle_add(widget.unparent))
+    popover.popup()
 
 
 def table_selected(view):
@@ -463,6 +488,7 @@ class Window(Adw.ApplicationWindow):
             self.startup_button.set_sensitive(bool(entry))
             if entry: self.startup_button.set_label(tr('Deaktivieren', 'Disable') if entry['enabled'] else tr('Aktivieren', 'Enable'))
         self.startup_list._tm_selection.connect('notify::selected-item', startup_selected)
+        self.startup_list._tm_context = lambda entry: [(tr('Deaktivieren', 'Disable') if entry['enabled'] else tr('Aktivieren', 'Enable'), self.toggle_startup)]
         self.startup_entries = []
         GLib.idle_add(self.load_startup)
         return page
@@ -498,6 +524,7 @@ class Window(Adw.ApplicationWindow):
             tr('Sitzung abmelden', 'Sign out session'), self.sign_out_session)
         self.signout_button.set_sensitive(False)
         self.users_list._tm_selection.connect('notify::selected-item', self.user_selected)
+        self.users_list._tm_context = lambda record: [(tr('Sitzung abmelden', 'Sign out session'), self.sign_out_session)] if record.get('sessions') else []
         self.expanded_users = set()
         self.users_list.connect('activate', self.toggle_user)
         self.sessions = []
@@ -566,8 +593,11 @@ class Window(Adw.ApplicationWindow):
 
     def confirm_action(self, title, description, callback):
         dialog = Gtk.Dialog(title=title, transient_for=self, modal=True)
-        dialog.get_content_area().append(Gtk.Label(label=description, wrap=True, margin_top=12, margin_bottom=12,
-                                                    margin_start=12, margin_end=12))
+        heading = Gtk.Label(label=title, wrap=True, xalign=0, margin_top=14, margin_start=14, margin_end=14)
+        heading.add_css_class('title-4')
+        dialog.get_content_area().append(heading)
+        dialog.get_content_area().append(Gtk.Label(label=description, wrap=True, xalign=0, margin_top=8, margin_bottom=14,
+                                                    margin_start=14, margin_end=14))
         dialog.add_button(tr('Abbrechen', 'Cancel'), Gtk.ResponseType.CANCEL)
         dialog.add_button(tr('Bestätigen', 'Confirm'), Gtk.ResponseType.OK)
         def response(_, code):
@@ -623,6 +653,14 @@ class Window(Adw.ApplicationWindow):
             button = Gtk.Button(label=label); button.connect('clicked', callback); bar.append(button); self.detail_buttons.append(button)
         for button in self.detail_buttons: button.set_sensitive(False)
         self.details_list._tm_selection.connect('notify::selected-item', lambda *_: [b.set_sensitive(bool(table_selected(self.details_list))) for b in self.detail_buttons])
+        self.details_list._tm_context = lambda proc: [
+            (tr('Prozess beenden', 'End process'), self.end_detail),
+            (tr('Prozessbaum beenden', 'End process tree'), self.end_detail_tree),
+            (tr('Priorität', 'Priority'), self.priority_dialog),
+            (tr('I/O-Priorität', 'I/O priority'), self.io_priority_dialog),
+            (tr('Prozessorzuordnung', 'CPU affinity'), self.affinity_dialog),
+            (tr('Befehlszeile kopieren', 'Copy command line'), lambda *_: Gdk.Display.get_default().get_clipboard().set_text(proc['command'])),
+            (tr('Dateispeicherort öffnen', 'Open file location'), lambda *_: self.open_location(proc))]
         self.kernel_toggle = Gtk.CheckButton(label=tr('Kernel-Threads anzeigen', 'Show kernel threads'))
         self.kernel_toggle.connect('toggled', lambda *_: self.update_details(self.snapshot) if self.snapshot else None)
         bar.append(self.kernel_toggle)
@@ -745,6 +783,11 @@ class Window(Adw.ApplicationWindow):
         journal = Gtk.Button(label=tr('Journal öffnen', 'Open journal'))
         journal.connect('clicked', self.open_journal); journal.set_sensitive(False); self.service_buttons.append(journal); actions.append(journal)
         self.services_list._tm_selection.connect('notify::selected-item', lambda *_: [b.set_sensitive(bool(table_selected(self.services_list))) for b in self.service_buttons])
+        self.services_list._tm_context = lambda service: [
+            (label, lambda *_, verb=verb: self.control_service(None, verb))
+            for verb, label in (('start', tr('Starten', 'Start')), ('stop', tr('Stoppen', 'Stop')), ('restart', tr('Neu starten', 'Restart')),
+                                ('enable', tr('Aktivieren', 'Enable')), ('disable', tr('Deaktivieren', 'Disable')))
+        ] + [(tr('Journal öffnen', 'Open journal'), self.open_journal)]
         page.prepend(actions)
         self.services = []
         GLib.idle_add(self.load_services)
@@ -786,7 +829,11 @@ class Window(Adw.ApplicationWindow):
                                             timeout=30, check=False)
                     GLib.idle_add(self.privileged_done, result.stderr.strip() or tr('Aktion abgeschlossen', 'Action completed'), self.load_services)
                 threading.Thread(target=work, daemon=True).start()
-        self.confirm_action(tr('Dienst steuern?', 'Control service?'), f"{verb} {item['name']}", action)
+        sentence = {'start': tr('Dienst {} starten?', 'Start service {}?'), 'stop': tr('Dienst {} stoppen?', 'Stop service {}?'),
+                    'restart': tr('Dienst {} neu starten?', 'Restart service {}?'),
+                    'enable': tr('Dienst {} beim Start aktivieren?', 'Enable service {} at startup?'),
+                    'disable': tr('Dienst {} beim Start deaktivieren?', 'Disable service {} at startup?')}.get(verb, '{}')
+        self.confirm_action(tr('Dienst steuern', 'Control service'), sentence.format(item['name']), action)
 
     def run_task_dialog(self, *_):
         dialog = Gtk.Dialog(title=tr('Neuen Task starten', 'Run new task'), transient_for=self, modal=True)

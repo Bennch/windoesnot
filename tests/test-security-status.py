@@ -104,7 +104,7 @@ class SecurityStatus(unittest.TestCase):
         (self.root / 'dev/nvme0n1p2').write_text('')
         (self.root / 'sys/class/block/nvme0n1p2').mkdir(parents=True)
         self._mounts('/dev/nvme0n1p2')
-        self.assertEqual(sec.check_encryption(self.root), {'id': 'encryption', 'state': 'bad', 'detail': 'none'})
+        self.assertEqual(sec.check_encryption(self.root), {'id': 'encryption', 'state': 'warn', 'detail': 'none'})
         # overlay / tmpfs root (live session): not a block device, so unknown
         self._mounts('airootfs')
         self.assertEqual(sec.check_encryption(self.root)['state'], 'unknown')

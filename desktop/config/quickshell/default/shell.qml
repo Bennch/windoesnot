@@ -7865,7 +7865,7 @@ FloatingWindow {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: settingsMenu.uiLanguage === "en" ? "Hidden Windows" : "Versteckte Fenster"
                     font.pixelSize: UiI.UiScale.px(11)
-                    color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
+                    color: settingsMenu.darkMode ? "#a0a0a0" : "#6e6e6e"
                 }
             }
 
@@ -7878,7 +7878,7 @@ FloatingWindow {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
                     text: settingsMenu.uiLanguage === "en" ? "No hidden windows" : "Keine versteckten Fenster"
                     font.pixelSize: UiI.UiScale.px(13)
-                    color: settingsMenu.darkMode ? "#555" : "#6e6e6e"
+                    color: settingsMenu.darkMode ? "#a0a0a0" : "#6e6e6e"
                 }
             }
 
