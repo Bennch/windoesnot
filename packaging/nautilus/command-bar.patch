@@ -72,7 +72,7 @@ index 8caa927..5c68cbf 100644
  
  static gboolean
 diff --git a/src/nautilus-window.c b/src/nautilus-window.c
-index 4ca67af..24638af 100644
+index 4ca67af..8ea4132 100644
 --- a/src/nautilus-window.c
 +++ b/src/nautilus-window.c
 @@ -99,6 +99,9 @@ struct _NautilusWindow
@@ -141,7 +141,7 @@ index 4ca67af..24638af 100644
 +{
 +    AdwOverlaySplitView *split = ADW_OVERLAY_SPLIT_VIEW (window->split_view);
 +
-+    width = CLAMP (width, 160, 520);
++    width = CLAMP (width, 120, MAX (240, (int) (gtk_widget_get_width (GTK_WIDGET (window)) * 0.6)));
 +    adw_overlay_split_view_set_sidebar_width_unit (split, ADW_LENGTH_UNIT_PX);
 +    adw_overlay_split_view_set_min_sidebar_width (split, width);
 +    adw_overlay_split_view_set_max_sidebar_width (split, width);
@@ -235,7 +235,7 @@ index 4ca67af..24638af 100644
      gtk_widget_class_bind_template_callback (wclass, tab_view_page_attached_cb);
      gtk_widget_class_bind_template_callback (wclass, tab_view_page_detached_cb);
 diff --git a/src/resources/style.css b/src/resources/style.css
-index 4e8aed9..1c875a6 100644
+index 4e8aed9..8fc28d5 100644
 --- a/src/resources/style.css
 +++ b/src/resources/style.css
 @@ -388,3 +388,16 @@ rubberband {
@@ -249,7 +249,7 @@ index 4e8aed9..1c875a6 100644
 +.wdn-command-bar button { min-height: 32px; min-width: 32px; }
 +
 +/* tab strip: sidebar-coloured bar, the active tab uses the view colour and reaches 2px down like a register tab */
-+.wdn-tabstrip { background-color: @sidebar_bg_color; padding: 5px 6px 0 6px; border-radius: 0; }
++.wdn-tabstrip { background-color: color-mix(in srgb, currentColor 9%, @window_bg_color); padding: 5px 6px 0 6px; border-radius: 0; }
 +.wdn-tabstrip tabbar, .wdn-tabstrip tabbar > revealer > box, .wdn-tabstrip tabbar .box { background: none; box-shadow: none; border: none; }
 +.wdn-tabstrip tabbar tab { background: none; border-radius: 8px 8px 0 0; margin: 0 1px; padding-bottom: 2px; }
 +.wdn-tabstrip tabbar tab:selected { background-color: @view_bg_color; }
