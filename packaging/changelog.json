@@ -57,7 +57,7 @@
         "Start-Wiederherstellung (UEFI mit systemd-boot): Schlägt der Start mehrfach fehl, startet die Wiederherstellung mit einer Auswahl für frühere Versionen. Abschaltbar mit /etc/windoesnot/boot-recovery.disabled.",
         "Tray: Bluetooth-, Netzwerk-, Firewall- und Audio-App blieben nach dem Öffnen aus dem Tray-Menü nur 8 Sekunden offen; jetzt bleiben sie offen.",
         "Einstellungen > Apps: Die Standard-Apps zeigen die Programmnamen in deiner Sprache.",
-        "Anmeldebildschirm: neues Layout „Dämmerung“ (große Uhr, runder Avatar, Passwort-Pille), auswählbar unter Einstellungen > Hintergrund.",
+        "Anmeldebildschirm (Einstellungen > Hintergrund): drei Themes (Cinder mit Animations-Schalter, Dämmerung, Silent). Nach dem Klick auf ein Theme erscheinen seine Optionen: Hintergrund des Themes, wie Desktop-Hintergrund oder eigenes Bild (ohne Passwortabfrage). Die Cinder-Vorschau ist animiert.",
         "Tray: Der Windows-Modus-Eintrag lässt sich wie die anderen Widgets ausblenden (Einstellungen > Apps). Neue Symbole für Windows-Modus und Controller.",
         "Druck-Taste: Erscheint die Aufnahme-Oberfläche nicht (zum Beispiel weil ein Spiel den Grafikspeicher füllt), speichert sie nach 8 Sekunden einen normalen Screenshot.",
         "Store: öffnet schneller; Rechtsklick auf eine App zeigt Infos und Knöpfe ohne lange Wartezeit."
@@ -114,7 +114,7 @@
         "Start-up recovery (UEFI with systemd-boot): if starting fails repeatedly, recovery starts with a choice of earlier versions. Can be switched off with /etc/windoesnot/boot-recovery.disabled.",
         "Tray: the Bluetooth, Network, Firewall and Audio apps closed after 8 seconds when opened from the tray menu; they now stay open.",
         "Settings > Apps: the default apps show program names in your language.",
-        "Login screen: new layout \"Dusk\" (large clock, round avatar, password pill), selectable under Settings > Background.",
+        "Login screen (Settings > Background): three themes (Cinder with an animation switch, Dusk, Silent). Clicking a theme shows its options: theme background, same as the desktop wallpaper, or your own image (no password prompt). The Cinder preview is animated.",
         "Tray: the Windows mode entry can be hidden like the other widgets (Settings > Apps). New icons for Windows mode and the controller.",
         "Print key: when the capture overlay does not appear (for example because a game fills the graphics memory), it saves a plain screenshot after 8 seconds.",
         "Store: opens faster; right-clicking an app shows its info and buttons without a long wait."

@@ -672,11 +672,11 @@ def sddm_wallpaper_status():
         if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
             raise ValueError('Invalid wallpaper state')
         state = json.loads(SDDM_WALLPAPER_STATE.read_text())
-        if state.get('mode') in ('desktop', 'custom'):
+        if state.get('mode') in ('theme', 'desktop', 'custom'):
             return {'wallpaperMode': state['mode'], 'wallpaperName': state.get('name', '')}
     except (OSError, ValueError, TypeError):
         pass
-    return {'wallpaperMode': 'desktop', 'wallpaperName': ''}
+    return {'wallpaperMode': 'theme', 'wallpaperName': ''}
 
 
 def sddm_root_encrypted():
@@ -728,9 +728,24 @@ def sddm_open_image(path, account):
     return fd
 
 
+def sddm_clear_wallpaper():
+    """Back to the theme's own background: remember the mode and drop the greeter switch."""
+    SDDM_WALLPAPER_DIR.mkdir(parents=True, exist_ok=True, mode=0o755)
+    if SDDM_WALLPAPER_DIR.is_symlink():
+        raise ValueError('Invalid wallpaper directory')
+    atomic_write(SDDM_WALLPAPER_STATE, json.dumps({'mode': 'theme', 'name': ''}) + '\n')
+    os.chmod(SDDM_WALLPAPER_STATE, 0o644)
+    config = SDDM_THEMES_DIR / 'windoesnot/theme.conf.user'
+    if config.is_file():
+        atomic_write(config, re.sub(r'(?m)^LoginWallpaper=.*\n?', '', config.read_text()))
+    return {'reboot': False}
+
+
 def sddm_set_wallpaper(payload):
     account = shell_account()
     mode = payload['mode']
+    if mode == 'theme':
+        return sddm_clear_wallpaper()
     source = sddm_wallpaper_source(account) if mode == 'desktop' else Path(payload['path'])
     if source is None:
         raise ValueError('No desktop wallpaper is configured')
@@ -781,10 +796,12 @@ def sddm_wallpaper_source(account):
             primary = data.get('primary_monitor')
     except (OSError, IndexError, ValueError, TypeError):
         pass
+    default = Path('/usr/share/backgrounds/windoesnot/windoesnot-fire.jpg')
+    default = default if default.is_file() else None  # a fresh install has no hyprpaper.conf yet: the shipped wallpaper is the desktop
     try:
         text = (Path(account.pw_dir) / '.config/hypr/hyprpaper.conf').read_text()
     except OSError:
-        return None
+        return default
     paths = {}
     for block in re.findall(r'wallpaper\s*\{([^}]*)\}', text):
         monitor = re.search(r'^\s*monitor\s*=\s*(\S+)\s*$', block, re.MULTILINE)
@@ -793,7 +810,7 @@ def sddm_wallpaper_source(account):
             paths[monitor.group(1)] = path.group(1)
     if primary and primary in paths:
         return Path(paths[primary])
-    return Path(next(iter(paths.values()))) if paths else None
+    return Path(next(iter(paths.values()))) if paths else default
 
 
 def sddm_sync_wallpaper(account, force=False):
@@ -834,7 +851,8 @@ def sddm_set_theme(payload):
         preset = payload['preset']
         base = (SDDM_THEMES_DIR / 'windoesnot/presets' / (preset + '.conf')).read_text()
         sddm_sync_wallpaper(account, force=True)
-        if (SDDM_WALLPAPER_DIR / 'current.jpg').is_file():
+        if (sddm_wallpaper_status()['wallpaperMode'] in ('desktop', 'custom')
+                and (SDDM_WALLPAPER_DIR / 'current.jpg').is_file()):
             base = base.replace('[General]\n', '[General]\nLoginWallpaper="true"\n', 1)
         if sddm_root_encrypted():
             base = base.replace('[General]\n', '[General]\nRootEncrypted="true"\n', 1)
@@ -850,7 +868,9 @@ def sddm_set_theme(payload):
         buffer = io.StringIO()
         merged.write(buffer)
         atomic_write(SDDM_THEMES_DIR / 'silentsddm/theme.conf.user', '; windoesnot-preset: default\n' + buffer.getvalue())
-        sddm_sync_wallpaper(account, force=True)
+        # SilentSDDM has no picture of its own: it always shows current.jpg (desktop wallpaper unless an own image is set).
+        if sddm_wallpaper_status()['wallpaperMode'] != 'custom' and sddm_wallpaper_source(account) is not None:
+            sddm_set_wallpaper({'mode': 'desktop'})
         link = SDDM_THEMES_DIR / 'silentsddm/backgrounds/current.jpg'
         if not link.is_symlink():
             link.parent.mkdir(parents=True, exist_ok=True)
@@ -1059,7 +1079,7 @@ def validate(action, payload):
             raise ValueError('Unsupported SDDM theme')
     elif action == 'sddm-set-wallpaper':
         mode = payload.get('mode')
-        if mode == 'desktop':
+        if mode in ('desktop', 'theme'):
             if set(payload) != {'mode'}:
                 raise ValueError('Invalid wallpaper request')
         elif mode == 'custom':

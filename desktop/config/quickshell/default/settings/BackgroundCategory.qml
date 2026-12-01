@@ -437,25 +437,14 @@ Item {
                 // Emit signal
                 wallpaperChanged(monitorName, wallpaperPath)
 
-                // Keep the SilentSDDM login-screen background mirroring the primary
-                // monitor's wallpaper. No-op (and no pkexec) if that theme was never
-                // set up: the cache directory only exists once sddm-set-theme created it.
-                if (settingsMenu && monitorName === settingsMenu.primaryMonitor) {
-                    sddmWallpaperSyncProc.command = ["bash", "-c",
-                        'test -d "$1" && cp -- "$2" "$1/current.jpg"', "_",
-                        "/var/lib/windoesnot/sddm-wallpaper", wallpaperPath]
-                    sddmWallpaperSyncProc.running = true
-                }
+                // "Like the desktop" follows the primary monitor's wallpaper (allowed without a password).
+                if (settingsMenu && monitorName === settingsMenu.primaryMonitor
+                        && sddmThemeSection.wallpaperMode === "desktop")
+                    sddmThemeSection.applyWallpaper("desktop", "")
 
                 tag = ""
             }
         }
-    }
-
-    Process {
-        id: sddmWallpaperSyncProc
-        command: ["bash", "-c", ""]
-        running: false
     }
 
     // Keep the established config path and syntax for existing user settings.
@@ -1124,18 +1113,47 @@ Item {
             width: parent.width
             spacing: 15
 
+            // Three themes; Cinder additionally has an animation on/off switch (presets cinder / cinder-still).
             property var sddmThemes: [
-                {theme: "windoesnot", preset: "cinder", label: Lang.get("background.sddmCinder", _lang)},
-                {theme: "windoesnot", preset: "cinder-still", label: Lang.get("background.sddmCinderStill", _lang)},
-                {theme: "windoesnot", preset: "fire", label: Lang.get("background.sddmFire", _lang)},
-                {theme: "windoesnot", preset: "glut-dunkel", label: Lang.get("background.sddmGlutDunkel", _lang)},
-                {theme: "windoesnot", preset: "dusk", label: Lang.get("background.sddmDusk", _lang)},
-                {theme: "silentsddm", preset: "default", label: Lang.get("background.sddmSilent", _lang)}
+                {id: "cinder", theme: "windoesnot", preset: "cinder", label: Lang.get("background.sddmCinder", _lang)},
+                {id: "dusk", theme: "windoesnot", preset: "dusk", label: Lang.get("background.sddmDusk", _lang)},
+                {id: "silent", theme: "silentsddm", preset: "default", label: Lang.get("background.sddmSilent", _lang)}
             ]
             property string currentTheme: "windoesnot"
             property string currentPreset: "cinder"
             property bool busy: false
             property string resultText: ""
+            property string wallpaperMode: "theme"
+            property string wallpaperName: ""
+            // Options (background, animation) only show for the theme that was clicked in this view.
+            property string openCard: ""
+            readonly property string currentCard: currentTheme === "silentsddm" ? "silent"
+                : (currentPreset === "dusk" ? "dusk" : "cinder")
+            function applyTheme(theme, preset) {
+                busy = true
+                resultText = ""
+                sddmThemeApplyProc.command = ["/usr/bin/pkexec", "--disable-internal-agent",
+                    "/usr/lib/windoesnot/system_tools.py", "sddm-set-theme",
+                    JSON.stringify({theme: theme, preset: preset})]
+                sddmThemeApplyProc.running = true
+            }
+            function applyWallpaper(mode, path) {
+                if (busy) return
+                busy = true
+                resultText = Lang.get("background.sddmApplying", _lang)
+                sddmWallpaperApplyProc.requestMode = mode
+                sddmWallpaperApplyProc.requestName = mode === "custom" ? path.split("/").pop() : ""
+                var args = mode === "custom" ? {mode: mode, path: path} : {mode: mode}
+                sddmWallpaperApplyProc.command = ["/usr/bin/pkexec", "--disable-internal-agent",
+                    "/usr/lib/windoesnot/system_tools.py", "sddm-set-wallpaper", JSON.stringify(args)]
+                sddmWallpaperApplyProc.running = true
+            }
+            function openCustomDialog() {
+                if (settingsMenu) settingsMenu.fileDialogOpen = true
+                sddmFileDialogProc.command = ["zenity", "--file-selection", "--title=" + Lang.get("background.sddmChoose", _lang),
+                    "--file-filter=Images | *.jpg *.jpeg *.png *.webp"]
+                sddmFileDialogProc.running = true
+            }
             // Theme/preset shown in the preview: the hovered button, else the active one.
             property string hoverTheme: ""
             property string hoverPreset: ""
@@ -1174,14 +1192,16 @@ Item {
                 border.color: root.dark ? "#4a4a4a" : "#c0c0c0"
                 border.width: 1
 
-                Image {
+                AnimatedImage {
                     anchors.fill: parent
                     anchors.margins: 1
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: false
+                    playing: true
                     source: "file:///usr/share/sddm/themes/" + sddmThemeSection.previewTheme
-                            + "/previews/" + sddmThemeSection.previewPreset + ".jpg"
+                            + "/previews/" + sddmThemeSection.previewPreset
+                            + (sddmThemeSection.previewPreset === "cinder" ? ".gif" : ".jpg")
                 }
             }
 
@@ -1193,14 +1213,14 @@ Item {
                     model: sddmThemeSection.sddmThemes
 
                     delegate: Rectangle {
-                        property bool isCurrent: modelData.theme === sddmThemeSection.currentTheme
-                                                  && modelData.preset === sddmThemeSection.currentPreset
+                        property bool isCurrent: modelData.id === sddmThemeSection.currentCard
+                        property bool isOpen: modelData.id === sddmThemeSection.openCard
                         width: Math.max(110, label.implicitWidth + 24)
                         height: 40
                         radius: 6
                         color: isCurrent ? root.accentColor : (root.dark ? "#2a2a2a" : "#f0f0f0")
-                        border.color: isCurrent ? root.accentColor : (root.dark ? "#4a4a4a" : "#c0c0c0")
-                        border.width: 1
+                        border.color: isOpen ? root.accentColor : (root.dark ? "#4a4a4a" : "#c0c0c0")
+                        border.width: isOpen ? 2 : 1
                         opacity: sddmThemeSection.busy ? 0.6 : 1.0
 
                         Behavior on color { ColorAnimation { duration: 150 } }
@@ -1229,16 +1249,87 @@ Item {
                                     sddmThemeSection.hoverTheme = ""
                             }
                             onClicked: {
+                                sddmThemeSection.openCard = modelData.id
                                 // Live ISO: system_tools rejects SDDM writes; installed sessions can apply presets.
-                                sddmThemeSection.busy = true
-                                sddmThemeSection.resultText = ""
-                                sddmThemeApplyProc.command = ["/usr/bin/pkexec", "--disable-internal-agent",
-                                    "/usr/lib/windoesnot/system_tools.py", "sddm-set-theme",
-                                    JSON.stringify({theme: modelData.theme, preset: modelData.preset})]
-                                sddmThemeApplyProc.running = true
+                                if (!isCurrent) sddmThemeSection.applyTheme(modelData.theme, modelData.preset)
                             }
                         }
                     }
+                }
+            }
+
+            // Options of the clicked (and active) theme: background source and, for Cinder, the animation.
+            Column {
+                width: parent.width
+                spacing: 10
+                visible: sddmThemeSection.openCard !== "" && sddmThemeSection.openCard === sddmThemeSection.currentCard
+
+                Text {
+                    text: Lang.get("background.sddmBgLabel", _lang)
+                    color: root.dark ? "#ccc" : "#1a1a1a"
+                    font.pixelSize: UiI.UiScale.px(13)
+                    font.bold: true
+                }
+
+                Flow {
+                    width: parent.width
+                    spacing: 10
+
+                    Repeater {
+                        model: [
+                            {mode: "theme", label: Lang.get("background.sddmBgTheme", _lang)},
+                            {mode: "desktop", label: Lang.get("background.sddmBgDesktop", _lang)},
+                            {mode: "custom", label: Lang.get("background.sddmBgCustom", _lang)}
+                        ].filter(function(o) { return !(o.mode === "theme" && sddmThemeSection.currentCard === "silent") })
+
+                        delegate: Rectangle {
+                            property bool active: modelData.mode === sddmThemeSection.wallpaperMode
+                                || (modelData.mode === "desktop" && sddmThemeSection.currentCard === "silent"
+                                    && sddmThemeSection.wallpaperMode === "theme")
+                            width: chip.implicitWidth + 26
+                            height: 36
+                            radius: 6
+                            color: active ? root.accentColor : (root.dark ? "#2a2a2a" : "#eeeeee")
+                            border.color: active ? root.accentColor : (root.dark ? "#4a4a4a" : "#c0c0c0")
+                            border.width: 1
+                            opacity: sddmThemeSection.busy ? 0.6 : 1.0
+                            Text {
+                                id: chip
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                color: active ? "#ffffff" : (root.dark ? "#ccc" : "#1a1a1a")
+                                font.pixelSize: UiI.UiScale.px(12)
+                                font.bold: active
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !sddmThemeSection.busy
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (modelData.mode === "custom") sddmThemeSection.openCustomDialog()
+                                    else if (!active) sddmThemeSection.applyWallpaper(modelData.mode, "")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    visible: sddmThemeSection.wallpaperMode === "custom" && sddmThemeSection.wallpaperName !== ""
+                    text: sddmThemeSection.wallpaperName
+                    color: "#888"
+                    font.pixelSize: UiI.UiScale.px(11)
+                    width: parent.width
+                    elide: Text.ElideMiddle
+                }
+
+                Tools.SystemToolsToggle {
+                    visible: sddmThemeSection.currentCard === "cinder"
+                    settingsMenu: root.settingsMenu
+                    text: Lang.get("background.sddmAnimation", _lang)
+                    checked: sddmThemeSection.currentPreset === "cinder"
+                    enabled: !sddmThemeSection.busy && sddmThemeSection.wallpaperMode === "theme"
+                    onToggled: sddmThemeSection.applyTheme("windoesnot", checked ? "cinder" : "cinder-still")
                 }
             }
 
@@ -1326,8 +1417,44 @@ Item {
                     var status = JSON.parse(sddmThemeStatusProc.accumulatedData)
                     sddmThemeSection.currentTheme = status.theme
                     sddmThemeSection.currentPreset = status.preset
+                    sddmThemeSection.wallpaperMode = status.wallpaperMode || "theme"
+                    sddmThemeSection.wallpaperName = status.wallpaperName || ""
                 } catch (e) {}
                 sddmThemeStatusProc.accumulatedData = ""
+            }
+        }
+    }
+
+    Process {
+        id: sddmFileDialogProc
+        running: false
+        property string selected: ""
+        stdout: SplitParser { onRead: function(data) { sddmFileDialogProc.selected += data } }
+        onRunningChanged: if (!running) {
+            if (settingsMenu) settingsMenu.fileDialogOpen = false
+            var path = selected.trim()
+            selected = ""
+            if (path) sddmThemeSection.applyWallpaper("custom", path)
+        }
+    }
+
+    // Changes only the login screen picture; the helper accepts just the user's own images, so there is no password prompt.
+    Process {
+        id: sddmWallpaperApplyProc
+        running: false
+        property string requestMode: "theme"
+        property string requestName: ""
+        stdout: StdioCollector { id: sddmWallpaperApplyOutput }
+        onExited: (code) => {
+            sddmThemeSection.busy = false
+            var ok = false
+            try { ok = JSON.parse(sddmWallpaperApplyOutput.text).ok === true } catch (e) {}
+            sddmThemeSection.resultText = ok ? Lang.get("background.sddmApplied", _lang)
+                : (code === 126 ? Lang.get("systemTools.cancelled", _lang) : Lang.get("systemTools.failed", _lang))
+            if (ok) {
+                sddmThemeSection.wallpaperMode = requestMode
+                sddmThemeSection.wallpaperName = requestName
+                sddmThemeStatusProc.running = true
             }
         }
     }

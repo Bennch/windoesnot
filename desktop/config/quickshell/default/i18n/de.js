@@ -865,7 +865,7 @@ var strings = {
     "background.selectMonitor": "Wähle einen Monitor aus, um das Hintergrundbild festzulegen",
     "background.selectWallpaper": "Hintergrundbild auswählen",
     "background.sddmThemeTitle": "Anmeldebildschirm",
-    "background.sddmThemeDesc": "Design und Hintergrundbild des Anmeldebildschirms. Das Desktop-Bild des Hauptmonitors wird standardmäßig übernommen.",
+    "background.sddmThemeDesc": "Wähle ein Design. Nach dem Klick findest du darunter die Hintergrund-Optionen.",
     "background.sddmDesktop": "Aktuelles Hintergrundbild auch am Anmeldebildschirm verwenden",
     "background.sddmDesktopName": "Desktop-Hintergrund (Hauptmonitor)",
     "background.sddmChoose": "Eigenes Bild wählen …",
@@ -1863,5 +1863,10 @@ var strings = {
     "welcome.pendingWindowsTitle": "Windows-Programme vorgemerkt",
     "welcome.pendingWindowsHint": "Diese Windows-Programme hast du im Installer gewählt. Sie werden nicht heruntergeladen, sondern in Windows installiert, sobald du den Windows-Modus eingerichtet hast.",
     "welcome.pendingWindows": "Wartet auf den Windows-Modus",
-    "apps.winmodeTrayDesc": "Zeigt ein Windows-Modus-Symbol in der Taskleiste (nur solange der Windows-Modus aktiv ist)."
+    "apps.winmodeTrayDesc": "Zeigt ein Windows-Modus-Symbol in der Taskleiste (nur solange der Windows-Modus aktiv ist).",
+    "background.sddmBgLabel": "Hintergrund am Anmeldebildschirm",
+    "background.sddmBgTheme": "Hintergrund des Themes",
+    "background.sddmBgDesktop": "Wie Desktop-Hintergrund",
+    "background.sddmBgCustom": "Eigenes Bild …",
+    "background.sddmAnimation": "Animierter Hintergrund"
 }

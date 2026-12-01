@@ -865,7 +865,7 @@ var strings = {
     "background.selectMonitor": "Select a monitor to set the wallpaper",
     "background.selectWallpaper": "Select wallpaper",
     "background.sddmThemeTitle": "Login screen",
-    "background.sddmThemeDesc": "Login screen design and wallpaper. The primary monitor's desktop wallpaper is used by default.",
+    "background.sddmThemeDesc": "Pick a theme. After you click it, its background options appear below.",
     "background.sddmDesktop": "Use current desktop wallpaper on the login screen",
     "background.sddmDesktopName": "Desktop wallpaper (primary monitor)",
     "background.sddmChoose": "Choose a custom image …",
@@ -1863,5 +1863,10 @@ var strings = {
     "welcome.pendingWindowsTitle": "Windows programs noted",
     "welcome.pendingWindowsHint": "You chose these Windows programs in the installer. They are not downloaded: they are installed in Windows once you have set up Windows mode.",
     "welcome.pendingWindows": "Waiting for Windows mode",
-    "apps.winmodeTrayDesc": "Show a Windows mode icon in the taskbar (only while Windows mode is enabled)."
+    "apps.winmodeTrayDesc": "Show a Windows mode icon in the taskbar (only while Windows mode is enabled).",
+    "background.sddmBgLabel": "Login screen background",
+    "background.sddmBgTheme": "Theme background",
+    "background.sddmBgDesktop": "Same as desktop wallpaper",
+    "background.sddmBgCustom": "Own image …",
+    "background.sddmAnimation": "Animated background"
 }
