@@ -72,20 +72,21 @@ index 8caa927..5c68cbf 100644
  
  static gboolean
 diff --git a/src/nautilus-window.c b/src/nautilus-window.c
-index 4ca67af..8ea4132 100644
+index 4ca67af..6c024dc 100644
 --- a/src/nautilus-window.c
 +++ b/src/nautilus-window.c
-@@ -99,6 +99,9 @@ struct _NautilusWindow
+@@ -99,6 +99,10 @@ struct _NautilusWindow
      NautilusWindowSlot *active_slot; /* weak reference */
  
      GtkWidget *split_view;
 +    GtkWidget *sidebar_resize_handle;
 +    int sidebar_drag_start_width;
++    double sidebar_drag_grab_x;
 +    AdwAnimation *tab_width_animation;
  
      /* Side Pane */
      NautilusSidebar *places_sidebar;
-@@ -385,6 +388,98 @@ tab_view_setup_menu_cb (AdwTabView     *tab_view,
+@@ -385,6 +389,108 @@ tab_view_setup_menu_cb (AdwTabView     *tab_view,
                                   menu_is_closed || n_pages > 1);
  }
  
@@ -170,6 +171,7 @@ index 4ca67af..8ea4132 100644
 +    GtkWidget *sidebar = adw_overlay_split_view_get_sidebar (ADW_OVERLAY_SPLIT_VIEW (window->split_view));
 +
 +    window->sidebar_drag_start_width = sidebar != NULL ? gtk_widget_get_width (sidebar) : 240;
++    window->sidebar_drag_grab_x = x;
 +}
 +
 +static void
@@ -178,13 +180,22 @@ index 4ca67af..8ea4132 100644
 +                               double          offset_y,
 +                               NautilusWindow *window)
 +{
-+    apply_sidebar_width (window, window->sidebar_drag_start_width + (int) offset_x);
++    /* The handle moves with the sidebar edge, so offsets relative to it feed back and make the sidebar jitter.
++     * Use the pointer position in window coordinates instead. */
++    double start_x, start_y, px = 0, py = 0;
++
++    gtk_gesture_drag_get_start_point (gesture, &start_x, &start_y);
++    if (gtk_widget_translate_coordinates (window->sidebar_resize_handle, GTK_WIDGET (window),
++                                          start_x + offset_x, start_y + offset_y, &px, &py))
++    {
++        apply_sidebar_width (window, (int) (px - window->sidebar_drag_grab_x));
++    }
 +}
 +
  static void
  tab_view_notify_selected_page_cb (AdwTabView     *tab_view,
                                    GParamSpec     *pspec,
-@@ -1255,6 +1350,7 @@ nautilus_window_dispose (GObject *object)
+@@ -1255,6 +1361,7 @@ nautilus_window_dispose (GObject *object)
      GList *slots_copy;
  
      window = NAUTILUS_WINDOW (object);
@@ -192,7 +203,7 @@ index 4ca67af..8ea4132 100644
  
      g_debug ("Destroying window");
  
-@@ -1564,6 +1660,25 @@ nautilus_window_init (NautilusWindow *window)
+@@ -1564,6 +1671,25 @@ nautilus_window_init (NautilusWindow *window)
      g_type_ensure (NAUTILUS_TYPE_SHORTCUT_MANAGER);
      gtk_widget_init_template (GTK_WIDGET (window));
  
@@ -218,7 +229,7 @@ index 4ca67af..8ea4132 100644
      g_signal_connect (window, "notify::maximized",
                        G_CALLBACK (on_is_maximized_changed), NULL);
  
-@@ -1683,6 +1798,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
+@@ -1683,6 +1809,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, undo_redo_section);
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, toolbar);
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, split_view);
@@ -226,7 +237,7 @@ index 4ca67af..8ea4132 100644
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, places_sidebar);
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, toast_overlay);
      gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_overview);
-@@ -1695,6 +1811,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
+@@ -1695,6 +1822,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
      gtk_widget_class_bind_template_callback (wclass, tab_view_close_page_cb);
      gtk_widget_class_bind_template_callback (wclass, tab_view_setup_menu_cb);
      gtk_widget_class_bind_template_callback (wclass, tab_view_notify_selected_page_cb);
@@ -235,10 +246,10 @@ index 4ca67af..8ea4132 100644
      gtk_widget_class_bind_template_callback (wclass, tab_view_page_attached_cb);
      gtk_widget_class_bind_template_callback (wclass, tab_view_page_detached_cb);
 diff --git a/src/resources/style.css b/src/resources/style.css
-index 4e8aed9..8fc28d5 100644
+index 4e8aed9..5994275 100644
 --- a/src/resources/style.css
 +++ b/src/resources/style.css
-@@ -388,3 +388,16 @@ rubberband {
+@@ -388,3 +388,17 @@ rubberband {
  .toolbar.no-bottom-padding {
    padding-bottom: 0px;
  }
@@ -249,10 +260,11 @@ index 4e8aed9..8fc28d5 100644
 +.wdn-command-bar button { min-height: 32px; min-width: 32px; }
 +
 +/* tab strip: sidebar-coloured bar, the active tab uses the view colour and reaches 2px down like a register tab */
-+.wdn-tabstrip { background-color: color-mix(in srgb, currentColor 9%, @window_bg_color); padding: 5px 6px 0 6px; border-radius: 0; }
++.wdn-tabstrip { background-color: color-mix(in srgb, currentColor 9%, @window_bg_color); padding: 9px 6px 0 6px; margin-top: -4px; border-radius: 0; }
 +.wdn-tabstrip tabbar, .wdn-tabstrip tabbar > revealer > box, .wdn-tabstrip tabbar .box { background: none; box-shadow: none; border: none; }
-+.wdn-tabstrip tabbar tab { background: none; border-radius: 8px 8px 0 0; margin: 0 1px; padding-bottom: 2px; }
-+.wdn-tabstrip tabbar tab:selected { background-color: @view_bg_color; }
++.wdn-tabstrip tabbar { margin-bottom: -3px; }
++.wdn-tabstrip tabbar tab { background: none; border-radius: 8px 8px 0 0; margin: 0 1px -4px 1px; padding-bottom: 6px; }
++.wdn-tabstrip tabbar tab:selected { background-color: @view_bg_color; border-radius: 8px 8px 0 0; }
 +.wdn-tabstrip tabbar tab:hover:not(:selected) { background-color: alpha(currentColor, 0.08); }
 +.wdn-newtab { min-width: 28px; min-height: 28px; margin: 0 0 3px 2px; }
 diff --git a/src/resources/ui/nautilus-toolbar.blp b/src/resources/ui/nautilus-toolbar.blp
