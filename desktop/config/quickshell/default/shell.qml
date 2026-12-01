@@ -1399,7 +1399,7 @@ PanelWindow {
                 if (settingsMenu.showGraphicsTray) trayIconModel.append({iconType: "graphics"})
             } else if (t === "winmode") {
                 // Windows mode: only once the backend reports it enabled (Settings probes it)
-                if (settingsMenu.winmodeEnabled) trayIconModel.append({iconType: "winmode"})
+                if (settingsMenu.winmodeEnabled && settingsMenu.showWinmodeTray) trayIconModel.append({iconType: "winmode"})
             } else {
                 trayIconModel.append({iconType: t})
             }
@@ -1444,6 +1444,7 @@ PanelWindow {
         function onShowBatteryTrayChanged() { panelWindow.rebuildTrayModel() }
         function onShowGraphicsTrayChanged() { panelWindow.rebuildTrayModel() }
         function onWinmodeEnabledChanged() { panelWindow.rebuildTrayModel() }
+        function onShowWinmodeTrayChanged() { panelWindow.rebuildTrayModel() }
     }
 
     // Workspace Toggle Button - Position depends on alignment
@@ -1859,9 +1860,11 @@ PanelWindow {
                         Image {
                             visible: model.iconType === "controller"
                             anchors.centerIn: parent
-                            source: "img/Win11-dark/devices/symbolic/input-gaming-symbolic.svg"
+                            source: "img/controller-symbolic.svg"
                             width: 20; height: 20
                             sourceSize.width: 40; sourceSize.height: 40
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true; mipmap: true
                             layer.enabled: !settingsMenu.darkMode
                             layer.effect: MultiEffect { colorization: 1.0; colorizationColor: "#333333" }
                         }
@@ -8468,6 +8471,7 @@ Connections {
     function onShowBatteryTrayChanged() { if (!settingsMenu.showBatteryTray) batteryWindow.visible = false }
     function onShowGraphicsTrayChanged() { if (!settingsMenu.showGraphicsTray) graphicsWindow.visible = false }
     function onWinmodeEnabledChanged() { if (!settingsMenu.winmodeEnabled) winmodeWindow.visible = false }
+    function onShowWinmodeTrayChanged() { if (!settingsMenu.showWinmodeTray) winmodeWindow.visible = false }
 }
 
 // Does (AI panel). A window closed by the compositor (title bar X) cannot be

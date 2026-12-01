@@ -1862,5 +1862,6 @@ var strings = {
     "winmode.panel.reachNote": "Changes apply from the next program start.",
     "welcome.pendingWindowsTitle": "Windows programs noted",
     "welcome.pendingWindowsHint": "You chose these Windows programs in the installer. They are not downloaded: they are installed in Windows once you have set up Windows mode.",
-    "welcome.pendingWindows": "Waiting for Windows mode"
+    "welcome.pendingWindows": "Waiting for Windows mode",
+    "apps.winmodeTrayDesc": "Show a Windows mode icon in the taskbar (only while Windows mode is enabled)."
 }

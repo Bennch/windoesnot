@@ -1862,5 +1862,6 @@ var strings = {
     "winmode.panel.reachNote": "Änderungen gelten ab dem nächsten Programmstart.",
     "welcome.pendingWindowsTitle": "Windows-Programme vorgemerkt",
     "welcome.pendingWindowsHint": "Diese Windows-Programme hast du im Installer gewählt. Sie werden nicht heruntergeladen, sondern in Windows installiert, sobald du den Windows-Modus eingerichtet hast.",
-    "welcome.pendingWindows": "Wartet auf den Windows-Modus"
+    "welcome.pendingWindows": "Wartet auf den Windows-Modus",
+    "apps.winmodeTrayDesc": "Zeigt ein Windows-Modus-Symbol in der Taskleiste (nur solange der Windows-Modus aktiv ist)."
 }
