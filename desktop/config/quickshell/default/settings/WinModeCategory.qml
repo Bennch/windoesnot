@@ -1,0 +1,371 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Effects
+import Quickshell.Io
+import "." as Tools
+import "../i18n/Lang.js" as Lang
+import "../i18n" as UiI
+
+// Settings > Windows mode: status and controls, Windows version choice, Windows programs, resources, access.
+// Talks only to `windoesnot-winmode` (JSON on stdout); see desktop/bin/windoesnot-winmode for the contract.
+Column {
+    id: page
+    property var settingsMenu: null
+    property string _lang: settingsMenu ? settingsMenu.uiLanguage : "de"
+    readonly property bool dark: !settingsMenu || settingsMenu.darkMode
+    readonly property color accent: settingsMenu ? settingsMenu.accentColor : "#fe6f2d"
+    readonly property color cardColor: dark ? "#232323" : "#f4f4f4"
+    readonly property color lineColor: dark ? "#3a3a3a" : "#d6d6d6"
+    readonly property color textColor: dark ? "#ffffff" : "#1a1a1a"
+    readonly property color mutedColor: dark ? "#aaaaaa" : "#666666"
+    readonly property color trackColor: dark ? "#3a3a3a" : "#c0c0c0"
+
+    property var st: ({ state: "not_setup", demo: false })
+    property var versions: []
+    property var apps: []
+    property string chosen: ""
+    property bool confirmRemove: false
+    readonly property string state: st.state || "not_setup"
+    readonly property bool busyState: state === "setting_up" || state === "starting"
+    readonly property bool ready: state !== "not_setup" && state !== "setting_up"
+    readonly property bool running: state === "running" || state === "starting"
+
+    width: parent ? parent.width : 650
+    spacing: 22
+
+    function tr(key) { return Lang.get("winmode." + key, _lang) }
+    function note(v) { return _lang === "de" ? v.note_de : v.note_en }
+    function stateColor(s) {
+        if (s === "running") return "#3fb950"
+        if (s === "paused") return "#f5a524"
+        if (s === "saved") return "#4d8fe6"
+        if (s === "error") return "#e5484d"
+        if (s === "setting_up" || s === "starting") return page.accent
+        return page.mutedColor
+    }
+    function run(args) { actProc.command = ["windoesnot-winmode"].concat(args); actProc.running = true }
+    function refresh() { if (!statusProc.running) statusProc.running = true }
+
+    Component.onCompleted: { refresh(); versionsProc.running = true; appsProc.running = true }
+    onReadyChanged: appsProc.running = true
+
+    Timer { interval: page.busyState ? 1000 : 4000; running: page.visible; repeat: true; onTriggered: page.refresh() }
+    Process {
+        id: statusProc
+        command: ["windoesnot-winmode", "status"]
+        stdout: StdioCollector { id: statusOut }
+        onExited: { try { page.st = JSON.parse(statusOut.text) } catch (e) {} }
+    }
+    Process {
+        id: versionsProc
+        command: ["windoesnot-winmode", "versions"]
+        stdout: StdioCollector { id: versionsOut }
+        onExited: {
+            try {
+                page.versions = JSON.parse(versionsOut.text).versions || []
+                if (page.chosen === "" && page.versions.length > 0) {
+                    for (var i = 0; i < page.versions.length; i++) if (page.versions[i].recommended) page.chosen = page.versions[i].id
+                }
+            } catch (e) {}
+        }
+    }
+    Process {
+        id: appsProc
+        command: ["windoesnot-winmode", "apps"]
+        stdout: StdioCollector { id: appsOut }
+        onExited: { try { page.apps = JSON.parse(appsOut.text).apps || [] } catch (e) {} }
+    }
+    Process { id: actProc; onExited: { page.refresh(); appsProc.running = true } }
+    Process { id: pickProc; command: ["windoesnot-windows-program", "--winmode-pick"]; onExited: { page.refresh(); appsProc.running = true } }
+
+    component Card: Rectangle {
+        default property alias content: inner.data
+        width: page.width; height: inner.height + 2; radius: 8; color: page.cardColor
+        border.color: page.lineColor; border.width: 1; clip: true
+        Column { id: inner; x: 1; y: 1; width: parent.width - 2 }
+    }
+    component Heading: Text { font.pixelSize: UiI.UiScale.px(18); font.bold: true; color: page.textColor }
+    component Toggle: Rectangle {
+        id: tg
+        property bool on: false
+        signal toggled()
+        width: 60; height: 32; radius: 16
+        color: on ? page.accent : page.trackColor
+        Behavior on color { ColorAnimation { duration: 150 } }
+        Rectangle {
+            width: 24; height: 24; radius: 12; color: page.dark ? "#ffffff" : "#1a1a1a"
+            x: tg.on ? tg.width - width - 4 : 4; anchors.verticalCenter: parent.verticalCenter
+            Behavior on x { NumberAnimation { duration: 150 } }
+        }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tg.toggled() }
+    }
+    component Row2: Item {
+        id: r2
+        property string title: ""
+        property string desc: ""
+        default property alias control: slot.data
+        width: parent ? parent.width : 400; height: Math.max(64, txt.height + 28)
+        Column {
+            id: txt; x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - slot.width - 48; spacing: 3
+            Text { width: parent.width; text: r2.title; font.pixelSize: UiI.UiScale.px(14); color: page.textColor; wrapMode: Text.WordWrap }
+            Text { visible: r2.desc !== ""; width: parent.width; text: r2.desc; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor; wrapMode: Text.WordWrap }
+        }
+        Item { id: slot; anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; width: childrenRect.width; height: childrenRect.height }
+    }
+    component Divider: Rectangle { width: parent ? parent.width : 100; height: 1; color: page.lineColor }
+
+    // Preview note (the demo backend only simulates Windows)
+    Rectangle {
+        visible: page.st.demo === true
+        width: parent.width; height: demoText.height + 20; radius: 8
+        color: Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.14); border.width: 1; border.color: page.accent
+        Text { id: demoText; x: 14; y: 10; width: parent.width - 28; text: page.tr("demo"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor }
+    }
+
+    // Status card with the main actions
+    Card {
+        Item {
+            width: parent.width; height: statusCol.height + 40
+            Rectangle {
+                id: badge
+                x: 20; y: 20; width: 56; height: 56; radius: 14
+                color: Qt.rgba(page.stateColor(page.state).r, page.stateColor(page.state).g, page.stateColor(page.state).b, 0.18)
+                Image {
+                    anchors.centerIn: parent; width: 30; height: 30; sourceSize.width: 60; sourceSize.height: 60
+                    source: Qt.resolvedUrl("../img/windows-mode-symbolic.svg"); fillMode: Image.PreserveAspectFit
+                    layer.enabled: !page.dark
+                    layer.effect: MultiEffect { colorization: 1.0; colorizationColor: "#333333" }
+                }
+                Rectangle { width: 14; height: 14; radius: 7; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: -3
+                            color: page.stateColor(page.state); border.width: 3; border.color: page.cardColor }
+            }
+            Column {
+                id: statusCol
+                x: 92; y: 20; width: parent.width - 112; spacing: 6
+                Text { text: page.tr("title"); font.pixelSize: UiI.UiScale.px(20); font.bold: true; color: page.textColor }
+                Text {
+                    text: page.tr("state." + page.state) + (page.st.version_label ? "  ·  " + page.st.version_label : "")
+                    font.pixelSize: UiI.UiScale.px(14); font.bold: true; color: page.stateColor(page.state)
+                }
+                Text { width: parent.width; text: page.tr("hint." + page.state); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
+                // setup progress
+                Column {
+                    visible: page.state === "setting_up" && !!page.st.setup
+                    width: parent.width; spacing: 6; topPadding: 6
+                    Rectangle {
+                        width: parent.width; height: 8; radius: 4; color: page.trackColor
+                        Rectangle { width: parent.width * ((page.st.setup ? page.st.setup.percent : 0) / 100); height: parent.height; radius: 4; color: page.accent
+                                    Behavior on width { NumberAnimation { duration: 400 } } }
+                    }
+                    Text {
+                        text: page.st.setup ? page.tr("phase." + page.st.setup.phase) + " · " + Math.round(page.st.setup.percent) + " %" : ""
+                        font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor
+                    }
+                }
+                Flow {
+                    width: parent.width; spacing: 8; topPadding: 8
+                    Tools.SystemToolsButton { visible: page.state === "not_setup"; settingsMenu: page.settingsMenu; primary: true; enabled: page.chosen !== "" && page.st.kvm !== false
+                        text: page.tr("btn.setup"); onClicked: page.run(["setup", page.chosen]) }
+                    Tools.SystemToolsButton { visible: page.state === "setting_up"; settingsMenu: page.settingsMenu; text: page.tr("btn.cancel"); onClicked: page.run(["cancel-setup"]) }
+                    Tools.SystemToolsButton { visible: page.state === "stopped" || page.state === "paused" || page.state === "saved"; settingsMenu: page.settingsMenu; primary: true
+                        text: page.state === "paused" ? page.tr("btn.resume") : page.tr("btn.start"); onClicked: page.run(["start"]) }
+                    Tools.SystemToolsButton { visible: page.state === "running"; settingsMenu: page.settingsMenu; text: page.tr("btn.pause"); onClicked: page.run(["pause"]) }
+                    Tools.SystemToolsButton { visible: page.state === "running" || page.state === "paused"; settingsMenu: page.settingsMenu; text: page.tr("btn.save"); onClicked: page.run(["save"]) }
+                    Tools.SystemToolsButton { visible: page.ready && page.state !== "stopped"; settingsMenu: page.settingsMenu; text: page.tr("btn.shutdown"); onClicked: page.run(["shutdown"]) }
+                }
+            }
+        }
+        Divider { visible: page.st.kvm === false }
+        Text {
+            visible: page.st.kvm === false
+            x: 20; width: parent.width - 40; topPadding: 12; bottomPadding: 12; wrapMode: Text.WordWrap
+            text: page.tr("noKvm"); font.pixelSize: UiI.UiScale.px(12); color: "#e5484d"
+        }
+    }
+
+    // Windows version choice (before setup)
+    Column {
+        visible: page.state === "not_setup"
+        width: parent.width; spacing: 10
+        Heading { text: page.tr("versions.title") }
+        Repeater {
+            model: ["official", "slim"]
+            delegate: Column {
+                required property string modelData
+                width: page.width; spacing: 8
+                Text { text: page.tr("group." + modelData); font.pixelSize: UiI.UiScale.px(13); font.bold: true; color: page.mutedColor; topPadding: 4 }
+                Repeater {
+                    model: page.versions.filter(function(v) { return v.group === modelData })
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool picked: page.chosen === modelData.id
+                        width: page.width; height: vcol.height + 24; radius: 8
+                        color: picked ? Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.12) : page.cardColor
+                        border.width: picked ? 2 : 1; border.color: picked ? page.accent : page.lineColor
+                        Rectangle {
+                            x: 16; anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20; radius: 10; color: "transparent"
+                            border.width: 2; border.color: picked ? page.accent : page.mutedColor
+                            Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: page.accent; visible: picked }
+                        }
+                        Column {
+                            id: vcol
+                            x: 52; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 68; spacing: 4
+                            Row {
+                                spacing: 8
+                                Text { text: modelData.label; font.pixelSize: UiI.UiScale.px(14); font.bold: true; color: page.textColor; anchors.verticalCenter: parent.verticalCenter }
+                                Rectangle { visible: modelData.recommended; height: 18; width: recText.width + 12; radius: 9; color: page.accent
+                                            Text { id: recText; anchors.centerIn: parent; text: page.tr("recommended"); font.pixelSize: UiI.UiScale.px(10); font.bold: true; color: "#ffffff" } }
+                                Rectangle { visible: !modelData.experimental; height: 18; width: optText.width + 12; radius: 9; color: "transparent"; border.width: 1; border.color: "#3fb950"
+                                            Text { id: optText; anchors.centerIn: parent; text: page.tr("optimized"); font.pixelSize: UiI.UiScale.px(10); font.bold: true; color: "#3fb950" } }
+                                Rectangle { visible: modelData.experimental; height: 18; width: expText.width + 12; radius: 9; color: "transparent"; border.width: 1; border.color: "#f5a524"
+                                            Text { id: expText; anchors.centerIn: parent; text: page.tr("experimental"); font.pixelSize: UiI.UiScale.px(10); font.bold: true; color: "#f5a524" } }
+                            }
+                            Text { width: parent.width; text: page.note(modelData); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
+                            Text { text: page.tr("versions.size").replace("%1", modelData.download_gb).replace("%2", modelData.disk_gb).replace("%3", modelData.ram_gb); font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.chosen = modelData.id }
+                    }
+                }
+            }
+        }
+        Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+    }
+
+    // Windows programs
+    Column {
+        visible: page.ready
+        width: parent.width; spacing: 10
+        Heading { text: page.tr("apps.title") }
+        Card {
+            Column {
+                width: parent.width
+                Column {
+                    visible: page.apps.length === 0
+                    x: 20; width: parent.width - 40; topPadding: 24; bottomPadding: 24
+                    Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: page.tr("apps.empty"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor }
+                }
+                Repeater {
+                    model: page.apps
+                    delegate: Column {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        Divider { visible: index > 0 }
+                        Item {
+                            width: parent.width; height: 58
+                            Rectangle {
+                                x: 16; anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; radius: 8; color: Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.16)
+                                Text { anchors.centerIn: parent; text: modelData.name.charAt(0).toUpperCase(); font.pixelSize: UiI.UiScale.px(16); font.bold: true; color: page.accent }
+                            }
+                            Column {
+                                x: 64; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 330; spacing: 2
+                                Text { width: parent.width; text: modelData.name; elide: Text.ElideRight; font.pixelSize: UiI.UiScale.px(14); color: page.textColor }
+                                Text { width: parent.width; text: modelData.exe; elide: Text.ElideMiddle; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+                            }
+                            Row {
+                                anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; spacing: 12
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: page.tr("apps.inStart"); font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
+                                Toggle { scale: 0.8; anchors.verticalCenter: parent.verticalCenter; on: modelData.visible
+                                         onToggled: page.run(["app-visible", modelData.id, on ? "off" : "on"]) }
+                                Tools.SystemToolsButton { anchors.verticalCenter: parent.verticalCenter; settingsMenu: page.settingsMenu; text: page.tr("apps.open"); onClicked: page.run(["launch", modelData.id]) }
+                            }
+                        }
+                    }
+                }
+                Divider {}
+                Row2 {
+                    title: page.tr("apps.install")
+                    desc: page.tr("apps.installDesc")
+                    Tools.SystemToolsButton { settingsMenu: page.settingsMenu; primary: true; text: page.tr("apps.choose"); onClicked: pickProc.running = true }
+                }
+            }
+        }
+    }
+
+    // Resources
+    Column {
+        visible: page.ready
+        width: parent.width; spacing: 10
+        Heading { text: page.tr("resources.title") }
+        Card {
+            Column {
+                width: parent.width
+                Row2 {
+                    title: page.tr("resources.ram") + ": " + (page.st.ram_gb || 4) + " GB"
+                    desc: page.tr("resources.hostRam").replace("%1", page.st.host_ram_gb || 0)
+                    Row {
+                        spacing: 8
+                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "−"; enabled: page.state === "stopped" && (page.st.ram_gb || 4) > 2; onClicked: page.run(["set", "ram_gb", String((page.st.ram_gb || 4) - 1)]) }
+                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "+"; enabled: page.state === "stopped" && (page.st.ram_gb || 4) < Math.floor((page.st.host_ram_gb || 8) / 2); onClicked: page.run(["set", "ram_gb", String((page.st.ram_gb || 4) + 1)]) }
+                    }
+                }
+                Divider {}
+                Row2 {
+                    title: page.tr("resources.cpus") + ": " + (page.st.cpus || 2)
+                    desc: page.tr("resources.stoppedOnly")
+                    Row {
+                        spacing: 8
+                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "−"; enabled: page.state === "stopped" && (page.st.cpus || 2) > 1; onClicked: page.run(["set", "cpus", String((page.st.cpus || 2) - 1)]) }
+                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "+"; enabled: page.state === "stopped" && (page.st.cpus || 2) < Math.floor((page.st.host_cpus || 4) / 2); onClicked: page.run(["set", "cpus", String((page.st.cpus || 2) + 1)]) }
+                    }
+                }
+                Divider {}
+                Row2 {
+                    title: page.tr("resources.disk")
+                    desc: (page.st.disk_used_gb || 0).toFixed(1) + " / " + (page.st.disk_gb || 0) + " GB · " + page.tr("resources.free").replace("%1", page.st.free_disk_gb || 0)
+                }
+            }
+        }
+    }
+
+    // Access and network
+    Column {
+        visible: page.ready
+        width: parent.width; spacing: 10
+        Heading { text: page.tr("access.title") }
+        Card {
+            Column {
+                width: parent.width
+                Row2 {
+                    title: page.tr("access.clipboard"); desc: page.tr("access.clipboardDesc")
+                    Toggle { on: page.st.clipboard === true; onToggled: page.run(["set", "clipboard", on ? "off" : "on"]) }
+                }
+                Divider {}
+                Row2 {
+                    title: page.tr("access.internet"); desc: page.tr("access.internetDesc")
+                    Toggle { on: page.st.network !== "offline"; onToggled: page.run(["set", "network", on ? "offline" : "internet"]) }
+                }
+                Divider {}
+                Row2 {
+                    title: page.tr("access.lean"); desc: page.tr("access.leanDesc")
+                    Toggle { on: page.st.lean !== false; onToggled: page.run(["set", "lean", on ? "off" : "on"]) }
+                }
+                Divider {}
+                Row2 {
+                    title: page.tr("access.autosave"); desc: page.tr("access.autosaveDesc")
+                    Toggle { on: page.st.autosave !== false; onToggled: page.run(["set", "autosave", on ? "off" : "on"]) }
+                }
+            }
+        }
+        Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+    }
+
+    // Remove
+    Column {
+        visible: page.ready
+        width: parent.width; spacing: 10
+        Heading { text: page.tr("remove.title") }
+        Card {
+            Row2 {
+                title: page.confirmRemove ? page.tr("remove.confirm") : page.tr("remove.label")
+                desc: page.tr("remove.desc")
+                Row {
+                    spacing: 8
+                    Tools.SystemToolsButton { visible: page.confirmRemove; settingsMenu: page.settingsMenu; text: page.tr("btn.cancel"); onClicked: page.confirmRemove = false }
+                    Tools.SystemToolsButton { settingsMenu: page.settingsMenu; destructive: true; text: page.tr("remove.button")
+                        onClicked: { if (page.confirmRemove) { page.confirmRemove = false; page.run(["reset"]) } else page.confirmRemove = true } }
+                }
+            }
+        }
+    }
+}

@@ -15,6 +15,19 @@ from gi.repository import Adw, Gio, GLib, Gtk
 GERMAN = (os.environ.get('LANGUAGE') or os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or '').startswith('de')
 def tr(de, en): return de if GERMAN else en
 
+def winmode(*args):
+    """JSON answer of `windoesnot-winmode`, or None when it is missing or the feature is not enabled."""
+    try:
+        out = subprocess.run(['windoesnot-winmode', *args], capture_output=True, text=True, timeout=20).stdout
+        import json
+        return json.loads(out)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+def winmode_ready():
+    status = winmode('status')
+    return bool(status and status.get('enabled') and status.get('state') not in (None, 'not_setup', 'setting_up'))
+
 class Window(Adw.ApplicationWindow):
     def __init__(self, app, filename):
         super().__init__(application=app, title=tr('Windows-Programm öffnen', 'Open Windows program'), default_width=540, default_height=440)
@@ -28,8 +41,18 @@ class Window(Adw.ApplicationWindow):
         if filename:
             label = Gtk.Label(label=tr('Ausgewählte Datei: ', 'Selected file: ') + Path(filename).name, xalign=0, wrap=True); box.append(label)
         self.status = Gtk.Label(xalign=0, wrap=True); box.append(self.status)
+        if filename and winmode_ready():
+            button = Gtk.Button(label=tr('In Windows öffnen (Windows-Modus)', 'Open in Windows (Windows mode)')); button.add_css_class('suggested-action')
+            button.connect('clicked', self.open_in_windows); box.append(button)
         for text, callback in [(tr('Bottles installieren / öffnen', 'Install / open Bottles'), self.bottles), (tr('ProtonDB durchsuchen', 'Search ProtonDB'), lambda *_: self.search('https://www.protondb.com/search?q=')), (tr('WineHQ AppDB durchsuchen', 'Search WineHQ AppDB'), lambda *_: self.search('https://appdb.winehq.org/objectManager.php?sClass=application&sTitle=')), (tr('Linux-Alternative im Store suchen', 'Find a Linux alternative in the Store'), self.store)]:
             button = Gtk.Button(label=text); button.connect('clicked', callback); box.append(button)
+
+    def open_in_windows(self, *_):
+        answer = winmode('open-file', self.filename)
+        if answer and answer.get('ok'):
+            self.close()
+        else:
+            self.status.set_text(tr('Das Programm konnte nicht in Windows geöffnet werden.', 'The program could not be opened in Windows.'))
 
     def search(self, base):
         term = Path(self.filename).stem if self.filename else ''
@@ -78,5 +101,26 @@ class App(Adw.Application):
         self.filename = filename
     def do_activate(self): Window(self, self.filename).present()
 
+class Picker(Adw.Application):
+    """Settings > Windows mode > "Choose file ...": pick an .exe/.msi and open it in Windows."""
+    def __init__(self):
+        super().__init__(application_id='me.windoesnot.WindowsProgramPicker', flags=Gio.ApplicationFlags.NON_UNIQUE)
+    def do_activate(self):
+        self.hold()
+        dialog = Gtk.FileDialog(title=tr('Windows-Programm wählen', 'Choose a Windows program'))
+        filt = Gtk.FileFilter(); filt.set_name(tr('Windows-Programme (.exe, .msi)', 'Windows programs (.exe, .msi)'))
+        for pattern in ('*.exe', '*.EXE', '*.msi', '*.MSI'): filt.add_pattern(pattern)
+        filters = Gio.ListStore.new(Gtk.FileFilter); filters.append(filt); dialog.set_filters(filters)
+        dialog.open(None, None, self.chosen)
+    def chosen(self, dialog, result):
+        try:
+            file = dialog.open_finish(result)
+            if file: winmode('open-file', file.get_path())
+        except GLib.Error:
+            pass
+        self.release()
+
 if __name__ == '__main__':
+    if '--winmode-pick' in sys.argv[1:]:
+        raise SystemExit(Picker().run([sys.argv[0]]))
     raise SystemExit(App(sys.argv[1] if len(sys.argv) > 1 else '').run([sys.argv[0]]))

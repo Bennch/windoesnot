@@ -100,7 +100,7 @@ FloatingWindow {
     function currentPageItem() {
         var loaders = { desktop: desktopLoader, monitors: monitorsLoader, background: backgroundSettingsLoader,
                         appearance: appearanceLoader, alignment: alignmentLoader, input: inputLoader, accessibility: accessibilityLoader,
-                        power: powerLoader, apps: appsLoader, maintenance: maintenanceLoader,
+                        power: powerLoader, apps: appsLoader, winmode: winmodeLoader, maintenance: maintenanceLoader,
                         backups: backupsLoader, security: securityLoader, updates: updatesLoader, info: infoLoader }
         var loader = loaders[currentCategory]
         return loader ? loader.item : null
@@ -200,6 +200,15 @@ FloatingWindow {
     // Construction-time bindings emit changes before Component.onCompleted.
     // Never write defaults until the saved settings have actually been read.
     property bool isLoadingSettings: true
+    // Windows mode: the sidebar entry and the tray icon only exist once `windoesnot-winmode status` says enabled.
+    property bool winmodeEnabled: false
+    Process {
+        id: winmodeProbe
+        command: ["windoesnot-winmode", "status"]
+        running: true
+        stdout: StdioCollector { id: winmodeProbeOut }
+        onExited: { try { settingsMenu.winmodeEnabled = JSON.parse(winmodeProbeOut.text).enabled === true } catch (e) { settingsMenu.winmodeEnabled = false } }
+    }
     property bool colorPaletteVisible: false
     property string colorPaletteTarget: "accent"  // "accent" or "inactive"
 
@@ -1228,7 +1237,7 @@ FloatingWindow {
             return enabled ? "dark" : "light"
         }
         function setCategory(category: string): string {
-            var valid = ["desktop", "monitors", "background", "appearance", "alignment", "input", "accessibility", "power", "apps", "maintenance", "backups", "security", "updates", "info"]
+            var valid = ["desktop", "monitors", "background", "appearance", "alignment", "input", "accessibility", "power", "apps", "winmode", "maintenance", "backups", "security", "updates", "info"]
             if (valid.indexOf(category) < 0) return "unsupported"
             settingsMenu.currentCategory = category
             return category
@@ -2576,6 +2585,7 @@ FloatingWindow {
                             ListElement { category: "accessibility"; labelKey: "nav.accessibility"; icon: "img/Win11-dark/apps/symbolic/preferences-desktop-accessibility-symbolic.svg" }
                             ListElement { category: "power";      labelKey: "nav.power";      icon: "img/Win11-dark/devices/symbolic/battery-symbolic.svg" }
                             ListElement { category: "apps";       labelKey: "nav.apps";       icon: "img/Win11-dark/actions/symbolic/view-app-grid-symbolic.svg" }
+                            ListElement { category: "winmode";    labelKey: "nav.winmode";    icon: "img/windows-mode-symbolic.svg" }
                             ListElement { category: "maintenance"; labelKey: "nav.maintenance"; icon: "img/Win11-dark/categories/symbolic/preferences-system-symbolic.svg" }
                             ListElement { category: "backups";    labelKey: "nav.backups";    icon: "img/Win11-dark/places/symbolic/folder-documents-symbolic.svg" }
                             ListElement { category: "security";   labelKey: "nav.security";   icon: "img/Win11-dark/places/symbolic/folder-locked-symbolic.svg" }
@@ -2585,6 +2595,7 @@ FloatingWindow {
 
                         delegate: Rectangle {
                             id: navItemRect
+                            visible: category !== "winmode" || settingsMenu.winmodeEnabled
                             width: parent.width - 20
                             height: 45
                             radius: 6
@@ -2698,6 +2709,7 @@ FloatingWindow {
                             if (settingsMenu.currentCategory === "accessibility") return Lang.get("header.accessibility", uiLanguage)
                             if (settingsMenu.currentCategory === "power") return Lang.get("header.power", uiLanguage)
                             if (settingsMenu.currentCategory === "apps") return Lang.get("header.apps", uiLanguage)
+                            if (settingsMenu.currentCategory === "winmode") return Lang.get("header.winmode", uiLanguage)
                             if (settingsMenu.currentCategory === "maintenance") return Lang.get("header.maintenance", uiLanguage)
                             if (settingsMenu.currentCategory === "backups") return Lang.get("header.backups", uiLanguage)
                             if (settingsMenu.currentCategory === "monitors") return Lang.get("header.monitors", uiLanguage)
@@ -2777,6 +2789,7 @@ FloatingWindow {
                                 if (settingsMenu.currentCategory === "accessibility") return accessibilityLoader.item ? accessibilityLoader.item.height + padding : height
                                 if (settingsMenu.currentCategory === "power") return powerLoader.item ? powerLoader.item.height + padding : height
                                 if (settingsMenu.currentCategory === "apps") return appsLoader.item ? appsLoader.item.height + padding : height
+                                if (settingsMenu.currentCategory === "winmode") return winmodeLoader.item ? winmodeLoader.item.height + padding : height
                                 if (settingsMenu.currentCategory === "maintenance") return maintenanceLoader.item ? maintenanceLoader.item.height + padding : height
                                 if (settingsMenu.currentCategory === "backups") return backupsLoader.item ? backupsLoader.item.height + padding : height
                                 if (settingsMenu.currentCategory === "monitors") return monitorsLoader.item ? monitorsLoader.item.height + padding : height
@@ -2872,6 +2885,17 @@ FloatingWindow {
                             asynchronous: false
                             Component.onCompleted: if (active) setSource("settings/AppsCategory.qml", {"settingsMenu": settingsMenu})
                             onActiveChanged: if (active) setSource("settings/AppsCategory.qml", {"settingsMenu": settingsMenu})
+                        }
+
+                        // Windows mode (hidden until the backend reports it enabled)
+                        Loader {
+                            id: winmodeLoader
+                            active: settingsMenu.currentCategory === "winmode" && settingsMenu.visible
+                            visible: settingsMenu.currentCategory === "winmode"
+                            width: parent.width
+                            asynchronous: false
+                            Component.onCompleted: if (active) setSource("settings/WinModeCategory.qml", {"settingsMenu": settingsMenu})
+                            onActiveChanged: if (active) setSource("settings/WinModeCategory.qml", {"settingsMenu": settingsMenu})
                         }
 
                         Loader {

@@ -18,7 +18,7 @@ import time
 
 TITLES = {
     "calendar": "quickshell-calendar", "audio": "quickshell-audio", "bluetooth": "quickshell-bluetooth",
-    "battery": "quickshell-battery", "graphics": "quickshell-graphics", "network": "quickshell-network",
+    "battery": "quickshell-battery", "graphics": "quickshell-graphics", "winmode": "quickshell-winmode", "network": "quickshell-network",
     "nearby": "quickshell-nearby", "weather": "quickshell-weather", "docker": "quickshell-docker",
     "ollama": "quickshell-ollama", "start": "quickshell-startmenu",
     "settings": "quickshell-settings", "search": "quickshell-search",

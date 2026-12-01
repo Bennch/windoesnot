@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""windoesnot-winmode: command line contract for the Windows mode (Quickshell widget + Settings page).
+
+THIS IS A DEMO BACKEND. It keeps a fake state in a JSON file and simulates setup progress, so the
+user interface can be built and reviewed before the real backend (dockur/libvirt + FreeRDP, see
+docs/dev/codex-20261130/PLAN-WINMODE-REUSE.md) exists. The real backend must keep the same commands and
+the same JSON fields; the UI only talks to this program. Every answer carries "demo": true while this stub is in use.
+
+Commands (all print one JSON object, exit code 0 on success):
+  status                       state + settings + running summary
+  versions                     selectable Windows versions
+  apps                         Windows programs for the start menu / Settings list
+  setup <version-id>           start (demo: simulate) the installation
+  start | pause | save | shutdown | cancel-setup
+  launch <app-id>              open a Windows program (starts Windows first when needed)
+  open-file <path>             open/install a .exe/.msi from the host in Windows
+  set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean
+  app-visible <app-id> <on|off>
+  reset                        demo only: back to "not set up"
+
+The feature is hidden in the desktop until "enabled" is true (preview file ~/.config/windoesnot/winmode-preview
+or WINDOESNOT_WINMODE_PREVIEW=1).
+"""
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+STATE = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state')) / 'windoesnot' / 'winmode-demo.json'
+PREVIEW = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'windoesnot' / 'winmode-preview'
+SETUP_SECONDS = 24  # demo: how long the fake installation takes
+
+VERSIONS = [
+    {'id': '11', 'label': 'Windows 11 Pro', 'group': 'official', 'experimental': False, 'recommended': True,
+     'download_gb': 6.5, 'disk_gb': 64, 'ram_gb': 4,
+     'note_de': 'Aktuell, beste Programmkompatibilität. Original von Microsoft, wird automatisch schlank gemacht. Eigene Lizenz nötig.',
+     'note_en': 'Current, best program compatibility. Original from Microsoft, slimmed down automatically. Your own licence needed.'},
+    {'id': '10', 'label': 'Windows 10 Pro', 'group': 'official', 'experimental': False, 'recommended': False,
+     'download_gb': 5.5, 'disk_gb': 48, 'ram_gb': 3,
+     'note_de': 'Etwas leichter, für ältere Programme. Original von Microsoft, wird automatisch schlank gemacht. Eigene Lizenz nötig.',
+     'note_en': 'Slightly lighter, for older programs. Original from Microsoft, slimmed down automatically. Your own licence needed.'},
+    {'id': '11l', 'label': 'Windows 11 LTSC', 'group': 'official', 'experimental': False, 'recommended': False,
+     'download_gb': 4.8, 'disk_gb': 40, 'ram_gb': 3,
+     'note_de': 'Weniger Zusatzprogramme, lange Updates. Für Firmenlizenzen.',
+     'note_en': 'Fewer bundled apps, long-term updates. For volume licences.'},
+    {'id': 'tiny11', 'label': 'Tiny11', 'group': 'slim', 'experimental': True, 'recommended': False,
+     'download_gb': 3.0, 'disk_gb': 24, 'ram_gb': 2,
+     'note_de': 'Noch stärker abgespecktes Windows 11, startet besonders schnell und braucht wenig Platz. Fremd verändertes Medium, nicht von Microsoft.',
+     'note_en': 'Even more heavily trimmed Windows 11, boots especially fast and needs little space. Third-party modified media, not from Microsoft.'},
+    {'id': 'tiny10', 'label': 'Tiny10', 'group': 'slim', 'experimental': True, 'recommended': False,
+     'download_gb': 2.5, 'disk_gb': 20, 'ram_gb': 2,
+     'note_de': 'Abgespecktes Windows 10 für schwache Rechner. Fremd verändertes Medium, nicht von Microsoft.',
+     'note_en': 'Trimmed Windows 10 for weak machines. Third-party modified media, not from Microsoft.'},
+]
+
+APPS = [
+    {'id': 'notepad', 'name': 'Editor', 'exe': 'C:\\Windows\\System32\\notepad.exe', 'wm_class': 'windows.notepad', 'visible': True},
+    {'id': 'paint', 'name': 'Paint', 'exe': 'C:\\Windows\\System32\\mspaint.exe', 'wm_class': 'windows.paint', 'visible': True},
+    {'id': 'explorer', 'name': 'Datei-Explorer', 'exe': 'C:\\Windows\\explorer.exe', 'wm_class': 'windows.explorer', 'visible': True},
+    {'id': 'cmd', 'name': 'Eingabeaufforderung', 'exe': 'C:\\Windows\\System32\\cmd.exe', 'wm_class': 'windows.cmd', 'visible': False},
+    {'id': 'regedit', 'name': 'Registrierungs-Editor', 'exe': 'C:\\Windows\\regedit.exe', 'wm_class': 'windows.regedit', 'visible': False},
+]
+
+DEFAULT = {
+    'state': 'not_setup', 'version': '', 'ram_gb': 4, 'cpus': 2, 'disk_gb': 64, 'disk_used_gb': 0.0,
+    'clipboard': False, 'network': 'internet', 'autosave': True, 'lean': True, 'setup_started': 0, 'open_windows': 0,
+    'installed': [], 'hidden': ['cmd', 'regedit'],
+}
+
+
+def enabled():
+    return os.environ.get('WINDOESNOT_WINMODE_PREVIEW') == '1' or PREVIEW.exists()
+
+
+def load():
+    try:
+        data = json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        data = {}
+    out = dict(DEFAULT)
+    out.update(data)
+    return out
+
+
+def save(data):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(data))
+
+
+def host_facts():
+    try:
+        mem = int([l for l in open('/proc/meminfo') if l.startswith('MemTotal')][0].split()[1]) // 1024 // 1024
+    except (OSError, IndexError, ValueError):
+        mem = 0
+    free = shutil.disk_usage(str(Path.home())).free // 1024 ** 3
+    return {'host_ram_gb': mem, 'host_cpus': os.cpu_count() or 1, 'free_disk_gb': free, 'kvm': os.access('/dev/kvm', os.R_OK | os.W_OK)}
+
+
+def status():
+    data = load()
+    setup = None
+    if data['state'] == 'setting_up':
+        pct = min(100.0, (time.time() - data['setup_started']) / SETUP_SECONDS * 100)
+        if pct >= 100:
+            data['state'] = 'running'
+            data['disk_used_gb'] = 9.8
+            data['open_windows'] = 0
+            save(data)
+        else:
+            phases = ['download', 'prepare', 'install', 'guest']
+            setup = {'phase': phases[min(3, int(pct // 25))], 'percent': round(pct, 1)}
+    version = next((v for v in VERSIONS if v['id'] == data['version']), None)
+    return {'demo': True, 'enabled': enabled(), 'state': data['state'],
+            'version': data['version'], 'version_label': version['label'] if version else '',
+            'ram_gb': data['ram_gb'], 'cpus': data['cpus'], 'disk_gb': data['disk_gb'], 'disk_used_gb': data['disk_used_gb'],
+            'clipboard': data['clipboard'], 'network': data['network'], 'autosave': data['autosave'], 'lean': data['lean'],
+            'open_windows': data['open_windows'], 'setup': setup, 'error': None, **host_facts()}
+
+
+def apps():
+    data = load()
+    items = [dict(a, visible=a['id'] not in data['hidden']) for a in APPS]
+    for path in data['installed']:
+        stem = Path(path).stem
+        items.append({'id': 'x-' + stem.lower(), 'name': stem, 'exe': path, 'wm_class': 'windows.' + stem.lower(), 'visible': True})
+    return {'demo': True, 'apps': items}
+
+
+def need_ready(data):
+    if data['state'] in ('not_setup', 'setting_up'):
+        raise SystemExit(json.dumps({'ok': False, 'error': 'not_ready'}))
+
+
+def main(argv):
+    if not argv:
+        raise SystemExit(__doc__)
+    cmd, args = argv[0], argv[1:]
+    data = load()
+    if cmd == 'status':
+        out = status()
+    elif cmd == 'versions':
+        out = {'demo': True, 'versions': VERSIONS}
+    elif cmd == 'apps':
+        out = apps()
+    elif cmd == 'setup' and args:
+        data.update(state='setting_up', version=args[0], setup_started=time.time(), disk_gb=next((v['disk_gb'] for v in VERSIONS if v['id'] == args[0]), 64))
+        save(data); out = {'ok': True}
+    elif cmd == 'cancel-setup':
+        data.update(state='not_setup', version=''); save(data); out = {'ok': True}
+    elif cmd == 'start':
+        need_ready(data); data['state'] = 'running'; save(data); out = {'ok': True}
+    elif cmd == 'pause':
+        need_ready(data); data['state'] = 'paused'; save(data); out = {'ok': True}
+    elif cmd == 'save':
+        need_ready(data); data.update(state='saved', open_windows=0); save(data); out = {'ok': True}
+    elif cmd == 'shutdown':
+        need_ready(data); data.update(state='stopped', open_windows=0); save(data); out = {'ok': True}
+    elif cmd == 'launch' and args:
+        need_ready(data); data.update(state='running', open_windows=data['open_windows'] + 1); save(data); out = {'ok': True, 'launched': args[0]}
+    elif cmd == 'open-file' and args:
+        need_ready(data)
+        if Path(args[0]).suffix.lower() not in ('.exe', '.msi'):
+            raise SystemExit(json.dumps({'ok': False, 'error': 'not_a_windows_program'}))
+        data['state'] = 'running'
+        if args[0] not in data['installed']:
+            data['installed'].append(args[0])
+        save(data); out = {'ok': True, 'file': args[0]}
+    elif cmd == 'set' and len(args) == 2:
+        key, value = args
+        if key in ('ram_gb', 'cpus'): data[key] = int(value)
+        elif key in ('clipboard', 'autosave', 'lean'): data[key] = value in ('1', 'true', 'on')
+        elif key == 'network' and value in ('internet', 'offline'): data[key] = value
+        else: raise SystemExit(json.dumps({'ok': False, 'error': 'bad_key'}))
+        save(data); out = {'ok': True}
+    elif cmd == 'app-visible' and len(args) == 2:
+        hidden = set(data['hidden'])
+        (hidden.discard if args[1] in ('on', '1', 'true') else hidden.add)(args[0])
+        data['hidden'] = sorted(hidden); save(data); out = {'ok': True}
+    elif cmd == 'reset':
+        STATE.unlink(missing_ok=True); out = {'ok': True}
+    else:
+        raise SystemExit(__doc__)
+    print(json.dumps(out))
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

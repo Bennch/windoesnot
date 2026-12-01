@@ -232,7 +232,7 @@ IpcHandler {
     target: "windoesnot-panels"
     function state(): string {
         return JSON.stringify({calendar: calendarWindow.visible, audio: audioWindow.visible,
-            bluetooth: bluetoothWindow.visible, graphics: graphicsWindow.visible, controller: controllerWindow.visible,
+            bluetooth: bluetoothWindow.visible, graphics: graphicsWindow.visible, winmode: winmodeWindow.visible, controller: controllerWindow.visible,
             network: networkWindow.visible, docker: dockerWindow.visible, ollama: ollamaWindow.visible,
             start: startMenu.visible, power: powerMenu.visible, settings: settingsMenu.visible,
             search: searchWindow.visible, battery: batteryWindow.visible || batteryWindow.batteryPreload,
@@ -261,6 +261,7 @@ IpcHandler {
         else if (name === "audio") w = audioWindow
         else if (name === "bluetooth") w = bluetoothWindow
         else if (name === "graphics") w = graphicsWindow
+        else if (name === "winmode") w = winmodeWindow
         else if (name === "controller") w = controllerWindow
         else if (name === "network") w = networkWindow
         else if (name === "docker") w = dockerWindow
@@ -278,6 +279,7 @@ IpcHandler {
         audioWindow.visible = false
         bluetoothWindow.visible = false
         graphicsWindow.visible = false
+        winmodeWindow.visible = false
         controllerWindow.visible = false
         networkWindow.visible = false
         dockerWindow.visible = false
@@ -1376,6 +1378,7 @@ PanelWindow {
         if (order.indexOf("nearby") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "nearby")
         if (order.indexOf("battery") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "battery")
         if (order.indexOf("graphics") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "graphics")
+        if (order.indexOf("winmode") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "winmode")
         for (var i = 0; i < order.length; i++) {
             var t = order[i].trim()
             if (t === "controller") {
@@ -1394,6 +1397,9 @@ PanelWindow {
                 if (settingsMenu.showBatteryTray) trayIconModel.append({iconType: "battery"})
             } else if (t === "graphics") {
                 if (settingsMenu.showGraphicsTray) trayIconModel.append({iconType: "graphics"})
+            } else if (t === "winmode") {
+                // Windows mode: only once the backend reports it enabled (Settings probes it)
+                if (settingsMenu.winmodeEnabled) trayIconModel.append({iconType: "winmode"})
             } else {
                 trayIconModel.append({iconType: t})
             }
@@ -1437,6 +1443,7 @@ PanelWindow {
         function onShowNearbyTrayChanged() { panelWindow.rebuildTrayModel() }
         function onShowBatteryTrayChanged() { panelWindow.rebuildTrayModel() }
         function onShowGraphicsTrayChanged() { panelWindow.rebuildTrayModel() }
+        function onWinmodeEnabledChanged() { panelWindow.rebuildTrayModel() }
     }
 
     // Workspace Toggle Button - Position depends on alignment
@@ -1859,6 +1866,21 @@ PanelWindow {
                             layer.effect: MultiEffect { colorization: 1.0; colorizationColor: "#333333" }
                         }
 
+                        // Windows mode icon content
+                        Image {
+                            visible: model.iconType === "winmode"
+                            anchors.centerIn: parent
+                            source: "img/windows-mode-symbolic.svg"
+                            width: 18; height: 18
+                            sourceSize.width: 36; sourceSize.height: 36
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true; antialiasing: true; mipmap: true
+                            opacity: trayDragArea.containsMouse ? 0.7 : 1.0
+                            layer.enabled: !settingsMenu.darkMode
+                            layer.effect: MultiEffect { colorization: 1.0; colorizationColor: "#333333" }
+                            Behavior on opacity { NumberAnimation { duration: 150 } }
+                        }
+
                         // Graphics icon content
                         Image {
                             visible: model.iconType === "graphics"
@@ -2048,6 +2070,7 @@ PanelWindow {
                                 else if (model.iconType === "ollama") tipText = "Ollama"
                                 else if (model.iconType === "docker") tipText = "Docker"
                                 else if (model.iconType === "graphics") tipText = Lang.get("graphics.title", settingsMenu.uiLanguage) + " · " + Lang.get("graphics.hint", settingsMenu.uiLanguage)
+                                else if (model.iconType === "winmode") tipText = Lang.get("winmode.panel.tooltip", settingsMenu.uiLanguage)
                                 else if (model.iconType === "controller") tipText = Lang.get("controller.tooltip", settingsMenu.uiLanguage)
                                 if (tipText.length > 0) unifiedTooltip.show(trayIconDelegate, tipText)
                             }
@@ -2136,6 +2159,15 @@ PanelWindow {
                                         nearbyWindow.visible = false
                                         calendarWindow.visible = false
                                         networkWindow.visible = !networkWindow.visible
+                                    } else if (model.iconType === "winmode") {
+                                        audioWindow.visible = false
+                                        bluetoothWindow.visible = false
+                                        networkWindow.visible = false
+                                        nearbyWindow.visible = false
+                                        calendarWindow.visible = false
+                                        batteryWindow.visible = false
+                                        graphicsWindow.visible = false
+                                        winmodeWindow.visible = !winmodeWindow.visible
                                     } else if (model.iconType === "battery") {
                                         audioWindow.visible = false
                                         bluetoothWindow.visible = false
@@ -3323,6 +3355,8 @@ FloatingWindow {
             items.push({ kind: "toggleWifi", label: en ? "Toggle Wi-Fi" : "WLAN umschalten" })
             items.push({ kind: "openNetwork", label: en ? "Open Network" : "Netzwerk öffnen" })
             items.push({ kind: "openFirewall", label: en ? "Open Firewall" : "Firewall öffnen" })
+        } else if (kind === "winmode") {
+            items.push({ kind: "openWinmodeSettings", label: en ? "Windows mode settings" : "Windows-Modus-Einstellungen" })
         } else if (kind === "graphics") {
             items.push({ kind: "openGraphics", label: en ? "Open Graphics" : "Grafik öffnen" })
         } else if (kind === "audio") {
@@ -3415,6 +3449,13 @@ FloatingWindow {
             // Settings > Input, language & time, scrolled to the calendar section; same hand-over as the tray settings
             visible = false
             settingsMenu.openSearchResult({ page: "input", text: Lang.get("calendar.title", settingsMenu.uiLanguage), isCategory: false })
+            settingsMenu.fileDialogOpen = true
+            settingsMenu.visible = false
+            settingsReopenTimer.start()
+            traySettingsGuardTimer.restart()
+        } else if (kind === "openWinmodeSettings") {
+            visible = false
+            settingsMenu.currentCategory = "winmode"
             settingsMenu.fileDialogOpen = true
             settingsMenu.visible = false
             settingsReopenTimer.start()
@@ -6514,6 +6555,54 @@ FloatingWindow {
 }
 
 FloatingWindow {
+    id: winmodeWindow
+    visible: false
+    implicitWidth: 340
+    implicitHeight: 430
+    color: "transparent"
+    title: "quickshell-winmode"
+    BackgroundEffect.blurRegion: GlassRegion { window: winmodeWindow; radius: settingsMenu.borderRadius }
+    screen: {
+        for (var i = 0; i < Quickshell.screens.length; i++) {
+            if (Quickshell.screens[i].name === settingsMenu.primaryMonitor)
+                return Quickshell.screens[i]
+        }
+        return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+    }
+
+    HyprlandFocusGrab {
+        id: winmodeFocusGrab
+        windows: [winmodeWindow]
+        onCleared: winmodeWindow.visible = false
+    }
+
+    onVisibleChanged: panelWindow.syncFocusGrab(winmodeFocusGrab, visible)
+
+    Loader {
+        active: winmodeWindow.visible || item !== null
+        anchors.fill: parent
+        source: "widgets/WinModePanel.qml"
+
+        onLoaded: {
+            item.accentColor = Qt.binding(function() { return settingsMenu.accentColor })
+            item.borderRadius = Qt.binding(function() { return settingsMenu.borderRadius })
+            item.windowVisible = Qt.binding(function() { return winmodeWindow.visible })
+            item.darkMode = Qt.binding(function() { return settingsMenu.darkMode })
+            item.uiLanguage = Qt.binding(function() { return settingsMenu.uiLanguage })
+            item.closeRequested.connect(function() { winmodeWindow.visible = false })
+            item.openSettings.connect(function() {
+                winmodeWindow.visible = false
+                settingsMenu.currentCategory = "winmode"
+                settingsMenu.fileDialogOpen = true
+                settingsMenu.visible = false
+                settingsReopenTimer.start()
+                traySettingsGuardTimer.restart()
+            })
+        }
+    }
+}
+
+FloatingWindow {
     id: networkWindow
     visible: false
     implicitWidth: 320
@@ -8374,6 +8463,7 @@ Connections {
     function onShowNearbyTrayChanged() { if (!settingsMenu.showNearbyTray) nearbyWindow.visible = false }
     function onShowBatteryTrayChanged() { if (!settingsMenu.showBatteryTray) batteryWindow.visible = false }
     function onShowGraphicsTrayChanged() { if (!settingsMenu.showGraphicsTray) graphicsWindow.visible = false }
+    function onWinmodeEnabledChanged() { if (!settingsMenu.winmodeEnabled) winmodeWindow.visible = false }
 }
 
 // Does (AI panel). A window closed by the compositor (title bar X) cannot be
