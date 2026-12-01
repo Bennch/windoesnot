@@ -7,6 +7,64 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 
 
 
+## 0.1.0-34 (2026-12-01)
+
+- Task Manager: app history, startup, users, details and services; disks, network, GPU and battery in Performance, plus guarded process and service actions.
+- CachyOS recovery image on the ESP after UEFI installations.
+- The live session finds restore points on disks and can start one read-only (boot menu entry, list in Settings > Backups).
+- Easy Anti-Cheat: new section in Settings > Kernel.
+- Store: the AUR review also checks the install script.
+- gvfs-mtp, dav1d support and ghostty terminfo in the image.
+- Reusing the ESP needs 480 MiB free.
+- Task Manager (Ctrl+Shift+Esc, Ctrl+Alt+Delete).
+- Capture overlay for screenshots (region, window, screen) and screen recordings: Print, Super+Shift+S, Super+Shift+R.
+- File backup: optional encrypted, deduplicating restic engine next to rsync.
+- New page Settings > Security: firewall, updates, backups, restore points, encryption, Secure Boot, lock screen and password at a glance.
+- Update channels: stable (default) and testing, switchable in Settings > Updates.
+- Restore points: permanent rollback and undo of a restore; boot entry for systemd-boot, GRUB, Limine and rEFInd.
+- Space bar previews a file in Files (sushi).
+- GTK apps draw text again on emulated graphics cards (QEMU, VMware).
+- Bluetooth: the default device connects after login even when it keeps no pairing key (some speakers).
+- Controllers in the taskbar: icon and popup for connected gamepads with battery level, rumble test and disconnect.
+- Menus, Settings and taskbar windows are frosted glass: a softly blurred, translucent background.
+- Settings: the search is active when the window opens, switches and colour fields sit on the right everywhere.
+- Search: folders show their folder icon again.
+- Settings > Appearance: glass opacity and glass blur can be set. In the light theme windows are more opaque and weak grey text is darker, so everything stays readable.
+- Browsers follow the appearance mode live: Firefox, Chrome, Chromium, Brave, Edge and Vivaldi (Flatpak too) switch with light/dark without a restart. The profile is set to System and pinned values are removed. Switchable in Settings > Appearance.
+- Pinned apps also start when their command no longer exists (for example Chrome as a Flatpak): they start through their desktop entry.
+- Settings > Monitors: the tiles show each monitor's wallpaper, with stronger surfaces in the light theme. Picking a monitor on the Background page no longer flickers.
+- Settings > Maintenance & Kernel > Account: all user accounts are listed and other accounts can be deleted (with confirmation and the administrator password, personal files optionally). Your own, a signed-in and the last administrator account are protected.
+- Desktop: Delete, F2, Enter, Ctrl+A and Esc act on the selected icons of every monitor. They were lost when the pointer was on another monitor or after a right-click menu with "New".
+- Desktop: the right-click menu closes with a click on the desktop or Esc; "New" still opens a submenu, without stalling. Icons stay where you drop them and only step aside when almost completely covered.
+- Desktop: hiding and showing the trash again keeps its position; there is only one, on the main monitor.
+- Menus: hovering an entry uses the same accent colour on the taskbar and on the desktop. The taskbar menu no longer flickers.
+- Bluetooth: one colour rule for all rows. Orange means on (Disconnect, default device), grey means off.
+- Volume display without a frame around the pill; the weather, battery and nearby-share popups line up with the taskbar again after their content changes.
+- Taskbar icons stay visible in Lite Mode (old graphics cards).
+- Installation with systemd-boot: the new system starts straight into WinDoesNot instead of the recovery menu on its first boot.
+- Glass menus and panels: the blurred background now follows their exact shape (no square corners behind the rounded ones).
+- File properties window without a second set of window buttons.
+- Desktop: "Share with a nearby device" also works for folders (as a ZIP, up to 2 GB).
+- "Show desktop" (button at the far right) also hides windows whose workspace has no number (for example on the main monitor) and brings them back.
+- "Share with a nearby device" in the desktop menu now really puts the chosen files into the "Share nearby" panel.
+- Taskbar windows (share, calendar, battery and others) open on the main monitor right away and no longer flash on the monitor that has the pointer.
+- The music panel at the top edge is square at the top and rounded only at the bottom.
+- Hiding and restoring windows (taskbar, app menu, preview, start orb, store button) goes through one shared, checked script: it repeats lost steps and copes with workspaces that have no number. The "Show desktop" entry in the orb menu never started the script because of an error in its call.
+- Start orb, "System": opens the WinDoesNot overview (wordmark and info boxes) instead of the stock fastfetch with the CachyOS logo.
+- In a terminal a plain "fastfetch" now also shows the WinDoesNot overview (wordmark, slogan, info boxes) instead of the CachyOS output; accent colour and language follow the settings.
+- Files: command bar (New with folder, empty file and shell script; cut, copy, paste, rename, trash, view), a search button in the header and register-style tabs: always visible, with a folder icon, the plus right next to the last tab and a smooth width change. Drag the sidebar edge to make it wider or narrower; the width is remembered.
+- Task Manager: programs are named after their window, right-click menus in every list appear exactly at the click and stay while the list refreshes, its own fixed-size window, clearer confirmation for services.
+- Security: missing disk encryption is a warning and no longer a red error right after installation.
+- Installer: new category "Windows programs" (Office, Adobe Creative Cloud, Acrobat and more) as a wish list for the later Windows mode.
+- Tray: "Open Bluetooth" starts the Bluetooth app instead of the small window.
+- Start-up recovery (UEFI with systemd-boot): if starting fails repeatedly, recovery starts with a choice of earlier versions. Can be switched off with /etc/windoesnot/boot-recovery.disabled.
+- Tray: the Bluetooth, Network, Firewall and Audio apps closed after 8 seconds when opened from the tray menu; they now stay open.
+- Settings > Apps: the default apps show program names in your language.
+- Login screen (Settings > Background): three themes (Cinder with an animation switch, Dusk, Silent). Clicking a theme shows its options: theme background, same as the desktop wallpaper, or your own image (no password prompt). The Cinder preview is animated.
+- Tray: the Windows mode entry can be hidden like the other widgets (Settings > Apps). New icons for Windows mode and the controller.
+- Print key: when the capture overlay does not appear (for example because a game fills the graphics memory), it saves a plain screenshot after 8 seconds.
+- Store: opens faster; right-clicking an app shows its info and buttons without a long wait.
+
 ## 0.1.0-33 (2026-11-20)
 
 - Take along: a new program that looks through a Linux system for profiles, passwords, keys, settings, projects, Docker and virtual machines; you confirm what comes along step by step.
