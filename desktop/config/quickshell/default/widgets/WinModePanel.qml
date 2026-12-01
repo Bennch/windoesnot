@@ -9,7 +9,7 @@ import "../i18n" as UiI
 Item {
     id: panel
     width: 340
-    height: 430
+    height: 510
 
     property color accentColor: "#FE6F2D"
     property int borderRadius: 12
@@ -23,6 +23,11 @@ Item {
     property var apps: []
     readonly property string state: st.state || "not_setup"
     readonly property bool ready: state !== "not_setup" && state !== "setting_up"
+    readonly property bool docsShared: {
+        var f = st.folders || []
+        for (var i = 0; i < f.length; i++) if (f[i].id === "documents") return f[i].enabled === true
+        return false
+    }
     readonly property bool busyState: state === "setting_up" || state === "starting"
 
     readonly property color textColor: darkMode ? "#ffffff" : "#000000"
@@ -73,6 +78,18 @@ Item {
         topRightRadius: borderRadius
         bottomLeftRadius: 0
         bottomRightRadius: 0
+    }
+
+    component Mini: Rectangle {
+        id: mini
+        property bool on: false
+        signal toggled()
+        width: 40; height: 22; radius: 11
+        color: on ? panel.accentColor : (panel.darkMode ? "#4a4a4a" : "#b8b8b8")
+        Behavior on color { ColorAnimation { duration: 120 } }
+        Rectangle { width: 16; height: 16; radius: 8; color: panel.darkMode ? "#ffffff" : "#1a1a1a"; x: mini.on ? mini.width - width - 3 : 3; anchors.verticalCenter: parent.verticalCenter
+                    Behavior on x { NumberAnimation { duration: 120 } } }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: mini.toggled() }
     }
 
     component Chip: Rectangle {
@@ -206,6 +223,32 @@ Item {
             width: parent.width
             spacing: 8
             Rectangle { visible: panel.ready; width: parent.width; height: 1; color: panel.darkMode ? "#3a3a3a" : "#cfcfcf" }
+            // What Windows apps can reach (applies straight away)
+            Column {
+                visible: panel.ready
+                width: parent.width
+                spacing: 4
+                Text { text: panel.tr("panel.reach"); font.pixelSize: UiI.UiScale.px(12); font.bold: true; color: panel.textColor }
+                Item {
+                    width: parent.width; height: 26
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: panel.tr("panel.reachDocs"); font.pixelSize: UiI.UiScale.px(12); color: panel.textColor }
+                    Mini { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; on: panel.docsShared
+                           onToggled: panel.run(["folder", "documents", on ? "off" : "on"]) }
+                }
+                Item {
+                    width: parent.width; height: 26
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: panel.tr("access.printers"); font.pixelSize: UiI.UiScale.px(12); color: panel.textColor }
+                    Mini { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; on: panel.st.printers === true
+                           onToggled: panel.run(["set", "printers", on ? "off" : "on"]) }
+                }
+                Item {
+                    width: parent.width; height: 26
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: panel.tr("access.clipboard"); font.pixelSize: UiI.UiScale.px(12); color: panel.textColor }
+                    Mini { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; on: panel.st.clipboard === true
+                           onToggled: panel.run(["set", "clipboard", on ? "off" : "on"]) }
+                }
+                Text { width: parent.width; wrapMode: Text.WordWrap; text: panel.tr("panel.reachNote"); font.pixelSize: UiI.UiScale.px(10); color: panel.subColor }
+            }
             Row {
                 visible: panel.ready
                 width: parent.width

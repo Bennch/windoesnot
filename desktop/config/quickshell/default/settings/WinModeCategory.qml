@@ -25,6 +25,7 @@ Column {
     property var apps: []
     property string chosen: ""
     property bool confirmRemove: false
+    property bool termsOk: false
     readonly property string state: st.state || "not_setup"
     readonly property bool busyState: state === "setting_up" || state === "starting"
     readonly property bool ready: state !== "not_setup" && state !== "setting_up"
@@ -43,6 +44,7 @@ Column {
         if (s === "setting_up" || s === "starting") return page.accent
         return page.mutedColor
     }
+    function runSetup() { actProc.command = ["env", "WINDOESNOT_WINMODE_TERMS_ACCEPTED=1", "windoesnot-winmode", "setup", chosen]; actProc.running = true }
     function run(args) { actProc.command = ["windoesnot-winmode"].concat(args); actProc.running = true }
     function refresh() { if (!statusProc.running) statusProc.running = true }
 
@@ -64,7 +66,7 @@ Column {
             try {
                 page.versions = JSON.parse(versionsOut.text).versions || []
                 if (page.chosen === "" && page.versions.length > 0) {
-                    for (var i = 0; i < page.versions.length; i++) if (page.versions[i].recommended) page.chosen = page.versions[i].id
+                    for (var i = 0; i < page.versions.length; i++) if (page.versions[i].recommended && page.versions[i].available !== false) page.chosen = page.versions[i].id
                 }
             } catch (e) {}
         }
@@ -165,8 +167,8 @@ Column {
                 }
                 Flow {
                     width: parent.width; spacing: 8; topPadding: 8
-                    Tools.SystemToolsButton { visible: page.state === "not_setup"; settingsMenu: page.settingsMenu; primary: true; enabled: page.chosen !== "" && page.st.kvm !== false
-                        text: page.tr("btn.setup"); onClicked: page.run(["setup", page.chosen]) }
+                    Tools.SystemToolsButton { visible: page.state === "not_setup"; settingsMenu: page.settingsMenu; primary: true; enabled: page.chosen !== "" && page.st.kvm !== false && page.termsOk
+                        text: page.tr("btn.setup"); onClicked: page.runSetup() }
                     Tools.SystemToolsButton { visible: page.state === "setting_up"; settingsMenu: page.settingsMenu; text: page.tr("btn.cancel"); onClicked: page.run(["cancel-setup"]) }
                     Tools.SystemToolsButton { visible: page.state === "stopped" || page.state === "paused" || page.state === "saved"; settingsMenu: page.settingsMenu; primary: true
                         text: page.state === "paused" ? page.tr("btn.resume") : page.tr("btn.start"); onClicked: page.run(["start"]) }
@@ -200,6 +202,8 @@ Column {
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool picked: page.chosen === modelData.id
+                        readonly property bool usable: modelData.available !== false
+                        opacity: usable ? 1 : 0.5
                         width: page.width; height: vcol.height + 24; radius: 8
                         color: picked ? Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.12) : page.cardColor
                         border.width: picked ? 2 : 1; border.color: picked ? page.accent : page.lineColor
@@ -214,6 +218,8 @@ Column {
                             Row {
                                 spacing: 8
                                 Text { text: modelData.label; font.pixelSize: UiI.UiScale.px(14); font.bold: true; color: page.textColor; anchors.verticalCenter: parent.verticalCenter }
+                                Rectangle { visible: !usable; height: 18; width: soonText.width + 12; radius: 9; color: "transparent"; border.width: 1; border.color: page.mutedColor
+                                            Text { id: soonText; anchors.centerIn: parent; text: page.tr("comingSoon"); font.pixelSize: UiI.UiScale.px(10); font.bold: true; color: page.mutedColor } }
                                 Rectangle { visible: modelData.recommended; height: 18; width: recText.width + 12; radius: 9; color: page.accent
                                             Text { id: recText; anchors.centerIn: parent; text: page.tr("recommended"); font.pixelSize: UiI.UiScale.px(10); font.bold: true; color: "#ffffff" } }
                                 Rectangle { visible: true; height: 18; width: optText.width + 12; radius: 9; color: "transparent"; border.width: 1; border.color: "#3fb950"
@@ -224,12 +230,17 @@ Column {
                             Text { width: parent.width; text: page.note(modelData); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
                             Text { text: page.tr("versions.size").replace("%1", modelData.download_gb).replace("%2", modelData.disk_gb).replace("%3", modelData.ram_gb); font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.chosen = modelData.id }
+                        MouseArea { anchors.fill: parent; cursorShape: usable ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: if (usable) page.chosen = modelData.id }
                     }
                 }
             }
         }
         Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+        Row {
+            spacing: 12
+            Toggle { anchors.verticalCenter: parent.verticalCenter; scale: 0.8; on: page.termsOk; onToggled: page.termsOk = !page.termsOk }
+            Text { anchors.verticalCenter: parent.verticalCenter; width: page.width - 90; text: page.tr("terms"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor }
+        }
     }
 
     // Windows programs

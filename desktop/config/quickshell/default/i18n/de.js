@@ -1845,5 +1845,10 @@ var strings = {
     "winmode.folders.remove": "Entfernen",
     "winmode.folders.add": "Weiteren Ordner teilen",
     "winmode.folders.addDesc": "Wähle einen Ordner von diesem Rechner. Du kannst ihn jederzeit wieder entfernen.",
-    "winmode.folders.choose": "Ordner wählen …"
+    "winmode.folders.choose": "Ordner wählen …",
+    "winmode.comingSoon": "Bald verfügbar",
+    "winmode.terms": "Ich habe eine gültige Windows-Lizenz und akzeptiere die Lizenzbedingungen von Microsoft.",
+    "winmode.panel.reach": "Was Windows erreicht",
+    "winmode.panel.reachDocs": "Ordner Dokumente",
+    "winmode.panel.reachNote": "Änderungen gelten ab dem nächsten Programmstart."
 }

@@ -6558,7 +6558,7 @@ FloatingWindow {
     id: winmodeWindow
     visible: false
     implicitWidth: 340
-    implicitHeight: 430
+    implicitHeight: 510
     color: "transparent"
     title: "quickshell-winmode"
     BackgroundEffect.blurRegion: GlassRegion { window: winmodeWindow; radius: settingsMenu.borderRadius }

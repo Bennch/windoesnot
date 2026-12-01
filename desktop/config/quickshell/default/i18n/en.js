@@ -1845,5 +1845,10 @@ var strings = {
     "winmode.folders.remove": "Remove",
     "winmode.folders.add": "Share another folder",
     "winmode.folders.addDesc": "Choose a folder on this computer. You can remove it at any time.",
-    "winmode.folders.choose": "Choose folder …"
+    "winmode.folders.choose": "Choose folder …",
+    "winmode.comingSoon": "Coming soon",
+    "winmode.terms": "I have a valid Windows licence and accept Microsoft's licence terms.",
+    "winmode.panel.reach": "What Windows can reach",
+    "winmode.panel.reachDocs": "Documents folder",
+    "winmode.panel.reachNote": "Changes apply from the next program start."
 }
