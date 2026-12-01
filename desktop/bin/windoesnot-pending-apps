@@ -68,7 +68,7 @@ def status(catalog):
         elif source in ('repo', 'aur'):
             kind = 'store'
             ready = app_id in done or installed_package(app.get('repo_packages') or [app.get('aur_package', '')])
-        elif source == 'winget':
+        elif source in ('winget', 'office'):
             kind, ready = 'windows', app_id in done
         else:
             kind = 'web'
@@ -226,7 +226,7 @@ def main():
     flatpaks = [a for a in todo if a['source'] == 'flatpak']
     webapps = [a for a in todo if a['source'] == 'webapp']
     links = [a for a in todo if a['source'] == 'link']
-    winapps = [a for a in todo if a['source'] == 'winget']
+    winapps = [a for a in todo if a['source'] in ('winget', 'office')]
     name = lambda a: a['name']['de' if german else 'en']  # noqa: E731
     # Launchers need no network: create them first so they exist even while Flatpaks wait for the internet.
     created = [name(a) for a in webapps if write_webapp(a, name(a), args.dry_run)] + [name(a) for a in links if write_webapp(a, name(a), args.dry_run, link=True)]
@@ -236,7 +236,7 @@ def main():
     # Windows mode installs them once its Windows is set up and marks them done.
     if winapps and not args.dry_run:
         STATE.mkdir(parents=True, exist_ok=True)
-        (STATE / 'winmode-wishlist.json').write_text(json.dumps({'schema_version': 1, 'winget': [a['winget_id'] for a in winapps]}, indent=2) + '\n')
+        (STATE / 'winmode-wishlist.json').write_text(json.dumps({'schema_version': 1, 'winget': [a['winget_id'] for a in winapps if a['source'] == 'winget'], 'office': [a['office_product'] for a in winapps if a['source'] == 'office']}, indent=2) + '\n')
     while flatpaks:
         if not args.dry_run and not online():
             if args.no_wait:

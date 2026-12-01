@@ -2098,22 +2098,6 @@
       ]
     },
     {
-      "id": "win-office",
-      "name": {
-        "de": "Microsoft Office (Testversion)",
-        "en": "Microsoft Office (trial)"
-      },
-      "category": "windows",
-      "packages": [],
-      "description": {
-        "de": "Word, Excel und PowerPoint. Läuft im Windows-Modus, die Testversion richtest du danach mit deinem Konto ein.",
-        "en": "Word, Excel and PowerPoint. Runs in Windows mode; set up the trial with your account afterwards."
-      },
-      "required": false,
-      "source": "winget",
-      "winget_id": "Microsoft.Office"
-    },
-    {
       "id": "win-adobe-cc",
       "name": {
         "de": "Adobe Creative Cloud (Photoshop und mehr)",
@@ -2144,6 +2128,262 @@
       "required": false,
       "source": "winget",
       "winget_id": "Microsoft.Teams"
+    },
+    {
+      "id": "win-m365",
+      "name": {
+        "de": "Microsoft 365 (Abo)",
+        "en": "Microsoft 365 (subscription)"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Word, Excel, PowerPoint, Outlook und mehr. Anmeldung mit deinem Microsoft-Konto, Testversion möglich.",
+        "en": "Word, Excel, PowerPoint, Outlook and more. Sign in with your Microsoft account; trial possible."
+      },
+      "required": false,
+      "source": "office",
+      "office_product": "O365HomePremRetail"
+    },
+    {
+      "id": "win-office-hb",
+      "name": {
+        "de": "Office 2024 Home & Business",
+        "en": "Office 2024 Home & Business"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Einmalkauf: Word, Excel, PowerPoint und Outlook. Schlüssel nach der Installation eingeben.",
+        "en": "One-time purchase: Word, Excel, PowerPoint and Outlook. Enter your key after installing."
+      },
+      "required": false,
+      "source": "office",
+      "office_product": "HomeBusiness2024Retail"
+    },
+    {
+      "id": "win-office-hs",
+      "name": {
+        "de": "Office 2021 Home & Student",
+        "en": "Office 2021 Home & Student"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Einmalkauf: Word, Excel und PowerPoint. Schlüssel nach der Installation eingeben.",
+        "en": "One-time purchase: Word, Excel and PowerPoint. Enter your key after installing."
+      },
+      "required": false,
+      "source": "office",
+      "office_product": "HomeStudent2021Retail"
+    },
+    {
+      "id": "win-office-pro",
+      "name": {
+        "de": "Office 2024 Professional Plus (Volumenlizenz)",
+        "en": "Office 2024 Professional Plus (volume licence)"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Mit Access und Publisher für Firmen mit Volumenlizenz. Aktivierung über deine Firma.",
+        "en": "With Access and Publisher for organisations with a volume licence. Activation through your organisation."
+      },
+      "required": false,
+      "source": "office",
+      "office_product": "ProPlus2024Volume"
+    },
+    {
+      "id": "win-word",
+      "name": {
+        "de": "Word 2024 (einzeln)",
+        "en": "Word 2024 (single app)"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Nur Word als Einmalkauf.",
+        "en": "Word only, one-time purchase."
+      },
+      "required": false,
+      "source": "office",
+      "office_product": "Word2024Retail"
+    },
+    {
+      "id": "win-excel",
+      "name": {
+        "de": "Excel 2024 (einzeln)",
+        "en": "Excel 2024 (single app)"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Nur Excel als Einmalkauf.",
+        "en": "Excel only, one-time purchase."
+      },
+      "required": false,
+      "source": "office",
+      "office_product": "Excel2024Retail"
+    },
+    {
+      "id": "win-powerpoint",
+      "name": {
+        "de": "PowerPoint 2024 (einzeln)",
+        "en": "PowerPoint 2024 (single app)"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Nur PowerPoint als Einmalkauf.",
+        "en": "PowerPoint only, one-time purchase."
+      },
+      "required": false,
+      "source": "office",
+      "office_product": "PowerPoint2024Retail"
+    },
+    {
+      "id": "win-outlook",
+      "name": {
+        "de": "Outlook 2024 (einzeln)",
+        "en": "Outlook 2024 (single app)"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Nur Outlook als Einmalkauf.",
+        "en": "Outlook only, one-time purchase."
+      },
+      "required": false,
+      "source": "office",
+      "office_product": "Outlook2024Retail"
+    },
+    {
+      "id": "win-acrobat-reader",
+      "name": {
+        "de": "Adobe Acrobat Reader",
+        "en": "Adobe Acrobat Reader"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "PDFs lesen, ausfüllen und unterschreiben.",
+        "en": "Read, fill in and sign PDFs."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Adobe.Acrobat.Reader.64-bit"
+    },
+    {
+      "id": "win-acrobat-pro",
+      "name": {
+        "de": "Adobe Acrobat Pro",
+        "en": "Adobe Acrobat Pro"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "PDFs bearbeiten und erstellen. Abo, Testversion möglich.",
+        "en": "Edit and create PDFs. Subscription, trial possible."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Adobe.Acrobat.Pro"
+    },
+    {
+      "id": "win-itunes",
+      "name": {
+        "de": "iTunes",
+        "en": "iTunes"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Apple-Geräte verwalten und Musik synchronisieren.",
+        "en": "Manage Apple devices and sync music."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Apple.iTunes"
+    },
+    {
+      "id": "win-icloud",
+      "name": {
+        "de": "iCloud für Windows",
+        "en": "iCloud for Windows"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Fotos und Dateien aus iCloud.",
+        "en": "Photos and files from iCloud."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Apple.iCloud"
+    },
+    {
+      "id": "win-fusion",
+      "name": {
+        "de": "Autodesk Fusion",
+        "en": "Autodesk Fusion"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "3D-Konstruktion und CAD. Anmeldung mit Autodesk-Konto.",
+        "en": "3D design and CAD. Sign in with an Autodesk account."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Autodesk.Fusion"
+    },
+    {
+      "id": "win-notepadpp",
+      "name": {
+        "de": "Notepad++",
+        "en": "Notepad++"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Schneller Texteditor für Windows.",
+        "en": "Fast text editor for Windows."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Notepad++.Notepad++"
+    },
+    {
+      "id": "win-winscp",
+      "name": {
+        "de": "WinSCP",
+        "en": "WinSCP"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Dateien per SFTP und SCP übertragen.",
+        "en": "Transfer files over SFTP and SCP."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "WinSCP.WinSCP"
+    },
+    {
+      "id": "win-foxit",
+      "name": {
+        "de": "Foxit PDF Reader",
+        "en": "Foxit PDF Reader"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Leichter PDF-Betrachter.",
+        "en": "Lightweight PDF viewer."
+      },
+      "required": false,
+      "source": "winget",
+      "winget_id": "Foxit.FoxitReader"
     }
   ],
   "flatpak_remotes": {

@@ -4,8 +4,15 @@ import json
 from pathlib import Path
 import re
 
-SOURCES = ('offline', 'flatpak', 'repo', 'aur', 'webapp', 'link', 'winget')
+SOURCES = ('offline', 'flatpak', 'repo', 'aur', 'webapp', 'link', 'winget', 'office')
 # https only, plain host and path: no credentials, ports, queries or fragments, no shell metacharacters.
+# Office Deployment Tool product ids (Microsoft's list of supported product ids); only these may appear in the catalogue.
+OFFICE_PRODUCTS = frozenset({
+    'O365HomePremRetail', 'O365BusinessRetail', 'O365ProPlusRetail',
+    'HomeBusiness2024Retail', 'Home2024Retail', 'Professional2024Retail', 'ProPlus2024Retail', 'ProPlus2024Volume', 'Standard2024Volume',
+    'HomeBusiness2021Retail', 'HomeStudent2021Retail', 'Professional2021Retail', 'ProPlus2021Volume',
+    'Word2024Retail', 'Excel2024Retail', 'PowerPoint2024Retail', 'Outlook2024Retail', 'Access2024Retail',
+})
 WINGET_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]{1,80}')
 WEBAPP_URL = re.compile(r'https://([a-z0-9-]+\.)+[a-z]{2,}(/[A-Za-z0-9._~%/-]*)?')
 # Extra Flatpak remotes: name and .flatpakrepo URL come only from the catalogue's fixed allowlist.
@@ -50,6 +57,8 @@ def load_catalog(path):
                 raise ValueError('Invalid Flatpak ID')
             if source == 'aur' and not re.fullmatch(r'[a-z0-9][a-z0-9@._+-]*', app.get('aur_package', '')):
                 raise ValueError('Invalid AUR package')
+            if source == 'office' and app.get('office_product') not in OFFICE_PRODUCTS:
+                raise ValueError('Office application with an unknown product id')
             if source == 'winget' and not WINGET_ID.fullmatch(app.get('winget_id', '')):
                 raise ValueError('Windows application without a valid winget id')
             if source in ('webapp', 'link') and not WEBAPP_URL.fullmatch(app.get('url', '')):
@@ -119,6 +128,8 @@ def pending_reference(app):
         return source, list(app['repo_packages'])
     if source == 'winget':
         return source, [app['winget_id']]
+    if source == 'office':
+        return source, [app['office_product']]
     if source in ('webapp', 'link'):
         return source, [app['url']]
     raise ValueError('Not a deferred application')
