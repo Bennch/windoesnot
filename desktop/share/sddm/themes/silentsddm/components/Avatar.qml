@@ -8,6 +8,7 @@ Rectangle {
     property string shape: Config.avatarShape
     property string source: ""
     property bool active: false
+    property bool placeholder: false
     property int squareRadius: (shape == "circle") ? this.width : (Config.avatarBorderRadius === 0 ? 1 : Config.avatarBorderRadius * Config.automaticScale(Screen.devicePixelRatio)) // min: 1
     property bool drawStroke: (active && Config.avatarActiveBorderSize > 0) || (!active && Config.avatarInactiveBorderSize > 0)
     property color strokeColor: active ? Config.avatarActiveBorderColor : Config.avatarInactiveBorderColor
@@ -33,7 +34,8 @@ Rectangle {
 
     Image {
         id: faceImage
-        source: parent.source
+        // WinDoesNot: a user without a picture gets the placeholder silhouette instead of an empty circle.
+        source: parent.source !== "" ? parent.source : Config.getIcon("user-default")
         anchors.fill: parent
         mipmap: true
         antialiasing: true
@@ -46,8 +48,8 @@ Rectangle {
 
         onStatusChanged: {
             if (status === Image.Error) {
+                avatar.placeholder = true;
                 source = Config.getIcon("user-default");
-                faceEffects.colorization = 1;
             }
         }
 
@@ -71,8 +73,8 @@ Rectangle {
         maskSpreadAtMin: 1.0
         maskThresholdMax: 1.0
         maskThresholdMin: 0.5
-        colorization: 0
-        colorizationColor: avatar.strokeColor === Config.passwordInputBackgroundColor && (1.0 - Config.passwordInputBackgroundOpacity < 0.3) ? Config.passwordInputContentColor : avatar.strokeColor
+        colorization: (avatar.placeholder || avatar.source === "") ? 1 : 0
+        colorizationColor: (avatar.placeholder || avatar.source === "") ? Config.passwordInputContentColor : (avatar.strokeColor === Config.passwordInputBackgroundColor && (1.0 - Config.passwordInputBackgroundOpacity < 0.3) ? Config.passwordInputContentColor : avatar.strokeColor)
     }
 
     Item {
