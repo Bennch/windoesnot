@@ -532,6 +532,31 @@ def open_overlay(tab='screenshot', runtime=None, home=None, runner=subprocess.ru
     return 'opened'
 
 
+def overlay_visible(wait=8.0, step=0.25, runner=subprocess.run, sleep=time.sleep):
+    """True once the overlay's layer surface exists (it can stay away under a full GPU or a heavy game)."""
+    waited = 0.0
+    while waited <= wait:
+        try:
+            result = runner(['hyprctl', 'layers'], capture_output=True, text=True, timeout=5, check=False)
+            if 'quickshell-capture' in (getattr(result, 'stdout', '') or ''):
+                return True
+        except (OSError, subprocess.SubprocessError):
+            return True  # cannot tell: leave the overlay alone
+        sleep(step)
+        waited += step
+    return False
+
+
+def close_overlay(runtime=None, kill=os.kill):
+    pid = read_overlay_pid(runtime)
+    if pid:
+        try:
+            kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    (runtime_dir(runtime) / OVERLAY_PID_NAME).unlink(missing_ok=True)
+
+
 def status_json(runtime=None, alive=None, clock=time.time):
     state = read_state(runtime, alive)
     if state is None:
@@ -579,7 +604,13 @@ def main(argv):
     try:
         o = parse_options(command, args)
         if command == 'overlay':
-            print(open_overlay(o.get('--tab', 'screenshot')))
+            outcome = open_overlay(o.get('--tab', 'screenshot'))
+            if outcome == 'opened' and not overlay_visible():
+                # A game filling the graphics memory can keep the overlay from ever appearing: shoot the screen instead.
+                close_overlay()
+                take_screenshot('screen', clipboard=True)
+                outcome = 'fallback'
+            print(outcome)
         elif command == 'snapshot':
             if '--out' not in o:
                 raise CaptureError(USAGE)
