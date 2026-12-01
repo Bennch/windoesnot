@@ -125,11 +125,18 @@ class Canary:
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
-            self.vmctl('stop', check=False)
+            # Shut the guest down cleanly first: a hard QMP quit right after pacman left the new initramfs on the
+            # (journal-less) ESP truncated and the next boot panicked, which looked like a failed update but was the harness.
             try:
-                self.proc.wait(timeout=40)
+                self.vmctl('exec', '/usr/bin/bash', '-c', 'sync; (sleep 1; systemctl poweroff) >/dev/null 2>&1 &', check=False)
+                self.proc.wait(timeout=120)
             except subprocess.TimeoutExpired:
-                raise RuntimeError('VM did not stop; retained for inspection')
+                self.vmctl('exec', '/usr/bin/sync', check=False)
+                self.vmctl('stop', check=False)
+                try:
+                    self.proc.wait(timeout=40)
+                except subprocess.TimeoutExpired:
+                    raise RuntimeError('VM did not stop; retained for inspection')
         self.proc = None
 
     def install(self):
