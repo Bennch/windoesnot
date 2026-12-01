@@ -147,6 +147,16 @@ class Launchers(unittest.TestCase):
         self.assertIn("X-WinDoesNot-Engine=windows-mode\n", text)
         self.assertNotIn("X-WinDoesNot-WindowsMode", text)
 
+    def test_mime_entries_use_unquoted_file_list_with_spaced_name(self):
+        for stem in launchers.KNOWN:
+            app = launchers.describe({"name": "Microsoft " + stem.title(), "target": "C:\\Office\\" + stem + ".exe"})
+            text = launchers.entry_text(app, "windows." + app["id"])
+            if app["mime"]:
+                self.assertIn("MimeType=" + ";".join(app["mime"]) + ";\n", text)
+                self.assertIn("Exec=windoesnot-winmode launch " + app["id"] + " %F\n", text)
+                self.assertNotIn('"%F"', text)
+                self.assertIn("Name=Microsoft " + stem.title() + "\n", text)
+
     def test_windows_map_to_apps_by_program(self):
         reg = {"word": {"target": r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE"},
                "invoice": {"target": r"C:\Program Files\IM\im.exe"}}

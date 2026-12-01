@@ -1,8 +1,11 @@
 """Offline contract checks; D-Bus calls are replaced with a tiny fake."""
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from winmode import backend, launchers, rdp
@@ -68,6 +71,100 @@ class Contract(unittest.TestCase):
         args = rdp.arguments("h", 3389, "user", "", "App", r"C:\\a.exe", [], app_id="windows.app\n/printer")
         self.assertNotIn("/printer", args)
         self.assertEqual(len([a for a in args if a.startswith("/wm-class:")]), 1)
+
+
+class OpenFiles(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name)
+        self.shared = self.home / "Dokumente"
+        self.shared.mkdir()
+        (self.home / ".config").mkdir()
+        (self.home / ".config" / "user-dirs.dirs").write_text('XDG_DOCUMENTS_DIR="$HOME/Dokumente"\n')
+        self.outside = self.home / "outside.txt"
+        self.outside.write_text("outside")
+        self.calls = []
+
+    def run_backend(self, *files):
+        def answer(which, method):
+            if which == "agent":
+                return {"options": {"folders": ["Documents"]}}
+            return {"share_root": "/var/lib/windoesnot/winmode/share", "drive": "Z"}
+        with mock.patch.object(launchers, "load_registry", return_value={"word": {}}), \
+             mock.patch.object(backend, "_json", side_effect=answer), \
+             mock.patch.object(backend.paths, "user_dirs", return_value={"Documents": str(self.shared)}), \
+             mock.patch.object(backend, "_call", side_effect=lambda *a, **k: self.calls.append((a, k)) or ""):
+            return backend.run(["launch", "word", *map(str, files)], VERSIONS, lambda: True, lambda: {})
+
+    def test_multiple_files_and_special_names(self):
+        first = self.shared / "-Änderung mit Leerzeichen.docx"
+        second = self.shared / "second.docx"
+        first.write_text("one")
+        second.write_text("two")
+        self.assertEqual(self.run_backend(first, second)["launched"], "word")
+        self.assertEqual(self.calls[0][0][:3], ("agent", "Launch", ("word", [str(first), str(second)])))
+        self.assertEqual(self.calls[0][0][3], "(sas)")
+        self.assertEqual(backend.paths.to_guest(first, {"Documents": str(self.shared)}),
+                         "Z:\\Documents\\-Änderung mit Leerzeichen.docx")
+
+    def test_unshared_and_symlink_escape_never_launch(self):
+        link = self.shared / "looks-shared.txt"
+        link.symlink_to(self.outside)
+        for file in (self.outside, link):
+            with self.subTest(file=file), self.assertRaisesRegex(backend.BackendError, "file_not_shared"):
+                self.run_backend(file)
+        self.assertEqual(self.calls, [])
+
+    def test_missing_and_directory_never_launch(self):
+        for file in (self.shared / "missing.txt", self.shared):
+            with self.subTest(file=file), self.assertRaisesRegex(backend.BackendError, "file_not_found"):
+                self.run_backend(file)
+        self.assertEqual(self.calls, [])
+
+    def test_launch_without_file(self):
+        self.assertEqual(self.run_backend()["launched"], "word")
+        self.assertEqual(self.calls[0][0][2], ("word", []))
+
+    def test_agent_converts_the_host_files_to_guest_arguments(self):
+        from winmode import agent
+        file = self.shared / "Änderung mit Leerzeichen.docx"
+        file.write_text("ok")
+        instance = agent.Agent.__new__(agent.Agent)
+        instance.options = {"folders": ["Documents"]}
+        instance.host = {"share_root": "/var/lib/windoesnot/winmode/share", "drive": "Z"}
+        instance.registry = {"word": {"target": r"C:\Office\WINWORD.EXE", "name": "Word", "arguments": ""}}
+        instance.count_launch = lambda app_id: None
+        launched = []
+        instance.launch = lambda *args: launched.append(args)
+        class Defer:
+            done = lambda self, result: None
+        with mock.patch.object(agent.paths, "user_dirs", return_value={"Documents": str(self.shared)}):
+            instance.m_launch(None, "word", [str(file)], Defer())
+        self.assertEqual(launched[0][1], ["Z:\\Documents\\Änderung mit Leerzeichen.docx"])
+
+    def test_demo_launch_validates_before_updating_state(self):
+        state = self.home / "state" / "windoesnot" / "winmode-demo.json"
+        state.parent.mkdir(parents=True)
+        initial = {"state": "running", "folders": [{"id": "documents", "label": "Dokumente",
+                   "path": str(self.shared), "enabled": True}], "open_windows": 0}
+        state.write_text(json.dumps(initial))
+        script = Path(__file__).resolve().parents[2] / "desktop" / "bin" / "windoesnot-winmode"
+        env = dict(os.environ, XDG_STATE_HOME=str(self.home / "state"))
+        good = self.shared / "-Änderung mit Leerzeichen.txt"
+        good.write_text("ok")
+        escaping_link = self.shared / "link.txt"
+        escaping_link.symlink_to(self.outside)
+        def call(*files):
+            return subprocess.run([sys.executable, str(script), "--demo", "launch", "notepad", *map(str, files)],
+                                  env=env, text=True, capture_output=True)
+        self.assertEqual(json.loads(call(good, good).stdout)["launched"], "notepad")
+        before = json.loads(state.read_text())
+        for file in (self.outside, escaping_link, self.shared / "missing", self.shared):
+            result = call(file)
+            self.assertEqual(json.loads(result.stderr)["error"],
+                             "file_not_found" if file in (self.shared / "missing", self.shared) else "file_not_shared")
+            self.assertEqual(json.loads(state.read_text()), before)
 
 
 if __name__ == "__main__":

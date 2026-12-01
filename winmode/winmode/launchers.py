@@ -31,6 +31,7 @@ POWERPOINT = ["application/vnd.openxmlformats-officedocument.presentationml.pres
               "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
               "application/vnd.ms-powerpoint.presentation.macroEnabled.12", "application/vnd.oasis.opendocument.presentation"]
 KNOWN = {
+    "notepad": ("notepad", ["text/plain"], "Utility;TextEditor;"),
     "winword": ("word", WORD, "Office;WordProcessor;"),
     "excel": ("excel", EXCEL, "Office;Spreadsheet;"),
     "powerpnt": ("powerpoint", POWERPOINT, "Office;Presentation;"),

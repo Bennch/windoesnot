@@ -113,10 +113,28 @@ def run(argv, versions, enabled, host_facts):
         return _result("agent", "CancelSetup")
     if command in ("start", "pause", "save", "shutdown") and not args:
         return _result("agent", "Power", (command,), "(s)")
-    if command == "launch" and len(args) == 1:
+    if command == "launch" and args:
         if args[0] not in launchers.load_registry():
             raise BackendError("unknown_app")
-        out = _result("agent", "Launch", (args[0], []), "(sas)")
+        files = []
+        if len(args) > 1:
+            user = _json("agent", "Status")
+            host = _json("host", "Status")
+            folders = (user.get("options") or {}).get("folders")
+            if not isinstance(folders, list):
+                raise BackendError("shared_folders_unavailable")
+            mapping = paths.folder_map(folders, host.get("share_root", ""))
+            drive = host.get("drive", "Z")
+            for name in args[1:]:
+                path = Path(name).expanduser().resolve()
+                if not path.is_file():
+                    raise BackendError("file_not_found")
+                if paths.to_guest(path, mapping, drive) is None:
+                    raise BackendError("file_not_shared")
+                files.append(str(path))
+        # The agent's Launch interface takes host paths and applies to_guest
+        # again before starting the Windows program.
+        out = _result("agent", "Launch", (args[0], files), "(sas)")
         out["launched"] = args[0]
         return out
     if command == "open-file" and len(args) == 1:

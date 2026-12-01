@@ -11,7 +11,7 @@ Commands (all print one JSON object, exit code 0 on success):
   apps                         Windows programs for the start menu / Settings list
   setup <version-id>           start (demo: simulate) the installation
   start | pause | save | shutdown | cancel-setup
-  launch <app-id>              open a Windows program (starts Windows first when needed)
+  launch <app-id> [file ...]   open a Windows program, optionally with shared files
   open-file <path>             open/install a .exe/.msi from the host in Windows
   set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean | printers
   app-visible <app-id> <on|off>
@@ -156,6 +156,17 @@ def main(argv):
     elif cmd == 'shutdown':
         need_ready(data); data.update(state='stopped', open_windows=0); save(data); out = {'ok': True}
     elif cmd == 'launch' and args:
+        files = []
+        if len(args) > 1:
+            folders = [f for f in data['folders'] if f.get('enabled')]
+            roots = [Path(f['path']).expanduser().resolve() for f in folders]
+            for name in args[1:]:
+                path = Path(name).expanduser().resolve()
+                if not path.is_file():
+                    raise SystemExit(json.dumps({'ok': False, 'error': 'file_not_found'}))
+                if not any(path == root or root in path.parents for root in roots):
+                    raise SystemExit(json.dumps({'ok': False, 'error': 'file_not_shared'}))
+                files.append(str(path))
         need_ready(data); data.update(state='running', open_windows=data['open_windows'] + 1); save(data); out = {'ok': True, 'launched': args[0]}
     elif cmd == 'open-file' and args:
         need_ready(data)
