@@ -1886,8 +1886,8 @@ PanelWindow {
                             visible: model.iconType === "winmode"
                             anchors.centerIn: parent
                             source: "img/windows-mode-symbolic.svg"
-                            width: 18; height: 18
-                            sourceSize.width: 36; sourceSize.height: 36
+                            width: 22; height: 22
+                            sourceSize.width: 44; sourceSize.height: 44
                             fillMode: Image.PreserveAspectFit
                             smooth: true; antialiasing: true; mipmap: true
                             opacity: trayDragArea.containsMouse ? 0.7 : 1.0
