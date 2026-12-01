@@ -198,11 +198,13 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    if os.environ.get('WINDOESNOT_WINMODE_DEMO') == '1' or '--demo' in sys.argv[1:]:
+    source_root = Path(__file__).resolve().parents[2] / 'winmode'
+    library_root = source_root if source_root.is_dir() else Path('/usr/lib/windoesnot')
+    # Without the ported backend installed (the ISO does not ship it yet) the simulated backend answers, marked "demo": true.
+    backend_missing = not os.environ.get('WINDOESNOT_WINMODE_LIB') and not (library_root / 'winmode' / 'backend.py').is_file()
+    if os.environ.get('WINDOESNOT_WINMODE_DEMO') == '1' or '--demo' in sys.argv[1:] or backend_missing:
         main([arg for arg in sys.argv[1:] if arg != '--demo'])
     else:
-        source_root = Path(__file__).resolve().parents[2] / 'winmode'
-        library_root = source_root if source_root.is_dir() else Path('/usr/lib/windoesnot')
         sys.path.insert(0, os.environ.get('WINDOESNOT_WINMODE_LIB', str(library_root)))
         if sys.argv[1:] == ['agent']:
             from winmode import agent
