@@ -1,0 +1,7 @@
+[Unit]
+Description=Test a published WinDoesNot ISO against current repositories
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projekte/WinDoesNot
+ExecStart=/usr/bin/python3 tools/update-canary.py

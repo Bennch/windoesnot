@@ -1,0 +1,10 @@
+[Unit]
+Description=Suggest a weekly disposable WinDoesNot update canary
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+Unit=update-canary.service
+
+[Install]
+WantedBy=timers.target
