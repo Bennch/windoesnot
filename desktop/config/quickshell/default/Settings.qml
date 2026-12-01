@@ -38,31 +38,35 @@ FloatingWindow {
     property bool fileDialogOpen: false
     property var authentication: null
     readonly property bool backupAuthenticationActive: authentication !== null && authentication.embedded
+    // Any password dialog (embedded or its own window) must not close Settings: it takes the focus from the window.
+    readonly property bool authenticationDialogActive: authentication !== null && authentication.active
 
     HyprlandFocusGrab {
         id: settingsFocusGrab
         windows: [settingsMenu]
         onCleared: {
-            if (!settingsMenu.fileDialogOpen && !settingsMenu.colorPaletteVisible) {
+            if (!settingsMenu.fileDialogOpen && !settingsMenu.colorPaletteVisible && !settingsMenu.authenticationDialogActive) {
                 settingsMenu.visible = false
             }
         }
     }
 
     function syncFocusGrab() {
-        if (!visible || fileDialogOpen || colorPaletteVisible) {
+        if (!visible || fileDialogOpen || colorPaletteVisible || authenticationDialogActive) {
             settingsFocusGrab.active = false
         } else {
             // Quickshell clears active when a grab is dismissed or the window
             // has not mapped yet; a binding to visible is then lost.
             Qt.callLater(function() {
-                if (settingsMenu.visible && !settingsMenu.fileDialogOpen && !settingsMenu.colorPaletteVisible)
+                if (settingsMenu.visible && !settingsMenu.fileDialogOpen && !settingsMenu.colorPaletteVisible
+                        && !settingsMenu.authenticationDialogActive)
                     settingsFocusGrab.active = true
             })
         }
     }
 
     onFileDialogOpenChanged: syncFocusGrab()
+    onAuthenticationDialogActiveChanged: syncFocusGrab()
     onColorPaletteVisibleChanged: syncFocusGrab()
 
     // Wenn Settings geschlossen wird, schließe auch colorPalette
