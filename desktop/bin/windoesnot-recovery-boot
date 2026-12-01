@@ -10,5 +10,16 @@ done
 [ -n "${socket:-}" ] || exit 0
 export WAYLAND_DISPLAY="${socket##*/}"
 sleep 5
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/recovery/shell.qml" ] && command -v qs >/dev/null 2>&1; then
+    # Keep recovery visible if the QML process exits unexpectedly. A deliberate
+    # reboot or shutdown stops the session; a crash falls back to the old menu.
+    while grep -qw 'windoesnot.recovery=1' /proc/cmdline 2>/dev/null; do
+        if qs -c recovery; then
+            sleep 1
+            continue
+        fi
+        break
+    done
+fi
 terminal=ghostty; command -v "$terminal" >/dev/null 2>&1 || terminal=foot
 exec "$terminal" -e sudo /usr/lib/windoesnot/recovery.py menu

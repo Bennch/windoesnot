@@ -17,6 +17,7 @@ timeout --kill-after=2 30 systemctl disable systemd-networkd.service systemd-net
 # installed/offline desktop must not wait for NTP before permitting login.
 timeout --kill-after=2 30 systemctl disable systemd-time-wait-sync.service 2>/dev/null || true
 timeout --kill-after=2 30 systemctl enable sddm.service NetworkManager.service bluetooth.service getty@tty1.service
+timeout --kill-after=2 30 systemctl enable windoesnot-boot-health.service 2>/dev/null || echo 'Boot health service could not be enabled' >&2
 timeout --kill-after=2 30 systemctl enable "windoesnot-super-tap@$install_user.service"
 # Keep Avahi as the only mDNS responder. Existing drop-ins are preserved.
 bash /usr/share/windoesnot/iso/configure-mdns.sh

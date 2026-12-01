@@ -114,6 +114,7 @@ package_windoesnot-tools() {
     install -Dm644 desktop/lib/windoesnot/accounts.py "$pkgdir/usr/lib/windoesnot/accounts.py"
     install -Dm644 desktop/lib/windoesnot/browser_theme.py "$pkgdir/usr/lib/windoesnot/browser_theme.py"
     install -Dm755 desktop/lib/windoesnot/recovery.py "$pkgdir/usr/lib/windoesnot/recovery.py"
+    install -Dm755 desktop/lib/windoesnot/recovery_env.py "$pkgdir/usr/lib/windoesnot/recovery_env.py"
     install -Dm755 desktop/lib/windoesnot/remove_old_os.py "$pkgdir/usr/lib/windoesnot/remove_old_os.py"
     install -Dm644 desktop/lib/windoesnot/mirror.py "$pkgdir/usr/lib/windoesnot/mirror.py"
     install -Dm644 desktop/lib/windoesnot/update_channel.py "$pkgdir/usr/lib/windoesnot/update_channel.py"
@@ -151,6 +152,7 @@ package_windoesnot-tools() {
     install -Dm644 desktop/share/libalpm/hooks/zz-windoesnot-sdboot-snapshots.hook "$pkgdir/usr/share/libalpm/hooks/zz-windoesnot-sdboot-snapshots.hook"
     install -Dm644 desktop/share/systemd/system/windoesnot-sdboot-snapshots.path "$pkgdir/usr/lib/systemd/system/windoesnot-sdboot-snapshots.path"
     install -Dm644 desktop/share/systemd/system/windoesnot-sdboot-snapshots.service "$pkgdir/usr/lib/systemd/system/windoesnot-sdboot-snapshots.service"
+    install -Dm644 desktop/share/systemd/system/windoesnot-boot-health.service "$pkgdir/usr/lib/systemd/system/windoesnot-boot-health.service"
     install -Dm755 desktop/share/NetworkManager/dispatcher.d/90-windoesnot-first-network "$pkgdir/usr/lib/NetworkManager/dispatcher.d/90-windoesnot-first-network"
     # Public verification material for future images; repository setup is explicit.
     install -Dm644 packaging/release-key/RELEASE-KEY.asc "$pkgdir/usr/share/windoesnot/repository/RELEASE-KEY.asc"

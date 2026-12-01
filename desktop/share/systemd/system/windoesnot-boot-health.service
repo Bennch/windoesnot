@@ -1,0 +1,13 @@
+[Unit]
+Description=Bless counted WinDoesNot boot after a stable graphical login
+ConditionPathExists=/sys/firmware/efi
+After=display-manager.service graphical.target
+Before=boot-complete.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/windoesnot-boot-health
+TimeoutStartSec=11min
+
+[Install]
+RequiredBy=boot-complete.target

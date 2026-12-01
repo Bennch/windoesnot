@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Show a one-time notice when an LTS login follows an exhausted main boot."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+
+def failed_entry(entries, kernel_release, cmdline):
+    if 'lts' not in kernel_release or 'windoesnot.recovery=1' in cmdline:
+        return None
+    failed = [p for p in entries.glob('linux-cachyos+0-*.conf') if p.is_file() and not p.is_symlink() and
+              re.fullmatch(r'linux-cachyos\+0-[1-9][0-9]*\.conf', p.name)]
+    return failed[0] if len(failed) == 1 else None
+
+
+def main():
+    failed = failed_entry(Path('/boot/loader/entries'), os.uname().release, Path('/proc/cmdline').read_text())
+    if failed is None:
+        return 0
+    # A new exhausted entry has a new name or mtime, so the next incident is shown.
+    key = hashlib.sha256((failed.name + ':' + str(failed.stat().st_mtime_ns)).encode()).hexdigest()
+    marker = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'windoesnot/boot-fallback-notice'
+    if marker.is_file() and marker.read_text().strip() == key:
+        return 0
+    for _ in range(60):
+        runtime = Path(os.environ.get('XDG_RUNTIME_DIR', '/run/user/' + str(os.getuid())))
+        if any(runtime.glob('wayland-[0-9]*')):
+            break
+        time.sleep(1)
+    else:
+        return 1
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(key + '\n')
+    german = os.environ.get('LANG', '').startswith('de')
+    title = 'Letzter Start fehlgeschlagen' if german else 'Last start failed'
+    body = ('Dein System läuft mit dem Ersatz-Kernel. Dein Ordner und deine Dateien sind sicher.' if german else
+            'Your system is running with the backup kernel. Your folder and files are safe.')
+    restore = 'Auf frühere Version zurücksetzen' if german else 'Restore an earlier version'
+    keep = 'So lassen' if german else 'Keep it this way'
+    result = subprocess.run(['notify-send', '--app-name=WinDoesNot', '--urgency=critical', '--expire-time=0',
+                             '--action=restore=' + restore, '--action=keep=' + keep, title, body],
+                            capture_output=True, text=True, timeout=3600)
+    if result.stdout.strip() == 'restore':
+        subprocess.Popen(['ghostty', '-e', 'sudo', '/usr/lib/windoesnot/recovery.py', 'menu'],
+                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

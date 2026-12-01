@@ -15,9 +15,15 @@ def title(kernel, fallback=False):
     return 'WinDoesNot' + (' (' + ' '.join(variants) + ')' if variants else '') + (' (Fallback)' if fallback else '')
 
 
-def update(path, name):
+def update(path, name, sort_key=None):
     text = path.read_text()
     changed, count = re.subn(r'(?m)^title[ \t]+[^\n]*$', lambda m: 'title ' + name, text)
+    if count == 1 and sort_key:
+        line = 'sort-key ' + sort_key
+        if re.search(r'(?m)^sort-key[ \t]+', changed):
+            changed = re.sub(r'(?m)^sort-key[ \t]+[^\n]*$', line, changed, count=1)
+        else:
+            changed = changed.replace('title ' + name + '\n', 'title ' + name + '\n' + line + '\n', 1)
     if count == 1 and changed != text:
         path.write_text(changed)
 
@@ -29,12 +35,16 @@ def sdboot(esp):
             continue
         suffix = kernel.name[len('vmlinuz-'):]
         for fallback in (False, True):
-            entry = entries / (suffix + ('-fallback' if fallback else '') + '.conf')
-            if entry.is_symlink() or not entry.is_file():
-                continue
-            text = entry.read_text()
-            if re.search(r'(?m)^linux[ \t]+/' + re.escape(kernel.name) + r'[ \t]*$', text):
-                update(entry, title(suffix, fallback))
+            stem = suffix + ('-fallback' if fallback else '')
+            for entry in entries.glob(stem + '*.conf'):
+                if entry.is_symlink() or not re.fullmatch(re.escape(stem) + r'(?:\+\d+(?:-\d+)?)?\.conf', entry.name):
+                    continue
+                text = entry.read_text()
+                if re.search(r'(?m)^linux[ \t]+/' + re.escape(kernel.name) + r'[ \t]*$', text):
+                    key = (('windoesnot-1-main' if suffix == 'linux-cachyos' else
+                            'windoesnot-3-lts' if suffix == 'linux-cachyos-lts' else None)
+                           if not fallback else None)
+                    update(entry, title(suffix, fallback), key)
 
 
 def kernel_install(version, entry_dir):

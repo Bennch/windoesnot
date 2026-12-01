@@ -23,7 +23,8 @@ import sys
 UKI = '/EFI/Linux/cachyos-recovery.efi'
 IMAGE = 'usr/lib/cachyos-recovery/cachyos-recovery.efi'
 TITLES = {'en': 'WinDoesNot Recovery', 'de': 'WinDoesNot Wiederherstellung'}
-SDBOOT_ENTRY = 'cachyos-recovery.efi.conf'
+SDBOOT_ENTRY = 'linux-cachyos-recovery.conf'
+LEGACY_SDBOOT_ENTRY = 'cachyos-recovery.efi.conf'
 GRUB_SCRIPT = 'etc/grub.d/45_windoesnot_recovery'
 REFIND_FILE = 'windoesnot-recovery.conf'
 REFIND_ICON = '/EFI/refind/themes/windoesnot/icons/os_linux.png'
@@ -39,7 +40,20 @@ def title(lang):
 
 
 def sdboot_entry(name):
-    return 'title ' + name + '\nsort-key windoesnot-z-recovery\nefi ' + UKI + '\n'
+    # This ID matches loader.conf's linux-cachyos* glob. The ordered sort keys
+    # of main/recovery/LTS make recovery the next *eligible* entry after main
+    # reaches +0-N; the separate, auto-discovered UKI cannot match that glob.
+    return 'title ' + name + '\nsort-key windoesnot-2-recovery\nefi ' + UKI + '\n'
+
+
+def sdboot_counting_ready(root):
+    entries = root / 'boot/loader/entries'
+    for filename, key in (('linux-cachyos.conf', 'windoesnot-1-main'),
+                          ('linux-cachyos-lts.conf', 'windoesnot-3-lts')):
+        path = entries / filename
+        if not path.is_file() or path.is_symlink() or 'sort-key ' + key not in path.read_text():
+            return False
+    return True
 
 
 def grub_script(name, esp_uuid):
@@ -141,8 +155,10 @@ def configure(bootloader, firmware, root=Path('/'), locale=None, ids=esp_ids):
     changed = []
     try:
         if bootloader == 'systemd-boot':
-            path = root / 'boot/loader/entries' / SDBOOT_ENTRY
-            if write_if_changed(path, sdboot_entry(name)):
+            ready = sdboot_counting_ready(root)
+            path = root / 'boot/loader/entries' / (SDBOOT_ENTRY if ready else LEGACY_SDBOOT_ENTRY)
+            entry_text = sdboot_entry(name) if ready else 'title ' + name + '\nsort-key windoesnot-z-recovery\nefi ' + UKI + '\n'
+            if write_if_changed(path, entry_text):
                 changed.append(str(path))
             conf = root / 'boot/loader/loader.conf'
             if conf.is_file() and write_if_changed(conf, sdboot_loader_conf(conf.read_text())):

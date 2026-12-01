@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Bless a counted systemd-boot entry only after a stable graphical user session.
+
+This program is run by windoesnot-boot-health.service as root. No active login
+within ten minutes means no blessing; systemd-boot can then try recovery.
+"""
+import subprocess
+from pathlib import Path
+import os
+import sys
+import time
+
+UNIT = '''[Unit]
+Description=Bless counted WinDoesNot boot after a stable graphical login
+ConditionPathExists=/sys/firmware/efi
+After=display-manager.service graphical.target
+Before=boot-complete.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/windoesnot-boot-health
+TimeoutStartSec=11min
+
+[Install]
+RequiredBy=boot-complete.target
+'''
+
+
+def run(*args):
+    return subprocess.run(args, capture_output=True, text=True, timeout=15)
+
+
+def graphical_login():
+    sessions = run('loginctl', 'list-sessions', '--no-legend', '--no-pager')
+    if sessions.returncode:
+        return False
+    for line in sessions.stdout.splitlines():
+        fields = line.split()
+        if not fields:
+            continue
+        result = run('loginctl', 'show-session', fields[0], '-p', 'Active', '-p', 'Type', '-p', 'Class')
+        facts = dict(part.split('=', 1) for part in result.stdout.splitlines() if '=' in part)
+        if facts.get('Active') == 'yes' and facts.get('Type') == 'wayland' and facts.get('Class') == 'user':
+            return True
+    return False
+
+
+def install():
+    """Idempotent update migration. Preserve an existing administrator unit."""
+    if os.geteuid() != 0:
+        return 1
+    vendor = Path('/usr/lib/systemd/system/windoesnot-boot-health.service')
+    local = Path('/etc/systemd/system/windoesnot-boot-health.service')
+    if local.exists() and local.read_text() != UNIT:
+        return 1
+    if not vendor.exists():
+        if not local.exists():
+            local.parent.mkdir(parents=True, exist_ok=True)
+            local.write_text(UNIT)
+    return run('systemctl', 'enable', 'windoesnot-boot-health.service').returncode
+
+
+def main():
+    stable_since = None
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        if graphical_login():
+            stable_since = stable_since or time.monotonic()
+            if time.monotonic() - stable_since >= 45:
+                # boot-complete.target requires this service and is ordered
+                # after it. systemd-bless-boot follows the target automatically.
+                return 0
+        else:
+            stable_since = None
+        time.sleep(5)
+    return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(install() if sys.argv[1:] == ['--install'] else main() if not sys.argv[1:] else 2)

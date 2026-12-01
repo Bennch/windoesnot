@@ -43,6 +43,8 @@ project=/usr/share/windoesnot
 "$project/tools/build-image-nautilus.sh"
 "$project/tools/build-image-quickshell.sh"
 "$project/tools/build-image-packages.sh"
+install -Dm755 "$project/desktop/lib/windoesnot/recovery_env.py" /usr/lib/windoesnot/recovery_env.py
+install -Dm644 "$project/desktop/share/systemd/system/windoesnot-boot-health.service" /usr/lib/systemd/system/windoesnot-boot-health.service
 "$project/tools/build-calamares.sh"
 # Configure the image after package hooks have created the resolver and
 # NetworkManager defaults; Avahi remains the sole mDNS responder.

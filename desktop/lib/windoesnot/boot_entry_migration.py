@@ -16,6 +16,7 @@ before rebooting).
 import argparse
 import datetime
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,92 @@ from pathlib import Path
 MIN_FREE_BYTES = 64 * 1024 * 1024
 STATE_DIR = 'var/lib/windoesnot/boot-migration'
 KEEP_MARKER = '# windoesnot-keep'
+COUNT_OPT_OUT = 'etc/windoesnot/boot-recovery.disabled'
+COUNT_STATE = 'var/lib/windoesnot/boot-recovery.json'
+COUNT_RE = re.compile(r'^(linux-cachyos(?:-lts)?)(?:\+(\d+)(?:-(\d+))?)?\.conf$')
+
+
+def counted_entry(name):
+    """Return (kernel family, tries left, tries done), or None for foreign entries."""
+    match = COUNT_RE.fullmatch(name)
+    return (match[1], int(match[2]) if match[2] is not None else None,
+            int(match[3] or 0)) if match else None
+
+
+def generic_entries(boot):
+    entries = Path(boot) / 'loader/entries'
+    if not entries.is_dir():
+        return []
+    return sorted(p for p in entries.iterdir()
+                  if p.is_file() and not p.is_symlink() and (counted_entry(p.name) or p.name == 'linux-main.conf'))
+
+
+def boot_fingerprint(boot, entry):
+    """Cheap change key for pacman regeneration; do not hash a large initramfs on every update."""
+    fields = validate_entry(boot, entry)
+    parts = []
+    for name in fields['linux'] + fields['initrd']:
+        path = _inside(boot, name.split()[0])
+        stat = path.stat()
+        parts.append((name, stat.st_size, stat.st_mtime_ns))
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
+
+
+def arm_boot_count(root):
+    """Arm only a changed main kernel, with a verified uncounted LTS escape route.
+
+    Existing installations opt in through the package hook only after both entries are
+    valid. Touch /etc/windoesnot/boot-recovery.disabled to opt out. Never rename an
+    entry already being counted or one whose exhausted counter records a failure.
+    """
+    root = Path(root)
+    if (root / COUNT_OPT_OUT).exists() or classify(root) != 'systemd-boot':
+        return 'skipped'
+    # Existing installations receive the package hook before they necessarily
+    # have a health service. Never arm an entry that cannot be blessed after login.
+    enabled_health = root / 'etc/systemd/system/boot-complete.target.requires/windoesnot-boot-health.service'
+    if not (root / 'usr/bin/windoesnot-boot-health').is_file() or not enabled_health.exists() or \
+       'ExecStart=/usr/bin/windoesnot-boot-health' not in enabled_health.read_text() or \
+       'Before=boot-complete.target' not in enabled_health.read_text():
+        return 'health service not enabled'
+    boot = root / 'boot'
+    entries = generic_entries(boot)
+    main = [p for p in entries if counted_entry(p.name)[0] == 'linux-cachyos']
+    lts = [p for p in entries if counted_entry(p.name)[0] == 'linux-cachyos-lts']
+    if len(main) != 1 or len(lts) != 1 or counted_entry(lts[0].name)[1] is not None:
+        return 'no safe main/LTS pair'
+    recovery_entry = boot / 'loader/entries/linux-cachyos-recovery.conf'
+    if loader_default(boot) != 'linux-cachyos*' or not recovery_entry.is_file() or recovery_entry.is_symlink():
+        return 'recovery is not the configured fallback'
+    if 'sort-key windoesnot-2-recovery' not in recovery_entry.read_text() or \
+       'sort-key windoesnot-1-main' not in main[0].read_text() or \
+       'sort-key windoesnot-3-lts' not in lts[0].read_text():
+        return 'recovery ordering is not verified'
+    validate_entry(boot, lts[0])
+    validate_entry(boot, main[0])
+    if counted_entry(main[0].name)[1] is not None:
+        return 'already counted'
+    fingerprint = boot_fingerprint(boot, main[0])
+    state = root / COUNT_STATE
+    try:
+        previous = json.loads(state.read_text()).get('fingerprint')
+    except (OSError, ValueError):
+        previous = None
+    if previous == fingerprint:
+        return 'unchanged'
+    target = main[0].with_name('linux-cachyos+3.conf')
+    if target.exists() or target.is_symlink():
+        return 'counted target exists'
+    # The default glob linux-cachyos* still matches +3 and linux-cachyos-lts.
+    # A bad +0-N entry sorts behind the healthy LTS entry in systemd-boot.
+    main[0].rename(target)
+    try:
+        write_atomic(state, json.dumps({'fingerprint': fingerprint}) + '\n')
+    except OSError:
+        # A failed state write must not leave the sole normal entry renamed.
+        target.rename(main[0])
+        raise
+    return 'armed'
 
 
 class BootProblem(Exception):
@@ -166,7 +253,7 @@ def plan(root, mid=None):
     boot = root / 'boot'
     mid = mid or machine_id(root)
     entries = boot / 'loader/entries'
-    generic = sorted(entries.glob('linux-*.conf'))
+    generic = generic_entries(boot)
     if not generic:
         raise BootProblem('no generic linux boot entries')
     for entry in generic:
@@ -324,6 +411,11 @@ def main(argv=None):
             print('windoesnot boot guard: /boot and boot entries are usable')
             return 0
         result = apply(args.root, set_default=bootctl_set_default)
+        if args.root == '/' and not (Path(args.root) / COUNT_OPT_OUT).exists() and \
+           Path('/usr/bin/windoesnot-boot-health').is_file():
+            subprocess.run(['/usr/bin/windoesnot-boot-health', '--install'],
+                           capture_output=True, timeout=30, check=False)
+        result['counting'] = arm_boot_count(args.root)
         print('windoesnot boot migration: %s%s' % (result['state'], (': removed ' + ', '.join(result['removed'])) if result['removed'] else ''))
         return 0
     except BootProblem as exc:

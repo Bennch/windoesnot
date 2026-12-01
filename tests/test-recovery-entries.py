@@ -13,7 +13,7 @@ EN, DE = 'WinDoesNot Recovery', 'WinDoesNot Wiederherstellung'
 assert r.title(r.language('de_DE.UTF-8')) == DE and r.title(r.language('en_US.UTF-8')) == EN
 assert r.title(r.language(None)) == EN and r.title(r.language('')) == EN
 
-assert r.sdboot_entry(DE) == ('title WinDoesNot Wiederherstellung\nsort-key windoesnot-z-recovery\n'
+assert r.sdboot_entry(DE) == ('title WinDoesNot Wiederherstellung\nsort-key windoesnot-2-recovery\n'
                               'efi /EFI/Linux/cachyos-recovery.efi\n')
 grub = r.grub_script(EN, 'ABCD-1234')
 assert "menuentry 'WinDoesNot Recovery' --class windoesnot --class recovery --id windoesnot-recovery {" in grub
@@ -64,9 +64,15 @@ with tempfile.TemporaryDirectory(prefix='wdn-recovery-entries-') as tmp:
     assert sd == [str(root / 'boot/loader/entries/cachyos-recovery.efi.conf'), str(root / 'boot/loader/loader.conf')]
     # A fresh install has no saved entry: `default @saved` would pick the first menu entry, the auto-discovered recovery UKI
     assert (root / 'boot/loader/loader.conf').read_text() == 'default linux-cachyos*\ntimeout 5\nconsole-mode keep\n'
-    assert (root / 'boot/loader/entries/cachyos-recovery.efi.conf').read_text() == r.sdboot_entry(DE)
+    assert 'sort-key windoesnot-z-recovery' in (root / 'boot/loader/entries/cachyos-recovery.efi.conf').read_text()
     assert r.configure('systemd-boot', 'efi', root, 'de_DE.UTF-8', ids) == []  # idempotent
     assert len(r.configure('systemd-boot', 'efi', root, 'en_US.UTF-8', ids)) == 1  # language change rewrites (loader.conf is final)
+    entries = root / 'boot/loader/entries'
+    (entries / 'linux-cachyos.conf').write_text('title Main\nsort-key windoesnot-1-main\nlinux /vmlinuz-linux-cachyos\n')
+    (entries / 'linux-cachyos-lts.conf').write_text('title LTS\nsort-key windoesnot-3-lts\nlinux /vmlinuz-linux-cachyos-lts\n')
+    changed = r.configure('systemd-boot', 'efi', root, 'en_US.UTF-8', ids)
+    assert changed == [str(entries / r.SDBOOT_ENTRY)]
+    assert (entries / r.SDBOOT_ENTRY).read_text() == r.sdboot_entry(EN)
     assert r.configure('grub', 'efi', root, 'de_DE.UTF-8', ids) == [str(root / r.GRUB_SCRIPT)]
     assert (root / r.GRUB_SCRIPT).stat().st_mode & 0o111 and r.configure('grub', 'efi', root, 'de_DE.UTF-8', ids) == []
     assert len(r.configure('limine', 'efi', root, 'en_US.UTF-8', ids)) == 1

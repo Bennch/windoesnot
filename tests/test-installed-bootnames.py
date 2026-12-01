@@ -40,7 +40,9 @@ with tempfile.TemporaryDirectory() as tmp:
     foreign.write_text('title Other OS\nlinux /vmlinuz-linux-cachyos-lts\n')
     bootnames.sdboot(esp)
     assert normal.read_text().startswith('title WinDoesNot (LTS)\n')
+    assert 'sort-key windoesnot-3-lts\n' in normal.read_text()
     assert fallback.read_text().startswith('title WinDoesNot (LTS) (Fallback)\n')
+    assert 'sort-key ' not in fallback.read_text()
     assert foreign.read_text().startswith('title Other OS\n')
     counted = entries / 'abc-6.12.1-1-cachyos-lts+3-1.conf'
     counted.write_text('title CachyOS\nlinux /abc/kernel\n')

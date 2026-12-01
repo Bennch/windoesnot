@@ -476,6 +476,14 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
     if bootloader == 'limine':
         subprocess.run(['limine-update'], check=True)
     install_recovery(firmware, root)
+    # The live image needs the same JSON helper after installation. Keep this
+    # independent of the installed package version during offline installs.
+    helper = BASE / 'desktop/lib/windoesnot/recovery_env.py'
+    if helper.is_file():
+        target = root / 'usr/lib/windoesnot/recovery_env.py'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(helper, target)
+        target.chmod(0o755)
     locale_file = root / 'etc/locale.conf'
     found = re.search(r'(?m)^LANG=(\S*)', locale_file.read_text() if locale_file.is_file() else '')
     if recovery_entries.configure(bootloader, firmware, root, selected_locale or (found[1] if found else None)) and bootloader == 'grub':
@@ -485,6 +493,15 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
             subprocess.run(['/usr/lib/windoesnot/grub_quiet.py', 'filter'], check=False, timeout=30)
         except (OSError, subprocess.SubprocessError) as error:
             print('GRUB recovery entry not regenerated:', error, file=sys.stderr)
+    if bootloader == 'systemd-boot' and firmware == 'efi':
+        # Only after the recovery entry exists. The counter function itself
+        # checks the LTS escape route, ordering, health service and opt-out.
+        try:
+            sys.path.insert(0, str(root / 'usr/lib/windoesnot'))
+            import boot_entry_migration
+            print('Initial boot counting:', boot_entry_migration.arm_boot_count(root))
+        except Exception as error:  # an optional counter must never fail the install
+            print('Initial boot counting skipped:', error, file=sys.stderr)
     subprocess.run(['/usr/lib/windoesnot/boot_language.py', 'finish'], check=True)
     subprocess.run(['systemctl', 'enable', 'windoesnot-boot-language.path'], check=True, timeout=30)
     (root / 'var/lib/pacman/sync/windoesnot-apps.db').unlink(missing_ok=True)

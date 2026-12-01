@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fixed entry point used by the Quickshell recovery screen.
+exec /usr/bin/python3 /usr/lib/windoesnot/recovery_env.py "$@"
