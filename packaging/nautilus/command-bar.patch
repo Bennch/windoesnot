@@ -246,10 +246,10 @@ index 4ca67af..6c024dc 100644
      gtk_widget_class_bind_template_callback (wclass, tab_view_page_attached_cb);
      gtk_widget_class_bind_template_callback (wclass, tab_view_page_detached_cb);
 diff --git a/src/resources/style.css b/src/resources/style.css
-index 4e8aed9..5994275 100644
+index 4e8aed9..42ca3c3 100644
 --- a/src/resources/style.css
 +++ b/src/resources/style.css
-@@ -388,3 +388,17 @@ rubberband {
+@@ -388,3 +388,21 @@ rubberband {
  .toolbar.no-bottom-padding {
    padding-bottom: 0px;
  }
@@ -259,14 +259,18 @@ index 4e8aed9..5994275 100644
 +.wdn-command-bar { border-bottom: 1px solid alpha(currentColor, 0.1); }
 +.wdn-command-bar button { min-height: 32px; min-width: 32px; }
 +
-+/* tab strip: sidebar-coloured bar, the active tab uses the view colour and reaches 2px down like a register tab */
-+.wdn-tabstrip { background-color: color-mix(in srgb, currentColor 9%, @window_bg_color); padding: 9px 6px 0 6px; margin-top: -4px; border-radius: 0; }
++/* tab strip: the active tab, the toolbar and the command bar below share one "chrome" colour (like the sidebar),
++ * so the tab reads as a register tab; the strip around the tabs is the plain window colour. */
++.wdn-tabstrip { background-color: @window_bg_color; padding: 9px 6px 0 6px; margin-top: -4px; border-radius: 0; }
 +.wdn-tabstrip tabbar, .wdn-tabstrip tabbar > revealer > box, .wdn-tabstrip tabbar .box { background: none; box-shadow: none; border: none; }
-+.wdn-tabstrip tabbar { margin-bottom: -3px; }
-+.wdn-tabstrip tabbar tab { background: none; border-radius: 8px 8px 0 0; margin: 0 1px -4px 1px; padding-bottom: 6px; }
-+.wdn-tabstrip tabbar tab:selected { background-color: @view_bg_color; border-radius: 8px 8px 0 0; }
++.wdn-tabstrip tabbar tabbox { padding: 0; min-height: 0; }
++.wdn-tabstrip tabbar tabbox > tabboxchild { border-radius: 8px 8px 0 0; }
++.wdn-tabstrip tabbar tab { background: none; border-radius: 8px 8px 0 0; margin: 0 1px; padding: 4px 6px 6px 6px; box-shadow: none; }
++.wdn-tabstrip tabbar tab:selected { background-color: color-mix(in srgb, currentColor 9%, @window_bg_color); box-shadow: none; }
 +.wdn-tabstrip tabbar tab:hover:not(:selected) { background-color: alpha(currentColor, 0.08); }
-+.wdn-newtab { min-width: 28px; min-height: 28px; margin: 0 0 3px 2px; }
++.wdn-newtab { min-width: 28px; min-height: 28px; margin: 0 0 6px 2px; }
++.wdn-toolbar headerbar { background-color: color-mix(in srgb, currentColor 9%, @window_bg_color); box-shadow: none; }
++.wdn-command-bar { background-color: color-mix(in srgb, currentColor 9%, @window_bg_color); }
 diff --git a/src/resources/ui/nautilus-toolbar.blp b/src/resources/ui/nautilus-toolbar.blp
 index e69f5ef..18d2d00 100644
 --- a/src/resources/ui/nautilus-toolbar.blp
@@ -284,7 +288,7 @@ index e69f5ef..18d2d00 100644
          }
  
 diff --git a/src/resources/ui/nautilus-window.blp b/src/resources/ui/nautilus-window.blp
-index a955814..32ada26 100644
+index a955814..f2e7c61 100644
 --- a/src/resources/ui/nautilus-window.blp
 +++ b/src/resources/ui/nautilus-window.blp
 @@ -1,4 +1,5 @@
@@ -293,7 +297,7 @@ index a955814..32ada26 100644
  using Adw 1;
  
  menu app_menu {
-@@ -183,18 +184,149 @@ template $NautilusWindow: Adw.ApplicationWindow {
+@@ -183,18 +184,153 @@ template $NautilusWindow: Adw.ApplicationWindow {
              };
            };
  
@@ -339,6 +343,10 @@ index a955814..32ada26 100644
              [top]
              $NautilusToolbar toolbar {
 -              show-view-controls: true;
++              styles [
++                "wdn-toolbar",
++              ]
++
 +              show-view-controls: false;
                show-history-controls: true;
                sidebar-button-active: bind split_view.show-sidebar bidirectional;
@@ -447,7 +455,7 @@ index a955814..32ada26 100644
              }
  
              content: Adw.TabView tab_view {
-@@ -202,6 +334,7 @@ template $NautilusWindow: Adw.ApplicationWindow {
+@@ -202,6 +338,7 @@ template $NautilusWindow: Adw.ApplicationWindow {
                close-page => $tab_view_close_page_cb();
                setup-menu => $tab_view_setup_menu_cb();
                notify::selected-page => $tab_view_notify_selected_page_cb();
@@ -455,7 +463,7 @@ index a955814..32ada26 100644
                create-window => $tab_view_create_window_cb();
                page-attached => $tab_view_page_attached_cb();
                page-detached => $tab_view_page_detached_cb();
-@@ -233,6 +366,7 @@ template $NautilusWindow: Adw.ApplicationWindow {
+@@ -233,6 +370,7 @@ template $NautilusWindow: Adw.ApplicationWindow {
                }
              }
            };
@@ -463,7 +471,7 @@ index a955814..32ada26 100644
          };
        };
      };
-@@ -251,7 +385,27 @@ template $NautilusWindow: Adw.ApplicationWindow {
+@@ -251,7 +389,27 @@ template $NautilusWindow: Adw.ApplicationWindow {
        toolbar.show-history-controls: false;
        action_bar.revealed: true;
        progress_indicator.popover-position: 2;
