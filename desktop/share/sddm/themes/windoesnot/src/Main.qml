@@ -325,17 +325,18 @@ Pane {
                         id: duskPassword
                         anchors.left: parent.left; anchors.right: duskArrow.left
                         anchors.leftMargin: 20; anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -1
+                        height: parent.height; verticalAlignment: TextInput.AlignVCenter
                         color: "white"; font.pixelSize: 15
                         echoMode: TextInput.Password
                         activeFocusOnTab: true
                         onAccepted: duskLayout.login()
-                        Text { anchors.fill: parent; text: duskLayout.locale === "de" ? "Passwort" : "Password"; color: "#bbbbbb"; visible: duskPassword.text === "" }
+                        Text { anchors.fill: parent; verticalAlignment: Text.AlignVCenter; text: duskLayout.locale === "de" ? "Passwort" : "Password"; color: "#bbbbbb"; font.pixelSize: 15; visible: duskPassword.text === "" }
                     }
                     Rectangle {
                         id: duskArrow
                         anchors.right: parent.right; anchors.rightMargin: 5
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: 0
                         width: 38; height: 38; radius: 19; color: "#fe6f2d"
                         Image { anchors.centerIn: parent; width: 20; height: 20; sourceSize.width: 40; sourceSize.height: 40; fillMode: Image.PreserveAspectFit; smooth: true; source: Qt.resolvedUrl("../icons/dusk-arrow.svg") }
                         MouseArea { anchors.fill: parent; onClicked: duskLayout.login() }
