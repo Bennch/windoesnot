@@ -773,7 +773,9 @@ FloatingWindow {
                " for dir in /usr/share/applications \"$HOME/.local/share/applications\" /var/lib/flatpak/exports/share/applications; do" +
                "  f=\"$dir/$d\"; if [ -f \"$f\" ]; then" +
                catFilter +
-               "   name=$(grep \"^Name=\" \"$f\" 2>/dev/null | head -1 | cut -d= -f2-);" +
+               // the app's name in the UI language (Name[de]=...), else the plain Name=
+               (uiLanguage !== "en" ? "   name=$(awk -F= '/^\\[/{s=($0==\"[Desktop Entry]\")} s && $1==\"Name[" + uiLanguage + "]\"{print substr($0,index($0,\"=\")+1); exit}' \"$f\" 2>/dev/null);" : "   name=;") +
+               "   [ -n \"$name\" ] || name=$(grep \"^Name=\" \"$f\" 2>/dev/null | head -1 | cut -d= -f2-);" +
                "   [ -n \"$name\" ] && echo \"$name|$d\" && break;" +
                "  fi; done; done | sort -u"
     }
