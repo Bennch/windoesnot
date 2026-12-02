@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -200,7 +201,19 @@ class Canary:
         self.result[stage] = observation
         (self.run / (stage + '.json')).write_text(json.dumps(observation, indent=2) + '\n')
 
+    def candidate_repo(self, repo):
+        """Serve a signed candidate repository to the guest instead of the public channel (signatures stay required)."""
+        self.vmctl('exec', '/usr/bin/mkdir', '-p', GUEST + '/repo')
+        for item in sorted(Path(repo).iterdir()):
+            if item.is_file():
+                self.cmd(sys.executable, 'tools/vmctl.py', '--vm-name', self.name, 'push', str(item), GUEST + '/repo/' + item.name, timeout=300)
+        self.vmctl('exec', '/usr/bin/bash', '-c',
+                   "sed -i 's#^Server = .*#Server = file://" + GUEST + "/repo#' /etc/pacman.d/windoesnot.conf && grep -n '^Server' /etc/pacman.d/windoesnot.conf")
+        self.result['candidate_repo'] = str(repo)
+
     def update(self):
+        if os.environ.get('WINDOESNOT_CANARY_REPO'):
+            self.candidate_repo(os.environ['WINDOESNOT_CANARY_REPO'])
         self.vmctl('exec', '/usr/bin/bash', '-c',
                    'nohup /usr/bin/python3 ' + GUEST + '/guest.py update </dev/null >' + GUEST + '/launcher.log 2>&1 &')
         end = time.monotonic() + 7200

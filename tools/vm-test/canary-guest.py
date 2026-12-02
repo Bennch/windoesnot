@@ -48,8 +48,12 @@ def update():
     before = command('pacman', '-Q').stdout
     (STATE / 'packages-before.txt').write_text(before)
     with (STATE / 'pacman-syu.log').open('w') as log:
-        p = subprocess.run(['pacman', '-Syu', '--noconfirm'], stdin=subprocess.DEVNULL,
-                           stdout=log, stderr=subprocess.STDOUT)
+        # The real update path: windoesnot-update resolves repository-priority cases (for example firefox>=N pulled in by
+        # firefox-i18n while the first repository still has an older firefox) that a plain pacman -Syu cannot.
+        tool = next((x for x in ('/usr/bin/windoesnot-update', '/usr/local/bin/windoesnot-update') if os.path.exists(x)), None)
+        command_line = [tool, '--noconfirm'] if tool else ['pacman', '-Syu', '--noconfirm']
+        log.write('=== ' + ' '.join(command_line) + ' ===\n'); log.flush()
+        p = subprocess.run(command_line, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
     after = command('pacman', '-Q').stdout
     (STATE / 'packages-after.txt').write_text(after)
     tmp = result.with_suffix('.tmp')
