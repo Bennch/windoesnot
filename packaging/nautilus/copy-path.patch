@@ -1,0 +1,95 @@
+diff --git a/po/de.po b/po/de.po
+--- a/po/de.po
++++ b/po/de.po
+@@ -7227,3 +7227,7 @@
+ #: src/resources/ui/nautilus-window.blp
+ msgid "New Script.sh"
+ msgstr "Neues Skript.sh"
++
++#: src/resources/menu/nautilus-files-view-context-menus.ui
++msgid "Copy as Path"
++msgstr "Als Pfad kopieren"
+diff --git a/src/nautilus-files-view.c b/src/nautilus-files-view.c
+--- a/src/nautilus-files-view.c
++++ b/src/nautilus-files-view.c
+@@ -5925,6 +5925,38 @@
+ }
+ 
+ static void
++action_copy_path (GSimpleAction *action,
++                  GVariant      *state,
++                  gpointer       user_data)
++{
++    NautilusFilesView *view = NAUTILUS_FILES_VIEW (user_data);
++    g_autolist (NautilusFile) selection = nautilus_files_view_get_selection (view);
++    g_autoptr (GString) text = g_string_new (NULL);
++
++    for (GList *l = selection; l != NULL; l = l->next)
++    {
++        g_autoptr (GFile) location = nautilus_file_get_location (NAUTILUS_FILE (l->data));
++        g_autofree char *path = g_file_get_path (location);
++
++        /* Remote and virtual locations have no local path: fall back to the URI. */
++        if (path == NULL)
++        {
++            path = g_file_get_uri (location);
++        }
++        if (text->len > 0)
++        {
++            g_string_append_c (text, '\n');
++        }
++        g_string_append (text, path);
++    }
++
++    if (text->len > 0)
++    {
++        gdk_clipboard_set_text (gtk_widget_get_clipboard (GTK_WIDGET (view)), text->str);
++    }
++}
++
++static void
+ action_copy_current_location (GSimpleAction *action,
+                               GVariant      *state,
+                               gpointer       user_data)
+@@ -6943,6 +6975,7 @@
+     { .name = "open-item-new-tab", .activate = action_open_item_new_tab },
+     { .name = "cut", .activate = action_cut},
+     { .name = "copy", .activate = action_copy},
++    { .name = "copy-path", .activate = action_copy_path },
+     { .name = "create-link-in-place", .activate = action_create_links_in_place },
+     { .name = "create-link-in-place-shortcut", .activate = action_create_links_in_place },
+     { .name = "move-to", .activate = action_move_to},
+@@ -7568,6 +7601,11 @@
+                                  mode == NAUTILUS_MODE_BROWSE &&
+                                  can_copy_files);
+     action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
++                                         "copy-path");
++    g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
++                                 mode == NAUTILUS_MODE_BROWSE &&
++                                 selection != NULL);
++    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
+                                          "create-link-in-place");
+     g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
+                                  mode == NAUTILUS_MODE_BROWSE &&
+@@ -9472,6 +9510,7 @@
+     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_o, GDK_CONTROL_MASK | GDK_ALT_MASK, "view.open-item-location", NULL);
+     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Insert, GDK_CONTROL_MASK, "view.copy", NULL);
+     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_c, GDK_CONTROL_MASK, "view.copy", NULL);
++    gtk_widget_class_add_binding_action (widget_class, GDK_KEY_C, GDK_CONTROL_MASK | GDK_SHIFT_MASK, "view.copy-path", NULL);
+     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_v, GDK_CONTROL_MASK, "view.paste", NULL);
+     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_x, GDK_CONTROL_MASK, "view.cut", NULL);
+     gtk_widget_class_add_binding_action (widget_class, GDK_KEY_c, GDK_CONTROL_MASK, "view.copy-network-address", NULL);
+diff --git a/src/resources/menu/nautilus-files-view-context-menus.ui b/src/resources/menu/nautilus-files-view-context-menus.ui
+--- a/src/resources/menu/nautilus-files-view-context-menus.ui
++++ b/src/resources/menu/nautilus-files-view-context-menus.ui
+@@ -185,6 +185,10 @@
+         <attribute name="label" translatable="yes">Copy to…</attribute>
+         <attribute name="action">view.copy-to</attribute>
+       </item>
++      <item>
++        <attribute name="label" translatable="yes">Copy as Path</attribute>
++        <attribute name="action">view.copy-path</attribute>
++      </item>
+     </section>
+     <section id="file-actions-section">
+       <attribute name="show-in-view">normal</attribute>
