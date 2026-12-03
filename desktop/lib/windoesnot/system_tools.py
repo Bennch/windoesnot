@@ -56,6 +56,7 @@ LITE_MODE_FLAG = Path('/etc/windoesnot/lite-mode')
 CHANNEL_FILE = update_channel.CHANNEL_FILE
 PACMAN_DROPIN = update_channel.DROPIN_FILE
 REFIND_CONF =Path('/boot/EFI/refind/refind.conf')
+REFIND_MENU = Path('/boot/EFI/refind/windoesnot-linux.conf')
 SDDM_THEMES_DIR = Path('/usr/share/sddm/themes')
 SDDM_CONF = Path('/etc/sddm.conf.d/windoesnot.conf')
 SDDM_WALLPAPER_DIR = Path('/var/lib/windoesnot/sddm-wallpaper')
@@ -1200,6 +1201,13 @@ def kernel_packages(name, installing):
     return result
 
 
+def ensure_kernel_catalogue():
+    # Fresh installations have no system sync databases. The package check
+    # must see a catalogue before the full -Syu transaction can start.
+    if not any(Path('/var/lib/pacman/sync').glob('*.db')):
+        command('/usr/bin/pacman', '-Sy', '--noconfirm', timeout=180)
+
+
 def check_bootloader(loader):
     tools = {'grub': 'grub-mkconfig', 'limine': 'limine-update', 'systemd-boot': 'sdboot-manage', 'refind': 'refind-install'}
     if loader not in tools or not available(tools[loader]):
@@ -1235,6 +1243,7 @@ def refresh_bootloader(loader):
         if not Path('/boot/refind_linux.conf').is_file():
             raise ValueError('Missing rEFInd Linux command line configuration')
         refresh_refind_versions()
+        refresh_refind_menu()
     else:
         raise ValueError('Unsupported bootloader')
 
@@ -1256,6 +1265,36 @@ def refresh_refind_versions():
         if LOG:
             (LOG_DIR / (Path(LOG.name).stem + '-refind.conf')).write_text(text)
         atomic_write(REFIND_CONF, updated, mode=None)
+
+
+def refresh_refind_menu():
+    """Keep installer-generated entries in step with installed kernel images."""
+    if not REFIND_MENU.is_file():
+        return
+    original = REFIND_MENU.read_text()
+    pattern = re.compile(r'(?m)^menuentry "WinDoesNot \((linux(?:-[a-z0-9]+)*)\)" \{\n'
+                         r'    loader /vmlinuz-\1\n    initrd /initramfs-\1\.img\n'
+                         r'    options "([^"\n]+)"\n\}\n?')
+    entries = list(pattern.finditer(original))
+    if not entries:
+        return  # A custom menu is not ours to rewrite.
+    local_packages = packages()
+    installed = {name for name in KERNELS if name in local_packages
+                 and Path('/boot', 'vmlinuz-' + name).is_file()
+                 and Path('/boot', 'initramfs-' + name + '.img').is_file()}
+    kept = {match.group(1) for match in entries if match.group(1) in installed}
+    options = next((match.group(2) for match in entries if match.group(1) in installed), entries[0].group(2))
+    updated = pattern.sub(lambda match: match.group(0) if match.group(1) not in KERNELS
+                          or match.group(1) in installed else '', original)
+    for name in sorted(installed - kept):
+        updated = updated.rstrip() + ('\n\nmenuentry "WinDoesNot (' + name + ')" {\n'
+            '    loader /vmlinuz-' + name + '\n'
+            '    initrd /initramfs-' + name + '.img\n'
+            '    options "' + options + '"\n}\n')
+    if updated != original:
+        if LOG:
+            (LOG_DIR / (Path(LOG.name).stem + '-refind-linux.conf')).write_text(original)
+        atomic_write(REFIND_MENU, updated, mode=None)
 
 
 def update_system(names):
@@ -1479,6 +1518,8 @@ def apply(action, payload):
         check_bootloader(bootloader())
         if action == 'kernel-update' and payload['kernel'] not in packages():
             raise ValueError('Kernel is not installed')
+        if action != 'kernel-remove':
+            ensure_kernel_catalogue()
         names = kernel_packages(payload['kernel'], action != 'kernel-remove')
         if action != 'kernel-remove':
             update_system(names)

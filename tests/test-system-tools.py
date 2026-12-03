@@ -197,6 +197,46 @@ class SystemTools(unittest.TestCase):
             self.assertFalse(m.apply('eac-tools-install', {})['reboot'])
             update.assert_called_once_with(['cachyos-settings'])
 
+    def test_fresh_install_syncs_before_kernel_package_check(self):
+        with patch.object(Path, 'glob', return_value=iter(())), patch.object(m, 'command') as command:
+            m.ensure_kernel_catalogue()
+            command.assert_called_once_with('/usr/bin/pacman', '-Sy', '--noconfirm', timeout=180)
+        order = []
+        with patch.object(m, 'check_bootloader'), patch.object(m, 'bootloader', return_value='refind'), \
+             patch.object(m, 'ensure_kernel_catalogue', side_effect=lambda: order.append('sync')) as sync, \
+             patch.object(m, 'kernel_packages', side_effect=lambda *a: (order.append('packages') or ['linux', 'linux-headers'])) as packages, \
+             patch.object(m, 'update_system', side_effect=lambda *a: order.append('update')) as update, \
+             patch.object(m, 'refresh_bootloader'):
+            m.apply('kernel-install', {'kernel': 'linux'})
+            self.assertEqual(order, ['sync', 'packages', 'update'])
+            sync.assert_called_once_with()
+            packages.assert_called_once_with('linux', True)
+            update.assert_called_once_with(['linux', 'linux-headers'])
+
+    def test_refind_installer_menu_tracks_installed_kernels(self):
+        entry = lambda name: (f'menuentry "WinDoesNot ({name})" {{\n'
+                              f'    loader /vmlinuz-{name}\n'
+                              f'    initrd /initramfs-{name}.img\n'
+                              '    options "root=UUID=test rw"\n}\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            menu = Path(tmp) / 'windoesnot-linux.conf'
+            menu.write_text(entry('linux-cachyos') + '\n' + entry('linux-cachyos-lts')
+                            + '\nmenuentry "Custom" {\n    loader /custom.efi\n}\n')
+            with patch.object(m, 'REFIND_MENU', menu), patch.object(m, 'packages', return_value={
+                    'linux-cachyos': '1', 'linux-cachyos-bore': '1'}), \
+                 patch.object(Path, 'is_file', return_value=True):
+                m.refresh_refind_menu()
+            result = menu.read_text()
+            self.assertIn('menuentry "WinDoesNot (linux-cachyos-bore)"', result)
+            self.assertNotIn('menuentry "WinDoesNot (linux-cachyos-lts)"', result)
+            self.assertIn('menuentry "Custom"', result)
+            before = result
+            with patch.object(m, 'REFIND_MENU', menu), patch.object(m, 'packages', return_value={
+                    'linux-cachyos': '1', 'linux-cachyos-bore': '1'}), \
+                 patch.object(Path, 'is_file', return_value=True):
+                m.refresh_refind_menu()
+            self.assertEqual(menu.read_text(), before)
+
     def test_no_partial_update(self):
         with patch.object(m,'command') as command:
             m.update_system(['linux-cachyos'])
