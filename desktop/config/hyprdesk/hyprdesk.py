@@ -88,6 +88,8 @@ _TR = {
         "change_wallpaper": "Hintergrund ändern",
         "restart_shell": "Oberfläche neu starten",
         "delete_n":         "{n} Icons löschen",
+        "hide_n":           "{n} Symbole ausblenden",
+        "show_hidden_n":    "Ausgeblendete Symbole anzeigen ({n})",
         "new":              "Neu",
         "new_folder":       "Ordner",
         "new_document":     "Dokument",
@@ -122,6 +124,8 @@ _TR = {
         "change_wallpaper": "Change Wallpaper",
         "restart_shell": "Restart interface",
         "delete_n":         "Delete {n} Icons",
+        "hide_n":           "Hide {n} icons",
+        "show_hidden_n":    "Show hidden icons ({n})",
         "new":              "New",
         "new_folder":       "Folder",
         "new_document":     "Document",
@@ -1250,6 +1254,8 @@ class DesktopIcon(Gtk.Box):
         self._press_start = (0, 0)  # Fallback; wird in on_pressed gesetzt
         self._select_timer = None  # Verzögerte Selection für Doppelklick-Erkennung
         self.selected = False  # Selection-Status
+        # "Ausblenden" in the icon menu: the icon keeps its place and its entry in icons.json, only the widget is not shown.
+        self.hidden = bool(spec.get("hidden")) and not spec.get("is_trash")
         self._over_trash = False  # Ist Icon über Papierkorb?
         self._delete_overlay = None  # Rotes X Overlay
 
@@ -1306,7 +1312,7 @@ class DesktopIcon(Gtk.Box):
         # Platzieren
         self.manager.overlay.put(self, self.x, self.y)
         # Icons are hidden by the hotkey (Super + Shift + D): icons that appear meanwhile stay hidden too, the trash stays.
-        if getattr(self.manager, "icons_hidden", False) and not spec.get("is_trash"):
+        if (self.hidden or getattr(self.manager, "icons_hidden", False)) and not spec.get("is_trash"):
             self.set_visible(False)
 
     # ---- Klicks ----
@@ -1544,6 +1550,7 @@ class DesktopIcon(Gtk.Box):
             can_copy = True
             if share_paths:
                 menu.append(tr("share_nearby", _lang), "icon.share_nearby")
+            menu.append(tr("hide_n", _lang, n=len(selected_icons)), "icon.hide_selected")
             menu.append(tr("delete_n", _lang, n=len(selected_icons)), "icon.delete_multiple")
         # Spezial-Menü für Papierkorb
         elif self.spec.get("is_trash"):
@@ -1572,6 +1579,7 @@ class DesktopIcon(Gtk.Box):
             clipboard_section.append(tr("copy", _lang), "icon.copy")
             menu.append_section(None, clipboard_section)
             change_section = Gio.Menu()
+            change_section.append(tr("hide", _lang), "icon.hide_selected")
             change_section.append(tr("delete", _lang), "icon.delete")
             change_section.append(tr("rename", _lang), "icon.rename")
             menu.append_section(None, change_section)
@@ -1587,6 +1595,7 @@ class DesktopIcon(Gtk.Box):
                 menu.append(tr("share_folder", _lang), "icon.share_folder")
             if "file_path" in self.spec:
                 menu.append(tr("rename", _lang), "icon.rename")
+            menu.append(tr("hide", _lang), "icon.hide_selected")
             menu.append(tr("delete", _lang), "icon.delete")
         if can_copy and not (self.is_file_icon() and not (multiple_selected and self.selected)):
             copy_section = Gio.Menu()
@@ -1631,6 +1640,11 @@ class DesktopIcon(Gtk.Box):
             cut_action = Gio.SimpleAction.new("cut", None)
             cut_action.connect("activate", lambda *args: self.manager.copy_selection(True, fallback=self))
             action_group.add_action(cut_action)
+
+        # Hide (one icon, or all selected ones when this icon is part of a multi-selection)
+        hide_selected_action = Gio.SimpleAction.new("hide_selected", None)
+        hide_selected_action.connect("activate", self.on_hide_selected)
+        action_group.add_action(hide_selected_action)
 
         # Multi-Delete Action
         if multiple_selected and self.selected:
@@ -1694,6 +1708,13 @@ class DesktopIcon(Gtk.Box):
                 GLib.timeout_add(100, self.manager.reload_icons)
         except Exception as e:
             debug(f"failed to trash: {e}", file=sys.stderr)
+
+    def on_hide_selected(self, action, param):
+        """Hides this icon, or every selected icon when this one belongs to a multi-selection. Nothing is deleted."""
+        chosen = [icon for icon in self.manager.icons if icon.selected] if self.selected else []
+        if self not in chosen:
+            chosen = [self]
+        self.manager.hide_icons_by_refs(chosen)
 
     def on_delete_multiple(self, action, param):
         """Löscht alle selektierten Icons."""
@@ -1952,6 +1973,8 @@ class DesktopIcon(Gtk.Box):
             result["file_path"] = self.spec["file_path"]
         if "is_trash" in self.spec:
             result["is_trash"] = self.spec["is_trash"]
+        if getattr(self, "hidden", False):
+            result["hidden"] = True
         return result
 
     def set_selected(self, selected):
@@ -2212,6 +2235,7 @@ class MonitorWindow:
             if "desktop_file" in saved_item: icon_spec["desktop_file"] = saved_item["desktop_file"]
             if "file_path" in saved_item:   icon_spec["file_path"] = saved_item["file_path"]
             if "is_trash" in saved_item:    icon_spec["is_trash"] = saved_item["is_trash"]
+            if saved_item.get("hidden") and not saved_item.get("is_trash"): icon_spec["hidden"] = True
             return icon_spec
 
         # Icons erstellen - IMMER STATE-FIRST
@@ -2865,6 +2889,9 @@ class MonitorWindow:
         menu.append(trash_label, "desktopbg.toggle_trash")
         icons_label = tr("show_icons", _lang) if getattr(self.app, "icons_hidden", False) else tr("hide_icons", _lang)
         menu.append(icons_label, "desktopbg.toggle_icons")
+        hidden_total = sum(w.hidden_icon_count() for w in self.app.windows)
+        if hidden_total:
+            menu.append(tr("show_hidden_n", _lang, n=hidden_total), "desktopbg.show_hidden")
         _my_curtain = next((cw for cw in self.app.curtain_windows if cw.monitor == self.monitor), None)
         kino_label = tr("kino_stop", _lang) if (_my_curtain and _my_curtain.progress > 0) else tr("kino_modus", _lang)
         menu.append(kino_label, "desktopbg.kino_modus")
@@ -2896,6 +2923,9 @@ class MonitorWindow:
         tr_action = Gio.SimpleAction.new("toggle_trash", None)
         tr_action.connect("activate", self.on_toggle_trash)
         action_group.add_action(tr_action)
+        sh_action = Gio.SimpleAction.new("show_hidden", None)
+        sh_action.connect("activate", lambda a, p: [w.show_hidden_icons() for w in self.app.windows])
+        action_group.add_action(sh_action)
         ti_action = Gio.SimpleAction.new("toggle_icons", None)
         ti_action.connect("activate", lambda a, p: self.app._toggle_icons())
         action_group.add_action(ti_action)
@@ -3822,6 +3852,37 @@ class MonitorWindow:
         self.grid_size = new_grid
         debug(f"Updated grid size to {new_grid}px on {self.monitor_id}")
 
+    def hide_icons_by_refs(self, icons):
+        """Menu 'Hide': the icons stay in icons.json (with a hidden flag and their place), only the widgets disappear."""
+        changed = False
+        for icon in icons:
+            if icon.spec.get("is_trash") or getattr(icon, "_being_transferred", False) or getattr(icon, "hidden", False):
+                continue
+            icon.hidden = True
+            if icon.selected:
+                icon.set_selected(False)   # a hidden icon must not leave a selection highlight behind
+            icon.set_visible(False)
+            changed = True
+        if changed:
+            self.selection_area.queue_draw()
+            self.save_monitor_state()
+
+    def hidden_icon_count(self):
+        return sum(1 for icon in self.icons if getattr(icon, "hidden", False))
+
+    def show_hidden_icons(self):
+        """Shows the icons hidden through the menu again, on their old places."""
+        changed = False
+        for icon in self.icons:
+            if getattr(icon, "hidden", False):
+                icon.hidden = False
+                # The hotkey (Super + Shift + D) still wins while it keeps all icons hidden.
+                icon.set_visible(not getattr(self, "icons_hidden", False) and not getattr(self.app, "icons_hidden", False))
+                changed = True
+        if changed:
+            self.selection_area.queue_draw()
+            self.save_monitor_state()
+
     def set_icons_hidden(self, hidden):
         """Hotkey: hide every desktop icon except the trash (for screen recordings); show them again on the next press."""
         self.icons_hidden = hidden
@@ -3830,7 +3891,7 @@ class MonitorWindow:
                 continue
             if hidden and icon.selected:
                 icon.set_selected(False)   # a hidden icon must not leave a selection highlight behind
-            icon.set_visible(not hidden)
+            icon.set_visible(not hidden and not getattr(icon, "hidden", False))
         self.selection_area.queue_draw()
 
     def update_trash_visibility(self, show_trash):
