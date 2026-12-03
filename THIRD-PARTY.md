@@ -29,8 +29,7 @@ Hyprland classes, optional sharing and the two Polkit actions. The guest files
 `winmode/guest/*.ps1` and `winmode/guest/windoesnot-guest/*.cs` were renamed;
 `winmode/data/` contains adapted templates and service definitions. The added
 JSON adapter `winmode/winmode/backend.py` and `winmode/Makefile` are WinDoesNot
-integration code. Atlas OS is referenced only in `winmode/guest/ATLAS-CANDIDATES.md`;
-no Atlas code was copied.
+integration code.
 
 The CachyOS live ISO profile and Calamares installer are not stored here. They are
 fetched at the commits pinned in [`sources.json`](sources.json) and modified at build
