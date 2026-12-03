@@ -3372,6 +3372,8 @@ FloatingWindow {
             items.push({ kind: "openFirewall", label: en ? "Open Firewall" : "Firewall öffnen" })
         } else if (kind === "winmode") {
             items.push({ kind: "openWinmodeSettings", label: en ? "Windows mode settings" : "Windows-Modus-Einstellungen" })
+        } else if (kind === "controller") {
+            items.push({ kind: "openController", label: en ? "Open Controller" : "Controller öffnen" })
         } else if (kind === "graphics") {
             items.push({ kind: "openGraphics", label: en ? "Open Graphics" : "Grafik öffnen" })
         } else if (kind === "audio") {
@@ -3440,6 +3442,8 @@ FloatingWindow {
         } else if (kind === "openBluetooth") {
             // The Bluetooth app itself (like Network), not the quick panel.
             openApp("windoesnot-open-bluetooth")
+        } else if (kind === "openController") {
+            openApp("windoesnot-controller")
         } else if (kind === "openFirewall") {
             // Network app, directly on its Firewall page.
             openApp("windoesnot-open-network --page firewall")
@@ -6494,7 +6498,7 @@ FloatingWindow {
     id: controllerWindow
     visible: false
     implicitWidth: 320
-    implicitHeight: 340
+    implicitHeight: 370
     color: "transparent"
     title: "quickshell-controller"
     BackgroundEffect.blurRegion: GlassRegion { window: controllerWindow; radius: settingsMenu.borderRadius }
@@ -6525,6 +6529,10 @@ FloatingWindow {
             })
             item.disconnectRequested.connect(function(node) {
                 Quickshell.execDetached(["python3", "-I", Qt.resolvedUrl("widgets/controller_actions.py").toString().replace("file://", ""), "disconnect", node])
+            })
+            item.openAppRequested.connect(function() {
+                controllerWindow.visible = false
+                Quickshell.execDetached(["setsid", "-f", "windoesnot-controller"])
             })
         }
     }

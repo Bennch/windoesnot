@@ -139,7 +139,7 @@ import QtQuick.Window
 import Quickshell
 ShellRoot {
  Window {
-  visible: true; width: 320; height: 340
+  visible: true; width: 320; height: 370
   Loader { id: panel; anchors.fill: parent; source: "widgets/ControllerPanel.qml"
     onLoaded: { item.controllers = [{name:"Pro Controller",node:"/dev/input/js0",transport:"bluetooth",rumble:false,battery:null}] }
   }

@@ -9,7 +9,7 @@ import "../i18n" as UiI
 Item {
     id: controllerPanel
     width: 320
-    height: 340
+    height: 370
 
     property var controllers: []
     property color accentColor: "#FE6F2D"
@@ -18,6 +18,7 @@ Item {
     property string uiLanguage: "de"
     signal rumbleRequested(string node)
     signal disconnectRequested(string node)
+    signal openAppRequested()
 
     clip: true
 
@@ -75,7 +76,7 @@ Item {
 
                 Rectangle {
                     width: parent.width
-                    height: 230
+                    height: 200
                     radius: 8
                     color: controllerPanel.darkMode ? Qt.rgba(0.1, 0.1, 0.1, 0.5) : Qt.rgba(0.9, 0.9, 0.9, 0.8)
                     border.width: 1
@@ -199,6 +200,28 @@ Item {
                             }
                         }
                     }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 32
+                radius: 6
+                color: controllerPanel.darkMode
+                    ? (openAppArea.containsMouse ? "#5a5a5a" : "#4a4a4a")
+                    : (openAppArea.containsMouse ? "#c0c0c0" : "#d0d0d0")
+                Text {
+                    anchors.centerIn: parent
+                    text: Lang.get("controller.openApp", controllerPanel.uiLanguage)
+                    font.pixelSize: UiI.UiScale.px(12)
+                    color: controllerPanel.darkMode ? "#ffffff" : "#000000"
+                }
+                MouseArea {
+                    id: openAppArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: controllerPanel.openAppRequested()
                 }
             }
         }
