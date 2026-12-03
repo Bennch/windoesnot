@@ -94,7 +94,12 @@ FloatingWindow {
     property var settingsResults: SettingsSearch.search(settingsQuery, uiLanguage, 30)
     property string searchTargetText: ""
     property int searchTargetTries: 0
+    // result.quiet: scroll to the setting but draw no highlight (opened from the tray, not from the search box)
+    property bool searchTargetQuiet: false
+    property Item searchTargetRow: null
     function openSearchResult(result) {
+        searchTargetQuiet = result.quiet === true
+        searchTargetRow = null
         currentCategory = result.page
         settingsQuery = ""
         searchTargetText = result.isCategory ? "" : result.text
@@ -122,6 +127,16 @@ FloatingWindow {
         return null
     }
     // Scroll to the setting a search result names and flash its row.
+    function placeSearchHighlight() {
+        var row = searchTargetRow
+        if (!row || !settingsFlickable || !settingsFlickable.contentItem) return
+        var spot = row.mapToItem(settingsFlickable.contentItem, 0, 0)
+        // generous padding so the wash does not hug the text
+        searchHighlight.x = spot.x - 14
+        searchHighlight.y = spot.y - 9
+        searchHighlight.width = row.width + 28
+        searchHighlight.height = row.height + 18
+    }
     function locateSearchTarget() {
         var page = currentPageItem()
         var item = page ? findTextItem(page, searchTargetText) : null
@@ -132,12 +147,19 @@ FloatingWindow {
         var spot = row.mapToItem(settingsFlickable.contentItem, 0, 0)
         var maxY = Math.max(0, settingsFlickable.contentHeight - settingsFlickable.height)
         settingsFlickable.contentY = Math.max(0, Math.min(maxY, spot.y - 60))
-        searchHighlight.x = spot.x - 8
-        searchHighlight.y = spot.y - 6
-        searchHighlight.width = row.width + 16
-        searchHighlight.height = row.height + 12
-        searchHighlightAnimation.restart()
+        if (!searchTargetQuiet) {
+            searchTargetRow = row
+            placeSearchHighlight()
+            searchHighlightAnimation.restart()
+            // The page may still lay itself out (loaders, collapsing sections): place the highlight again once it is settled.
+            searchSettleTimer.restart()
+        }
         return true
+    }
+    Timer {
+        id: searchSettleTimer
+        interval: 300
+        onTriggered: settingsMenu.placeSearchHighlight()
     }
     Timer {
         id: searchLocateTimer
@@ -2776,14 +2798,13 @@ FloatingWindow {
                                 z: 100
                                 visible: opacity > 0
                                 opacity: 0
-                                radius: 8
-                                color: Qt.rgba(1, 1, 1, 0.04)
-                                border.width: 2
-                                border.color: settingsMenu.accentColor
+                                radius: Math.min(settingsMenu.borderRadius, 8)
+                                // Subtle: a soft accent wash that fades in and out, no frame
+                                color: Qt.rgba(Qt.color(settingsMenu.accentColor).r, Qt.color(settingsMenu.accentColor).g, Qt.color(settingsMenu.accentColor).b, 0.14)
                                 SequentialAnimation {
                                     id: searchHighlightAnimation
-                                    PropertyAction { target: searchHighlight; property: "opacity"; value: 1 }
-                                    PauseAnimation { duration: 1600 }
+                                    NumberAnimation { target: searchHighlight; property: "opacity"; from: 0; to: 1; duration: 180 }
+                                    PauseAnimation { duration: 700 }
                                     NumberAnimation { target: searchHighlight; property: "opacity"; to: 0; duration: 700 }
                                 }
                             }

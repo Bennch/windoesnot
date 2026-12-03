@@ -3453,7 +3453,7 @@ FloatingWindow {
         } else if (kind === "weatherSettings") {
             // Settings > Apps, scrolled to the weather switch; same hand-over as the calendar settings
             visible = false
-            settingsMenu.openSearchResult({ page: "apps", text: Lang.get("weather.label", settingsMenu.uiLanguage), isCategory: false })
+            settingsMenu.openSearchResult({ page: "apps", text: Lang.get("weather.label", settingsMenu.uiLanguage), isCategory: false, quiet: true })
             settingsMenu.fileDialogOpen = true
             settingsMenu.visible = false
             settingsReopenTimer.start()
@@ -3471,7 +3471,7 @@ FloatingWindow {
         } else if (kind === "calendarSettings") {
             // Settings > Input, language & time, scrolled to the calendar section; same hand-over as the tray settings
             visible = false
-            settingsMenu.openSearchResult({ page: "input", text: Lang.get("calendar.title", settingsMenu.uiLanguage), isCategory: false })
+            settingsMenu.openSearchResult({ page: "input", text: Lang.get("calendar.title", settingsMenu.uiLanguage), isCategory: false, quiet: true })
             settingsMenu.fileDialogOpen = true
             settingsMenu.visible = false
             settingsReopenTimer.start()
