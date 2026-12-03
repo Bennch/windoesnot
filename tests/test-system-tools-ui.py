@@ -55,6 +55,16 @@ ShellRoot {
     const page=kernelLoader.item; const maintenance=maintenanceLoader.item
     page.acceptStatus(FIXTURE)
     testWindow.check(page.ready, "status applied")
+    testWindow.check(page.kernelCategory("linux") === page.tr("kernel.mainline"), "Arch kernel category")
+    testWindow.check(page.kernelCategory("linux-cachyos-hardened-lto") === page.tr("kernel.hardened") + " · LTO", "LTO category")
+    page.kernelUpdates={"linux-cachyos":{from:"7.2.7",to:"7.3.5"}}
+    testWindow.check(page.firstUpdate && page.firstUpdate.name === "linux-cachyos", "update banner state")
+    page.kernelUpdates={}
+    page.eacFailed=true
+    testWindow.check(page.eacSummary() === page.tr("kernel.eacUnavailable"), "missing checker visible")
+    page.eacFailed=false
+    page.eacChecks=[{id:"eac_tools_installed",ok:false,detail:"missing: eac-status"}]
+    testWindow.check(page.eacSummary().indexOf(page.tr("kernel.eacNotReady")) === 0, "EAC guidance")
     page.resultKey="kernel.statusFailed"; page.resultDetail="pacman: missing database"
     testWindow.check(page.resultText.indexOf("pacman") < 0, "friendly error summary")
     const details = testWindow.find(page, o => o.text === page.resultDetail)

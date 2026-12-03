@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import stat
 import sys
+import tempfile
 import time
 import tomllib
 import uuid
@@ -30,8 +31,15 @@ LOCALE_GEN = Path("/etc/locale.gen")
 LANGUAGE_LOCALES = ("de_DE.UTF-8", "en_US.UTF-8")
 
 ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'HOME': '/root'}
-KERNELS = ('linux-cachyos', 'linux-cachyos-lts', 'linux-cachyos-bore',
-           'linux-cachyos-rt-bore', 'linux-cachyos-eevdf', 'linux-cachyos-bmq', 'linux-cachyos-server')
+# The CachyOS Kernel Manager offers the same kernels, plus the unpatched Arch kernels. The -lto
+# builds exist only in the optimized (v3/v4) repositories. linux-cachyos-eac is not here on
+# purpose: eac-setup installs it together with the signed boot chain it needs.
+CACHYOS_VARIANTS = ('', '-lts', '-bore', '-rt-bore', '-eevdf', '-bmq', '-server', '-deckify', '-hardened', '-rc')
+KERNELS = (tuple('linux-cachyos' + v for v in CACHYOS_VARIANTS)
+           + tuple('linux-cachyos' + v + '-lto' for v in CACHYOS_VARIANTS[1:-1])
+           + ('linux', 'linux-lts'))
+# Prebuilt NVIDIA modules of the Arch kernels carry other names than the CachyOS ones.
+NVIDIA_MODULES = {'linux': 'nvidia-open', 'linux-lts': 'nvidia-open-lts'}
 SCHEDULERS = ('scx_lavd', 'scx_bpfland', 'scx_rusty')
 MODES = ('Auto', 'Gaming', 'PowerSave', 'LowLatency', 'Server')
 SETUP = Path('/var/lib/windoesnot/system-setup.json')
@@ -159,7 +167,7 @@ def driver_state(installed):
         raw = ''
     # Current packages/profiles are authoritative; installer records may be stale.
     profiles = re.findall(r'│\s*([a-z0-9][a-z0-9.-]*)\s*┆', raw)
-    nvidia = any(re.fullmatch(r'(?:linux[\w+-]*-nvidia(?:-open)?|nvidia(?:-open)?(?:-dkms)?)', name)
+    nvidia = any(re.fullmatch(r'(?:linux[\w+-]*-nvidia(?:-open)?|nvidia(?:-open)?(?:-dkms|-lts)?)', name)
                  for name in installed if not name.startswith('linux-firmware'))
     if profiles:
         nvidia = any('nvidia' in profile for profile in profiles)
@@ -235,6 +243,7 @@ def kernel_status():
     rows = []
     for name in sorted(set(repo) | {n for n in installed if n in KERNELS or n in bases and n.startswith('linux-cachyos')}):
         rows.append({'name': name, 'installed': installed.get(name, ''), 'available': repo.get(name, ''),
+                     'updateAvailable': package_newer(installed.get(name, ''), repo.get(name, '')),
                      'running': name == running,
                      'removable': bool(running and name in installed and name != running and len(bases) > 1 and name in KERNELS),
                      'selectable': name in KERNELS})
@@ -242,7 +251,29 @@ def kernel_status():
             'cpuLevel': cpu_level(), 'repositories': optimized, 'drivers': drivers,
             'catalogAvailable': bool(repo),
             'nvidia': nvidia, 'release': release, 'running': running,
-            'kernels': rows, 'bootloader': bootloader(), 'scx': scx_status()}
+            'kernels': rows, 'bootloader': bootloader(), 'scx': scx_status(),
+            'restartNeeded': restart_needed(release)}
+
+
+def kernel_check():
+    """Refresh a private sync database with checkupdates, never the system database."""
+    result = {'updates': {}, 'checked': int(time.time()), 'error': ''}
+    try:
+        with tempfile.TemporaryDirectory(prefix='windoesnot-checkupdates-') as tmp:
+            checked = subprocess.run(['/usr/bin/checkupdates', '--nocolor'],
+                                     env={**ENV, 'CHECKUPDATES_DB': tmp + '/db'},
+                                     stdin=subprocess.DEVNULL, capture_output=True,
+                                     text=True, timeout=60)
+        if checked.returncode not in (0, 2):
+            raise RuntimeError((checked.stderr or checked.stdout or 'checkupdates failed').strip()[-1500:])
+        raw = checked.stdout
+        for line in raw.splitlines():
+            parts = line.split()
+            if len(parts) == 4 and parts[0] in KERNELS and parts[2] == '->':
+                result['updates'][parts[0]] = {'from': parts[1], 'to': parts[3]}
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        result['error'] = str(error)
+    return result
 
 
 def package_processes():
@@ -1043,7 +1074,7 @@ def read_stdin_payload(action):
 def validate(action, payload):
     if type(payload) is not dict:
         raise ValueError('Arguments must be an object')
-    if action in ('kernel-status', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
+    if action in ('kernel-status', 'kernel-check', 'eac-tools-install', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
                   'bootloader-theme-status',
                   'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
                   'drivers-configure', 'printer-service-start', 'firmware-apply') + STDIN_ACTIONS:
@@ -1092,7 +1123,7 @@ def validate(action, payload):
     elif action == 'shell-set':
         if set(payload) != {'shell'} or payload['shell'] not in SHELLS:
             raise ValueError('Unsupported shell')
-    elif action in ('kernel-install', 'kernel-remove'):
+    elif action in ('kernel-install', 'kernel-remove', 'kernel-update'):
         if set(payload) != {'kernel'} or payload['kernel'] not in KERNELS:
             raise ValueError('Unsupported kernel')
     elif action == 'orphans-remove':
@@ -1130,6 +1161,25 @@ def validate(action, payload):
         raise ValueError('Unknown action')
 
 
+def package_newer(installed, available):
+    """True when the package sources hold a newer version than the installed one."""
+    if not installed or not available:
+        return False
+    try:
+        return query('/usr/bin/vercmp', installed, available) == '-1'
+    except (RuntimeError, OSError):
+        return False
+
+
+def restart_needed(release):
+    """After a kernel update pacman removes the modules of the running version."""
+    return bool(release) and not (Path('/usr/lib/modules') / release).is_dir()
+
+
+def kernel_nvidia(name):
+    return NVIDIA_MODULES.get(name, name + '-nvidia-open')
+
+
 def kernel_packages(name, installing):
     installed = packages()
     release, running, bases = kernel_state(installed)
@@ -1140,10 +1190,10 @@ def kernel_packages(name, installing):
             raise ValueError('The running and last remaining kernel cannot be removed')
         if name not in installed:
             raise ValueError('Kernel is not installed')
-        return [p for p in (name, name + '-headers', name + '-nvidia-open') if p in installed]
+        return [p for p in (name, name + '-headers', kernel_nvidia(name)) if p in installed]
     result = [name, name + '-headers']
-    if driver_state(installed)[1]:
-        result.append(name + '-nvidia-open')
+    if driver_state(installed)[1] and not any(re.fullmatch(r'nvidia(?:-open)?-dkms|linux[\w+-]*-nvidia(?:-open)?-dkms', p) for p in installed):
+        result.append(kernel_nvidia(name))
     found = repository_packages(result)
     if any(p not in found for p in result):
         raise ValueError('Kernel, headers or matching NVIDIA package missing from package sources')
@@ -1425,10 +1475,12 @@ def apply(action, payload):
             raise ValueError('fwupd is not installed')
         command('/usr/bin/fwupdmgr', 'update', '-y', '--no-reboot-check', timeout=3600)
         return {'reboot': True}
-    if action in ('kernel-install', 'kernel-remove'):
+    if action in ('kernel-install', 'kernel-remove', 'kernel-update'):
         check_bootloader(bootloader())
-        names = kernel_packages(payload['kernel'], action == 'kernel-install')
-        if action == 'kernel-install':
+        if action == 'kernel-update' and payload['kernel'] not in packages():
+            raise ValueError('Kernel is not installed')
+        names = kernel_packages(payload['kernel'], action != 'kernel-remove')
+        if action != 'kernel-remove':
             update_system(names)
         else:
             command('/usr/bin/pacman', '-R', '--noconfirm', '--', *names, timeout=7200)
@@ -1441,6 +1493,8 @@ def apply(action, payload):
             raise ValueError('The running kernel does not support sched-ext')
         # CachyOS scx-tools contains scx_loader (check actual image metadata).
         update_system(['scx-scheds', 'scx-tools'])
+    elif action == 'eac-tools-install':
+        update_system(['cachyos-settings'])
     elif action == 'scx-set':
         set_scx(payload)
     elif action == 'scx-stop':
@@ -1455,9 +1509,9 @@ def main():
     action = sys.argv[1]
     payload = json.loads(sys.argv[2]) if len(sys.argv) == 3 else {}
     validate(action, payload)
-    if action in ('kernel-status', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
+    if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
                   'bootloader-theme-status'):
-        print(json.dumps({'kernel-status': kernel_status, 'maintenance-status': maintenance_status,
+        print(json.dumps({'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
                           'shell-status': shell_status, 'power-status': power_status,
                           'sddm-theme-status': sddm_theme_status,
                           'bootloader-theme-status': bootloader_theme_status}[action]())); return

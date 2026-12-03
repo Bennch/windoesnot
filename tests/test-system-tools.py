@@ -78,6 +78,9 @@ class SystemTools(unittest.TestCase):
             with self.assertRaises(ValueError): m.set_shell('zsh')
 
     def test_offline_and_partially_available_kernel_catalogue(self):
+        self.assertEqual(len(m.KERNELS), 20)
+        self.assertIn('linux', m.KERNELS)
+        self.assertNotIn('linux-cachyos-eac', m.KERNELS)
         missing = m.subprocess.CompletedProcess([], 1, '', "error: package was not found")
         found = m.subprocess.CompletedProcess([], 0, 'Name : linux-cachyos\nVersion : 7.2.7\n', '')
         with patch.object(m.subprocess, 'run', return_value=missing) as run:
@@ -147,6 +150,52 @@ class SystemTools(unittest.TestCase):
             repo.assert_called_once_with(wanted)
             repo.return_value={wanted[0]:'1',wanted[1]:'1'}
             with self.assertRaises(ValueError): m.kernel_packages('linux-cachyos-bore',True)
+
+    def test_nvidia_names_and_dkms(self):
+        self.assertEqual(m.kernel_nvidia('linux'), 'nvidia-open')
+        self.assertEqual(m.kernel_nvidia('linux-lts'), 'nvidia-open-lts')
+        self.assertEqual(m.kernel_nvidia('linux-cachyos-bore'), 'linux-cachyos-bore-nvidia-open')
+        for name in ('linux', 'linux-cachyos-bore'):
+            wanted = [name, name + '-headers']
+            with self.subTest(name=name), patch.object(m, 'packages', return_value={'nvidia-open-dkms': '1'}), \
+                 patch.object(m, 'kernel_state', return_value=('1', 'linux', {'linux'})), \
+                 patch.object(m, 'driver_state', return_value=('nvidia', True)), \
+                 patch.object(m, 'repository_packages', return_value=dict.fromkeys(wanted, '1')) as repo:
+                self.assertEqual(m.kernel_packages(name, True), wanted)
+                repo.assert_called_once_with(wanted)
+
+    def test_kernel_check_and_version(self):
+        checked = subprocess.CompletedProcess([], 0, 'linux 7.3.1 -> 7.3.5\nother 1 -> 2', '')
+        with patch.object(m.subprocess, 'run', return_value=checked) as run:
+            self.assertEqual(m.kernel_check()['updates'], {'linux': {'from': '7.3.1', 'to': '7.3.5'}})
+            self.assertEqual(run.call_args.args[0], ['/usr/bin/checkupdates', '--nocolor'])
+            self.assertEqual(run.call_args.kwargs['timeout'], 60)
+            self.assertIn('CHECKUPDATES_DB', run.call_args.kwargs['env'])
+        with patch.object(m.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', 'offline')):
+            self.assertIn('offline', m.kernel_check()['error'])
+        with patch.object(m, 'query', return_value='-1'):
+            self.assertTrue(m.package_newer('1', '2'))
+        self.assertFalse(m.package_newer('', '2'))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(m, 'Path', wraps=Path):
+            self.assertTrue(m.restart_needed('nonexistent-test-release'))
+
+    def test_kernel_update_and_eac_install(self):
+        m.validate('kernel-update', {'kernel': 'linux'})
+        m.validate('eac-tools-install', {})
+        for action, payload in [('kernel-update', {'kernel': 'unknown'}), ('eac-tools-install', {'extra': 1})]:
+            with self.assertRaises(ValueError): m.validate(action, payload)
+        with patch.object(m, 'check_bootloader'), patch.object(m, 'bootloader', return_value='grub'), \
+             patch.object(m, 'packages', return_value={'linux': '1'}), \
+             patch.object(m, 'kernel_packages', return_value=['linux', 'linux-headers']), \
+             patch.object(m, 'update_system') as update, patch.object(m, 'refresh_bootloader') as refresh:
+            self.assertTrue(m.apply('kernel-update', {'kernel': 'linux'})['reboot'])
+            update.assert_called_once_with(['linux', 'linux-headers'])
+            refresh.assert_called_once()
+        with patch.object(m, 'packages', return_value={}), patch.object(m, 'check_bootloader'), patch.object(m, 'bootloader', return_value='grub'):
+            with self.assertRaises(ValueError): m.apply('kernel-update', {'kernel': 'linux'})
+        with patch.object(m, 'update_system') as update:
+            self.assertFalse(m.apply('eac-tools-install', {})['reboot'])
+            update.assert_called_once_with(['cachyos-settings'])
 
     def test_no_partial_update(self):
         with patch.object(m,'command') as command:

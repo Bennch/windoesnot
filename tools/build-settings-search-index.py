@@ -30,7 +30,7 @@ PAGES = {
 EXTRA_KEYS = {'power': ['power.brightness', 'power.nightLight'],
               'security': ['security.title'] + ['security.item.' + n for n in ('firewall', 'updates', 'backups', 'restore_points', 'encryption', 'secure_boot', 'screen_lock', 'password')]}
 # Extra search words for settings people name differently than the label does.
-SYNONYMS = {'power.nightLight': 'nachtlicht nachtmodus blaulicht night light blue light', 'power.brightness': 'dimmen heller dunkler dim', 'background.sddmThemeTitle': 'login sddm anmeldung lockscreen', 'apps.shellTitle': 'bash fish zsh terminal', 'apps.vmClipboardTitle': 'vm vmware qemu spice virtualbox clipboard copy paste kopieren einfügen zwischenablage virtuelle maschine'}
+SYNONYMS = {'power.nightLight': 'nachtlicht nachtmodus blaulicht night light blue light', 'power.brightness': 'dimmen heller dunkler dim', 'background.sddmThemeTitle': 'login sddm anmeldung lockscreen', 'apps.shellTitle': 'bash fish zsh terminal', 'apps.vmClipboardTitle': 'vm vmware qemu spice virtualbox clipboard copy paste kopieren einfügen zwischenablage virtuelle maschine', 'kernel.kernels': 'linux arch cachyos lto mainline kernel update aktualisieren', 'kernel.eac': 'anticheat anti-cheat easy anti cheat secure boot tpm iommu fortnite epic'}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--check', action='store_true', help='fail if SearchIndex.js is out of date')
 args = parser.parse_args()

@@ -78,12 +78,28 @@ class EacCheck(unittest.TestCase):
         bindir = self.root/'bin'; bindir.mkdir()
         self.assertFalse(m.check_tools(str(bindir))['ok'])
         tool = bindir/'eac-setup'; tool.write_text('#!/bin/sh\n'); tool.chmod(0o755)
+        self.assertFalse(m.check_tools(str(bindir))['ok'])
+        self.assertIn('eac-status', m.check_tools(str(bindir))['detail'])
+        tool = bindir/'eac-status'; tool.write_text('#!/bin/sh\n'); tool.chmod(0o755)
         self.assertTrue(m.check_tools(str(bindir))['ok'])
+
+    def test_eac_kernel_and_active_boot(self):
+        self.assertFalse(m.check_eac_kernel(self.root)['ok'])
+        (self.root/'var/lib/pacman/local/linux-cachyos-eac-1.0-1').mkdir(parents=True)
+        self.assertTrue(m.check_eac_kernel(self.root)['ok'])
+        self.assertIsNone(m.check_eac_boot(self.root)['ok'])
+        self.put('proc/sys/kernel/osrelease', b'7.1-eac\n')
+        self.put('usr/lib/modules/7.1-eac/pkgbase', b'linux-cachyos-eac\n')
+        self.put('proc/cmdline', b'quiet lockdown=integrity module.sig_enforce=1\n')
+        self.assertTrue(m.check_eac_boot(self.root)['ok'])
+        self.put('proc/cmdline', b'quiet lockdown=integrity\n')
+        self.assertFalse(m.check_eac_boot(self.root)['ok'])
 
     def test_run_checks_shape(self):
         result = m.run_checks(self.root, str(self.root))
         self.assertEqual([c['id'] for c in result], ['uefi', 'tpm2', 'iommu_table', 'secure_boot',
-                         'boot_manager', 'not_snapshot_boot', 'eac_tools_installed'])
+                         'boot_manager', 'not_snapshot_boot', 'eac_tools_installed',
+                         'eac_kernel_installed', 'eac_boot_active'])
         for c in result:
             self.assertIn(c['ok'], (True, False, None)); self.assertIsInstance(c['detail'], str)
 

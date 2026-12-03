@@ -31,17 +31,54 @@ Item {
     height: content.height
 
     property var eacChecks: []
+    property bool eacFailed: false
+    property bool eacBusy: false
+    property bool checkingUpdates: false
+    property var kernelUpdates: ({})
+    property string checkError: ""
+    readonly property int updateCount: state.kernels.filter(function(row) { return page.updateFor(row) !== null }).length
+    readonly property var firstUpdate: state.kernels.find(function(row) { return page.updateFor(row) !== null })
     function tr(key) { return Lang.get(key, _lang) }
+    function check(id) { return eacChecks.find(function(item) { return item.id === id }) || null }
+    function updateFor(row) {
+        if (!row.installed) return null
+        return kernelUpdates[row.name] || (row.updateAvailable ? {from: row.installed, to: row.available} : null)
+    }
+    function checkUpdates() { if (!checkingUpdates) { checkingUpdates = true; updateCheck.running = true } }
+    function checkEac() { if (!eacBusy) { eacBusy = true; eacFailed = false; eacCheck.running = true } }
+    function eacAdvice(item) {
+        if (item.ok === true) return ""
+        if (item.id === "eac_tools_installed") return tr("kernel.eacAdviceTools")
+        if (item.id === "eac_kernel_installed") return tr("kernel.eacAdviceKernel")
+        if (item.id === "eac_boot_active") return tr("kernel.eacAdviceBoot")
+        if (item.id === "not_snapshot_boot") return tr("kernel.eacAdviceSnapshot")
+        if (item.id === "boot_manager") return tr("kernel.eacAdviceLoader")
+        return tr("kernel.eacAdviceFirmware")
+    }
+    function eacSummary() {
+        if (eacFailed) return tr("kernel.eacUnavailable")
+        if (!eacChecks.length) return tr("systemTools.loading")
+        if (check("eac_boot_active") && check("eac_boot_active").ok === true) return tr("kernel.eacActive")
+        const missing = eacChecks.filter(function(item) { return item.ok !== true && item.id !== "eac_kernel_installed" && item.id !== "eac_boot_active" })
+        return missing.length ? tr("kernel.eacNotReady") + " " + missing.map(function(item) { return tr(eacLabel(item.id)) }).join(", ") : tr("kernel.eacReady")
+    }
     function eacLabel(id) {
         return {uefi: "kernel.eacCheckUefi", tpm2: "kernel.eacCheckTpm2", iommu_table: "kernel.eacCheckIommu",
             secure_boot: "kernel.eacCheckSecureBoot", boot_manager: "kernel.eacCheckBootManager",
-            not_snapshot_boot: "kernel.eacCheckSnapshot", eac_tools_installed: "kernel.eacCheckTools"}[id] || "kernel.eac"
+            not_snapshot_boot: "kernel.eacCheckSnapshot", eac_tools_installed: "kernel.eacCheckTools",
+            eac_kernel_installed: "kernel.eacCheckKernel", eac_boot_active: "kernel.eacCheckBoot"}[id] || "kernel.eac"
     }
     function kernelCategory(name) {
-        if (name.indexOf("-lts") >= 0) return tr("kernel.longterm")
-        if (name.indexOf("-rt-") >= 0) return tr("kernel.realtime")
-        if (name.indexOf("-server") >= 0) return tr("kernel.server")
-        return tr("kernel.stable")
+        const base = name.replace(/-lto$/, "")
+        let key = "kernel.stable"
+        if (base === "linux" || base === "linux-lts") key = "kernel.mainline"
+        else if (base.endsWith("-lts")) key = "kernel.longterm"
+        else if (base.indexOf("-rt-") >= 0) key = "kernel.realtime"
+        else if (base.endsWith("-server")) key = "kernel.server"
+        else if (base.endsWith("-hardened")) key = "kernel.hardened"
+        else if (base.endsWith("-deckify")) key = "kernel.handheld"
+        else if (base.endsWith("-rc")) key = "kernel.preview"
+        return tr(key) + (name.endsWith("-lto") ? " · LTO" : "")
     }
     function acceptStatus(data) {
         state = data
@@ -106,7 +143,19 @@ Item {
             .concat(["/usr/lib/windoesnot/system_tools.py", action, JSON.stringify(args)])
         worker.running = true
     }
-    Component.onCompleted: if (autoLoad) { runAction("kernel-status", {}); eacCheck.running = true }
+    Component.onCompleted: if (autoLoad) { runAction("kernel-status", {}); checkUpdates(); checkEac() }
+    Process {
+        id: updateCheck
+        command: ["/usr/bin/python3", "-I", "/usr/lib/windoesnot/system_tools.py", "kernel-check", "{}"]
+        stdout: StdioCollector { id: updateOutput }
+        onExited: (code) => {
+            page.checkingUpdates = false
+            let data = {}
+            try { data = JSON.parse(updateOutput.text) } catch (error) {}
+            page.kernelUpdates = code === 0 && data.updates ? data.updates : ({})
+            page.checkError = data.error || (code !== 0 ? page.tr("kernel.checkFailed") : "")
+        }
+    }
     Process {
         id: worker
         property string operation: ""
@@ -125,6 +174,8 @@ Item {
                 }
                 else {
                     rebootNeeded = rebootNeeded || data.reboot === true
+                    if (operation === "eac-tools-install") checkEac()
+                    if (operation === "kernel-update") checkUpdates()
                     logPath = data.log || ""
                     resultKey = "systemTools.done"
                     if ((operation === "kernel-install" || operation === "kernel-remove") && queuedKernelActions.length)
@@ -176,6 +227,28 @@ Item {
         Note { visible: page.logPath.length > 0; text: page.tr("systemTools.log") + " " + page.logPath }
         Note { visible: page.rebootNeeded; text: page.tr("kernel.reboot"); color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
         Heading { text: page.tr("kernel.kernels") }
+        Row {
+            id: updateRow
+            spacing: 10
+            Note {
+                width: Math.max(0, content.width - updateRow.buttonsWidth - 10)
+                color: page.firstUpdate && !page.checkingUpdates ? (settingsMenu ? settingsMenu.accentColor : "#fe6f2d") : page.secondary
+                text: page.checkingUpdates ? page.tr("kernel.checking")
+                    : page.firstUpdate ? page.tr("kernel.newVersion") + ": " + page.firstUpdate.name + " " + page.updateFor(page.firstUpdate).from + " → " + page.updateFor(page.firstUpdate).to
+                        + (page.updateCount > 1 ? " (+" + (page.updateCount - 1) + ")" : "")
+                    : page.checkError.length ? page.checkError : page.tr("kernel.upToDate")
+            }
+            readonly property real buttonsWidth: checkButton.width + (updateBannerButton.visible ? updateBannerButton.width + 10 : 0)
+            ActionButton { id: checkButton; text: page.tr("kernel.checkUpdates"); enabled: !page.checkingUpdates && !page.state.live; onClicked: page.checkUpdates() }
+            ActionButton { id: updateBannerButton; primary: true; visible: !!page.firstUpdate; text: page.tr("kernel.update"); enabled: page.ready && !page.busy && !page.state.live && !!page.state.bootloader
+                onClicked: page.requestAction("kernel-update", {kernel: page.firstUpdate.name}, page.tr("kernel.confirmUpdate")) }
+        }
+        Row {
+            visible: page.state.restartNeeded === true || page.rebootNeeded
+            spacing: 10
+            Note { width: Math.max(0, content.width - restartButton.width - 10); color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d"; text: page.tr("kernel.restartNeeded") }
+            ActionButton { id: restartButton; text: page.tr("kernel.restartNow"); onClicked: page.requestAction("reboot", {}, page.tr("kernel.confirmRestart")) }
+        }
         Note { text: page.tr("kernel.installHint") }
         Note { visible: page.ready && !page.state.bootloader; text: page.tr("kernel.noLoader") }
         Note { visible: page.ready && !page.state.kernels.length; text: page.tr("kernel.empty") }
@@ -188,8 +261,8 @@ Item {
             color: page.dark ? "#17191b" : "#f7f7f7"
             border.width: 0
             readonly property real chooseWidth: 78
-            readonly property real packageWidth: Math.max(180, width * 0.46)
-            readonly property real versionWidth: Math.max(104, width * 0.22)
+            readonly property real packageWidth: Math.max(180, width * 0.42)
+            readonly property real versionWidth: Math.max(150, width * 0.28)
             readonly property real categoryWidth: width - chooseWidth - packageWidth - versionWidth
             Column {
                 id: tableContent
@@ -214,7 +287,7 @@ Item {
                     delegate: Rectangle {
                         id: kernelRow
                         required property var modelData
-                        width: kernelTable.width; height: 42
+                        width: kernelTable.width; height: 52
                         color: modelData.running ? (page.dark ? "#2c2521" : "#fff0e8") : "transparent"
                         border.width: 0
                         Row {
@@ -235,8 +308,13 @@ Item {
                                     Text { anchors.centerIn: parent; visible: chooseBox.checked; text: "✓"; color: "white"; font.bold: true; font.pixelSize: UiI.UiScale.px(12) }
                                 }
                             }
-                            Text { width: kernelTable.packageWidth; height: parent.height; text: "cachyos/" + modelData.name; color: page.foreground; font.pixelSize: UiI.UiScale.px(13); verticalAlignment: Text.AlignVCenter; leftPadding: 8; elide: Text.ElideRight }
-                            Text { width: kernelTable.versionWidth; height: parent.height; text: modelData.installed || modelData.available || "—"; color: page.foreground; font.pixelSize: UiI.UiScale.px(13); verticalAlignment: Text.AlignVCenter; leftPadding: 8; elide: Text.ElideRight }
+                            Column { width: kernelTable.packageWidth; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                                Text { width: parent.width; text: modelData.name; color: page.foreground; font.pixelSize: UiI.UiScale.px(13); leftPadding: 8; elide: Text.ElideRight }
+                                Text { width: parent.width; text: page.tr("kernel.name." + modelData.name); color: page.secondary; font.pixelSize: UiI.UiScale.px(11); leftPadding: 8; elide: Text.ElideRight }
+                            }
+                            Text { width: kernelTable.versionWidth; height: parent.height; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                                text: page.updateFor(modelData) ? page.updateFor(modelData).from + " → " + page.updateFor(modelData).to : (modelData.installed || modelData.available || "—")
+                                color: page.updateFor(modelData) ? (settingsMenu ? settingsMenu.accentColor : "#fe6f2d") : page.foreground; font.pixelSize: UiI.UiScale.px(13) }
                             Text { width: kernelTable.categoryWidth; height: parent.height; text: modelData.running ? page.tr("kernel.current") : page.kernelCategory(modelData.name); color: modelData.running ? (settingsMenu ? settingsMenu.accentColor : "#fe6f2d") : page.secondary; font.pixelSize: UiI.UiScale.px(13); verticalAlignment: Text.AlignVCenter; leftPadding: 8; elide: Text.ElideRight }
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: page.dark ? "#303438" : "#dddddd" }
@@ -268,6 +346,7 @@ Item {
         }
         Heading { text: page.tr("kernel.eac") }
         Note { text: page.tr("kernel.eacHint") }
+        Note { text: page.eacSummary(); color: page.foreground }
         Note { visible: page.eacChecks.length > 0; text: page.tr("kernel.eacCheck") }
         Column {
             width: parent.width; spacing: 4
@@ -275,7 +354,7 @@ Item {
                 model: page.eacChecks
                 Text {
                     width: parent.width
-                    text: (modelData.ok === true ? "✓ " : modelData.ok === false ? "✗ " : "? ") + page.tr(page.eacLabel(modelData.id)) + " (" + modelData.detail + ")"
+                    text: (modelData.ok === true ? "✓ " : modelData.ok === false ? "✗ " : "? ") + page.tr(page.eacLabel(modelData.id)) + " (" + modelData.detail + ")" + (modelData.ok === true ? "" : " — " + page.eacAdvice(modelData))
                     color: modelData.ok === false ? "#e5534b" : page.secondary
                     font.pixelSize: UiI.UiScale.px(13); wrapMode: Text.Wrap
                 }
@@ -283,16 +362,29 @@ Item {
         }
         Row {
             width: parent.width; spacing: 12
+            ActionButton { text: page.tr("kernel.eacRetry"); enabled: !page.eacBusy; onClicked: page.checkEac() }
+            ActionButton { visible: !!page.check("eac_tools_installed") && page.check("eac_tools_installed").ok !== true
+                text: page.tr("kernel.eacInstallTools"); onClicked: page.requestAction("eac-tools-install", {}, page.tr("kernel.confirmEacTools")) }
+        }
+        Row {
+            width: parent.width; spacing: 12
+            ActionButton { visible: ["uefi", "tpm2", "iommu_table", "secure_boot"].some(function(id) { return page.check(id) && page.check(id).ok !== true })
+                text: page.tr("kernel.eacFirmware"); onClicked: page.requestAction("firmware-setup", {}, page.tr("kernel.confirmFirmware")) }
             ActionButton {
                 text: page.tr("kernel.eacSetup")
+                enabled: !page.state.live && !!page.check("eac_tools_installed") && page.check("eac_tools_installed").ok === true
                 onClicked: { eacTerminal.script = "sudo eac-setup"; eacTerminal.running = true }
             }
+            ActionButton { text: page.tr("kernel.eacBoot"); enabled: !page.state.live && !!page.check("eac_kernel_installed") && page.check("eac_kernel_installed").ok === true
+                onClicked: { eacTerminal.script = "sudo eac-setup boot"; eacTerminal.running = true } }
             ActionButton {
                 text: page.tr("kernel.eacStatus")
-                enabled: !page.state.live
+                enabled: !page.state.live && !!page.check("eac_tools_installed") && page.check("eac_tools_installed").ok === true
                 onClicked: { eacTerminal.script = "eac-status"; eacTerminal.running = true }
             }
         }
+        Note { text: page.tr("kernel.eacNotes") }
+        ActionButton { text: page.tr("kernel.eacWiki"); onClicked: wikiOpen.running = true }
         Heading { text: page.tr("kernel.scheduler") }
         Note { text: page.tr("kernel.schedulerHint") }
         Note { visible: page.ready && !page.state.scx.supported; text: page.tr("kernel.noScx") }
@@ -348,13 +440,18 @@ Item {
     }
     Process {
         id: eacCheck
-        command: ["python3", "-I", "/usr/lib/windoesnot/eac_check.py"]
+        command: ["/usr/bin/python3", "-I", "/usr/lib/windoesnot/eac_check.py"]
         stdout: StdioCollector { id: eacCheckOutput }
         onExited: (code) => {
+            page.eacBusy = false
             try { page.eacChecks = code === 0 ? JSON.parse(eacCheckOutput.text) : [] }
             catch (error) { page.eacChecks = [] }
+            page.eacFailed = !page.eacChecks.length
         }
     }
+    Process { id: wikiOpen; command: ["/usr/bin/xdg-open", "https://wiki.cachyos.org/configuration/easy_anti_cheat/"] }
+    Process { id: rebootProcess; command: ["/usr/bin/systemctl", "reboot"] }
+    Process { id: firmwareProcess; command: ["/usr/bin/systemctl", "reboot", "--firmware-setup"] }
     Process {
         id: eacTerminal
         property string script: ""
@@ -368,6 +465,8 @@ Item {
         destructive: page.pendingAction === "kernel-remove"
         onAccepted: {
             if (page.pendingAction === "kernel-batch") page.runNextKernelAction()
+            else if (page.pendingAction === "reboot") rebootProcess.running = true
+            else if (page.pendingAction === "firmware-setup") firmwareProcess.running = true
             else page.runAction(page.pendingAction, page.pendingArgs)
         }
     }

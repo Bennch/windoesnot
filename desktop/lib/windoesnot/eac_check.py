@@ -2,6 +2,7 @@
 """Read-only prerequisite check for CachyOS eac-setup. Prints a JSON list of
 {id, ok, detail}; ok is true, false or null (unknown). Touches nothing."""
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -95,14 +96,37 @@ def check_not_snapshot_boot(root):
 
 
 def check_tools(path=None):
-    found = shutil.which('eac-setup', path=path)
-    return {'id': 'eac_tools_installed', 'ok': found is not None, 'detail': found or 'missing'}
+    missing = [name for name in ('eac-setup', 'eac-status') if not shutil.which(name, path=path)]
+    return {'id': 'eac_tools_installed', 'ok': not missing,
+            'detail': 'available' if not missing else 'missing: ' + ', '.join(missing)}
+
+
+def check_eac_kernel(root):
+    local = Path(root) / 'var/lib/pacman/local'
+    try:
+        installed = any(local.glob('linux-cachyos-eac-[0-9]*'))
+    except OSError:
+        return {'id': 'eac_kernel_installed', 'ok': None, 'detail': 'unreadable'}
+    return {'id': 'eac_kernel_installed', 'ok': installed, 'detail': 'installed' if installed else 'missing'}
+
+
+def check_eac_boot(root):
+    root = Path(root)
+    release = os.uname().release if root == ROOT else (_read(root / 'proc/sys/kernel/osrelease') or b'').decode().strip()
+    pkgbase = _read(root / 'usr/lib/modules' / release / 'pkgbase') if release else None
+    cmdline = _read(root / 'proc/cmdline')
+    if pkgbase is None or cmdline is None:
+        return {'id': 'eac_boot_active', 'ok': None, 'detail': 'unknown'}
+    params = cmdline.decode('utf-8', 'replace').split()
+    active = (pkgbase.strip() == b'linux-cachyos-eac' and
+              'lockdown=integrity' in params and 'module.sig_enforce=1' in params)
+    return {'id': 'eac_boot_active', 'ok': active, 'detail': 'active' if active else 'inactive'}
 
 
 def run_checks(root=ROOT, path=None):
     return [check_uefi(root), check_tpm2(root), check_iommu_table(root),
             check_secure_boot(root), check_boot_manager(root),
-            check_not_snapshot_boot(root), check_tools(path)]
+            check_not_snapshot_boot(root), check_tools(path), check_eac_kernel(root), check_eac_boot(root)]
 
 
 if __name__ == '__main__':
