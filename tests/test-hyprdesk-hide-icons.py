@@ -71,6 +71,21 @@ with tempfile.TemporaryDirectory(prefix='wdn-hide-icons-') as temp:
         assert a.visible and b.visible and not a.hidden and not b.hidden and mon.hidden_icon_count() == 0
         assert len(saved) == 2
 
+        # a hidden icon is not in the way: dropping onto its (empty-looking) place does not snap the dragged icon away
+        mover = make('mover'); mover.x, mover.y = 300, 300
+        ghost = make('ghost'); ghost.x, ghost.y = 300, 300
+        col = SimpleNamespace(icons=[mover, ghost], icons_hidden=False)
+        assert hd.MonitorWindow.check_collision(col, mover, 300, 300), 'a visible icon still collides'
+        ghost.hidden = True
+        assert not hd.MonitorWindow.check_collision(col, mover, 300, 300), 'hidden icon must not block the spot'
+        ghost.hidden = False
+        col.icons_hidden = True     # the hotkey hides everything but the trash: the same rule
+        assert not hd.MonitorWindow.check_collision(col, mover, 300, 300)
+        tr_icon = make('Papierkorb', is_trash=True); tr_icon.x, tr_icon.y = 300, 300
+        col.icons.append(tr_icon)
+        assert hd.MonitorWindow.check_collision(col, mover, 300, 300), 'the trash stays shown, so it still collides'
+        assert hd.icon_is_shown(col, tr_icon) and not hd.icon_is_shown(col, ghost)
+
         # the menu entries and translations exist in both languages
         src = (ROOT / 'desktop/config/hyprdesk/hyprdesk.py').read_text()
         for key in ('hide_n', 'show_hidden_n'):

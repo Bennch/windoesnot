@@ -89,6 +89,7 @@ _TR = {
         "restart_shell": "Oberfläche neu starten",
         "delete_n":         "{n} Icons löschen",
         "hide_n":           "{n} Symbole ausblenden",
+        "open_n":           "{n} Symbole öffnen",
         "show_hidden_n":    "Ausgeblendete Symbole anzeigen ({n})",
         "new":              "Neu",
         "new_folder":       "Ordner",
@@ -125,6 +126,7 @@ _TR = {
         "restart_shell": "Restart interface",
         "delete_n":         "Delete {n} Icons",
         "hide_n":           "Hide {n} icons",
+        "open_n":           "Open {n} icons",
         "show_hidden_n":    "Show hidden icons ({n})",
         "new":              "New",
         "new_folder":       "Folder",
@@ -574,6 +576,60 @@ def parse_desktop_file(filepath, language=None):
     except Exception as e:
         debug(f"failed to parse {filepath}: {e}", file=sys.stderr)
     return None
+
+def icon_is_shown(manager, icon):
+    """False for icons hidden through the menu or by the hotkey (Super + Shift + D): they stay on their place in icons.json,
+    but must neither block a drop spot nor be grabbed by a click on the empty-looking desktop."""
+    if getattr(icon, "hidden", False):
+        return False
+    return not (getattr(manager, "icons_hidden", False) and not icon.spec.get("is_trash"))
+
+
+def rename_launcher(path, new_name, language=None):
+    """Sets the display name of a .desktop launcher (Name= and the Name[xx]= entry of the language in use), nothing else.
+
+    The file keeps its file name, like the rename of a launcher in other desktops. Written through a temp file in the same folder,
+    so a crash cannot leave a half file; the mode stays. Raises ValueError for an empty/multi-line name or a file without
+    [Desktop Entry]."""
+    new_name = (new_name or "").strip()
+    if not new_name or "\n" in new_name or "\r" in new_name:
+        raise ValueError("invalid name")
+    path = Path(path)
+    language = language or parse_quickshell_settings()["uiLanguage"]
+    keys = {f"Name[{language}]", f"Name[{language.split('_')[0]}]"}
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    out, in_entry, seen_entry, seen_name = [], False, False, False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_entry = stripped == "[Desktop Entry]"
+            seen_entry = seen_entry or in_entry
+        elif in_entry:
+            key = stripped.split("=", 1)[0].strip()
+            if key == "Name" or key in keys:
+                if key == "Name":
+                    seen_name = True
+                line = f"{key}={new_name}\n"
+        out.append(line)
+    if not seen_entry:
+        raise ValueError("no [Desktop Entry]")
+    if not seen_name:
+        # no plain Name= line: add one right after the group header
+        for i, line in enumerate(out):
+            if line.strip() == "[Desktop Entry]":
+                out.insert(i + 1, f"Name={new_name}\n")
+                break
+    if out and not out[-1].endswith("\n"):
+        out[-1] += "\n"
+    tmp = path.with_name(f".{path.name}.rename-tmp")
+    tmp.write_text("".join(out), encoding="utf-8")
+    try:
+        os.chmod(tmp, path.stat().st_mode & 0o7777)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
 
 def get_desktop_files():
     """Scannt ~/Schreibtisch nach .desktop Dateien und anderen Dateien."""
@@ -1588,12 +1644,11 @@ class DesktopIcon(Gtk.Box):
             menu.append_section(None, properties_section)
         else:
             can_copy = True
-            menu.append(tr("open", _lang), "icon.open")
             if share_paths:
                 menu.append(tr("share_nearby", _lang), "icon.share_nearby")
             if self.network_share_folder():
                 menu.append(tr("share_folder", _lang), "icon.share_folder")
-            if "file_path" in self.spec:
+            if self.can_rename():
                 menu.append(tr("rename", _lang), "icon.rename")
             menu.append(tr("hide", _lang), "icon.hide_selected")
             menu.append(tr("delete", _lang), "icon.delete")
@@ -1602,6 +1657,11 @@ class DesktopIcon(Gtk.Box):
             copy_section.append(tr("copy", _lang), "icon.copy")
             copy_section.append(tr("cut", _lang), "icon.cut")
             menu.prepend_section(None, copy_section)
+        # "Open" is always the first entry (launchers and multi-selections got it below the copy section / not at all)
+        if multiple_selected and self.selected:
+            menu.prepend(tr("open_n", _lang, n=len(selected_icons)), "icon.open_selected")
+        elif not self.spec.get("is_trash") and not self.is_file_icon():
+            menu.prepend(tr("open", _lang), "icon.open")
 
         # Actions definieren
         action_group = Gio.SimpleActionGroup()
@@ -1641,6 +1701,11 @@ class DesktopIcon(Gtk.Box):
             cut_action.connect("activate", lambda *args: self.manager.copy_selection(True, fallback=self))
             action_group.add_action(cut_action)
 
+        open_selected_action = Gio.SimpleAction.new("open_selected", None)
+        open_selected_action.connect("activate", lambda *args: [launch_command(icon.spec["cmd"]) for icon in
+                                     [i for i in self.manager.icons if i.selected and not i.spec.get("is_trash") and i.spec.get("cmd")]])
+        action_group.add_action(open_selected_action)
+
         # Hide (one icon, or all selected ones when this icon is part of a multi-selection)
         hide_selected_action = Gio.SimpleAction.new("hide_selected", None)
         hide_selected_action.connect("activate", self.on_hide_selected)
@@ -1661,7 +1726,7 @@ class DesktopIcon(Gtk.Box):
             hide_action.connect("activate", lambda *args: self.manager.on_toggle_trash(None, None))
             action_group.add_action(hide_action)
         else:
-            if "file_path" in self.spec:
+            if self.can_rename():
                 rename_action = Gio.SimpleAction.new("rename", None)
                 rename_action.connect("activate", lambda *args: self.start_rename())
                 action_group.add_action(rename_action)
@@ -1879,13 +1944,17 @@ class DesktopIcon(Gtk.Box):
                 self._name_label.set_label(localized["name"])
 
     # ---- Inline-Umbenennen ----
+    def can_rename(self):
+        """Files and folders (file_path) and launchers on the desktop (desktop_file, only the display name changes)."""
+        return not self.spec.get('is_trash') and bool(self.spec.get('file_path') or self.spec.get('desktop_file'))
+
     def start_rename(self):
         """Öffnet Rename-Popover (xdg_popup bekommt automatisch Tastatur-Fokus)."""
         if getattr(self, '_rename_popover', None) is not None:
             return
         # Only files and folders can be renamed (the context menu offers it for them only). A launcher (.desktop) or the trash has no
         # file_path: Path('') is the current directory, which must never be renamed.
-        if not self.spec.get('file_path') or self.spec.get('is_trash'):
+        if not self.can_rename():
             return
         self._original_name = self.spec['name']
         self._original_file_path = self.spec.get('file_path', '')
@@ -1943,6 +2012,7 @@ class DesktopIcon(Gtk.Box):
             return
 
         if not self._original_file_path:
+            self._finish_launcher_rename(new_name)
             return
         old_path = Path(self._original_file_path)
         if old_path.exists():
@@ -1956,6 +2026,21 @@ class DesktopIcon(Gtk.Box):
                 self.manager.save_monitor_state()
             except Exception as e:
                 print(f"rename failed: {e}", file=sys.stderr)
+
+    def _finish_launcher_rename(self, new_name):
+        """A launcher keeps its file; only Name= changes. The state is keyed by name, so a name that another icon has is refused."""
+        desktop_file = self.spec.get('desktop_file')
+        if not desktop_file or any(icon is not self and icon.spec.get('name') == new_name
+                                   for window in getattr(self.manager.app, 'windows', [self.manager]) for icon in window.icons):
+            return
+        try:
+            rename_launcher(desktop_file, new_name)
+        except Exception as e:
+            print(f"rename failed: {e}", file=sys.stderr)
+            return
+        self.spec['name'] = new_name
+        self.icon_label.set_text(new_name)
+        self.manager.save_monitor_state()
 
     def to_dict(self):
         """Speichert Icon-Position und Daten."""
@@ -3200,6 +3285,8 @@ class MonitorWindow:
         else:
             # Bbox-Fallback
             for icon in self.icons:
+                if not icon_is_shown(self, icon):
+                    continue   # a hidden icon is not there for the mouse
                 if (icon.x <= x <= icon.x + 100 and icon.y <= y <= icon.y + 100):
                     icon_clicked = icon
                     break
@@ -3653,7 +3740,7 @@ class MonitorWindow:
                 self.selection_area.queue_draw()
                 return True
             if keyval == Gdk.KEY_F2:
-                if len(chosen) == 1 and self._icon_being_renamed is None and chosen[0].spec.get("file_path"):
+                if len(chosen) == 1 and self._icon_being_renamed is None and chosen[0].can_rename():
                     chosen[0].start_rename()
                     return True
                 return False
@@ -3829,7 +3916,7 @@ class MonitorWindow:
         overlap_y = 60
 
         for icon in self.icons:
-            if icon is moving_icon:
+            if icon is moving_icon or not icon_is_shown(self, icon):
                 continue
 
             if abs(new_x - icon.x) < overlap_x and abs(new_y - icon.y) < overlap_y:
