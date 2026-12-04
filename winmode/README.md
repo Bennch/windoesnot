@@ -1,7 +1,7 @@
 # Windows mode backend source
 
 This tree ports Wild OS commit `36397e8b3c305128c9d60a7c8ac6ea0df0955305`
-under its GPLv3 licence. The ISO and host currently do **not** install it.
+under its GPLv3 licence. The ISO installs it as the package `windoesnot-winmode` (built from `winmode/PKGBUILD.in`, guest agent compiled with mono in the image).
 `desktop/bin/windoesnot-winmode` is the JSON entry point; `--demo` keeps the
 simulated backend for UI work.
 

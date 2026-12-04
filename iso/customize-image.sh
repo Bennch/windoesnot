@@ -93,6 +93,8 @@ timeout --kill-after=2 30 systemctl enable windoesnot-flathub-appstream.timer
 timeout --kill-after=2 30 systemctl enable dstx-daemon.service dstx-dbus.service
 getent group dstx >/dev/null || groupadd --system dstx
 usermod -aG dstx liveuser
+# Windows mode: libvirt's modular daemons start on demand (sockets only); windoesnot-winmoded itself is started over D-Bus and never at boot.
+timeout --kill-after=2 30 systemctl enable virtqemud.socket virtnetworkd.socket virtstoraged.socket virtnodedevd.socket virtlogd.socket 2>/dev/null || true
 # VMware guest services for host<->guest clipboard (spice-vdagentd is started by udev). Gated by
 # ConditionVirtualization, so they stay inert on real hardware.
 timeout --kill-after=2 30 systemctl enable vmtoolsd.service vmware-vmblock-fuse.service 2>/dev/null || true

@@ -37,7 +37,7 @@ terminal=root/'usr/lib/windoesnot/LocalTerminal'
 assert terminal.is_dir() and terminal.stat().st_mode & 0o005==0o005,'LocalTerminal must be readable by normal users (the desktop session fails to start otherwise)'
 base=root/'usr/share/windoesnot'
 assert (root/'etc/windoesnot-image-build').is_file(),'Not a prepared live image'
-for path in ['usr/bin/windoesnot-bluetooth','usr/bin/windoesnot-network','usr/bin/lact','usr/bin/windoesnot-controller','usr/bin/dstx','usr/bin/dstx-dbus','usr/lib/systemd/system/dstx-daemon.service','usr/lib/systemd/system/dstx-dbus.service','usr/lib/udev/rules.d/99-dstx.rules','usr/share/applications/me.windoesnot.Graphics.desktop','usr/lib/systemd/system/lactd.service','usr/bin/windoesnot-device-manager','usr/bin/windoesnot-drivers',
+for path in ['usr/bin/windoesnot-bluetooth','usr/bin/windoesnot-network','usr/bin/lact','usr/bin/windoesnot-controller','usr/bin/dstx','usr/bin/dstx-dbus','usr/libexec/windoesnot/winmoded','usr/lib/windoesnot/winmode/backend.py','usr/share/windoesnot/winmode/guest/windoesnot-guest.exe','usr/share/dbus-1/system-services/org.windoesnot.WindowsMode1.service','usr/bin/virsh','usr/bin/sdl-freerdp3','usr/bin/swtpm','usr/lib/systemd/system/dstx-daemon.service','usr/lib/systemd/system/dstx-dbus.service','usr/lib/udev/rules.d/99-dstx.rules','usr/share/applications/me.windoesnot.Graphics.desktop','usr/lib/systemd/system/lactd.service','usr/bin/windoesnot-device-manager','usr/bin/windoesnot-drivers',
              'usr/share/applications/me.windoesnot.DeviceManager.desktop',
              'usr/share/polkit-1/actions/me.windoesnot.DeviceManager.policy']:
     assert (root/path).is_file(),f'Missing Device Manager package file: {path}'

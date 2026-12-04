@@ -160,6 +160,20 @@ def stage_controller(pin, target, package='windoesnot-controller'):
     write(target / 'PKGBUILD', pkgbuild)
     return {'version': version, 'commit': commit, 'archive_sha256': digest}
 
+def stage_winmode(target, package='windoesnot-winmode'):
+    """Stage the Windows mode backend (winmode/ of this repository, committed state) as its own package; the guest agent is compiled with mono in the image."""
+    if subprocess.run(['git', '-C', str(ROOT), 'status', '--porcelain', '--', 'winmode'], capture_output=True, text=True, check=True).stdout.strip():
+        raise SystemExit('winmode/ has uncommitted changes; commit them first so the image builds exactly what is committed')
+    info = json.loads((ROOT / 'packaging/version.json').read_text())
+    version, release = info['version'], info['release']
+    target.mkdir(parents=True)
+    archive = target / f'{package}-{version}.tar.gz'
+    subprocess.run(['git', '-C', str(ROOT), 'archive', '--format=tar.gz', f'--prefix={package}-{version}/', '-o', str(archive), 'HEAD:winmode'], check=True)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    template = (ROOT / 'winmode/PKGBUILD.in').read_text()
+    write(target / 'PKGBUILD', template.replace('@VERSION@', version).replace('@RELEASE@', release).replace('@SHA256@', digest))
+    return {'version': version, 'archive_sha256': digest}
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--sources-root', type=Path, default=ROOT / 'upstream')
@@ -211,6 +225,7 @@ def main():
     stage_store(pins['windoesnot-graphics'], payload / 'windoesnot-graphics-build', 'windoesnot-graphics', 'lact/Cargo.toml')
     stage_audio(pins['windoesnot-audio'], payload / 'windoesnot-audio-build')
     stage_controller(pins['windoesnot-controller'], payload / 'windoesnot-controller-build')
+    stage_winmode(payload / 'windoesnot-winmode-build')
     shutil.copytree(args.sources_root/'cachyos-calamares',payload/'vendor/calamares',ignore=shutil.ignore_patterns('.git','__pycache__','build'))
     # Keep the upstream checkout untouched; add our modules only to the generated build copy.
     shutil.copytree(ROOT / 'iso/modules', payload / 'vendor/calamares/src/modules', dirs_exist_ok=True)

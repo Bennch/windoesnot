@@ -112,6 +112,20 @@
       ]
     },
     {
+      "id": "windowsmode",
+      "name": {
+        "de": "Windows-Modus",
+        "en": "Windows mode"
+      },
+      "description": {
+        "de": "Windows-Programme in einer eigenen Windows-Umgebung ausführen und wie normale Fenster nutzen.",
+        "en": "Run Windows programs in their own Windows environment and use them like normal windows."
+      },
+      "packages": [
+        "windoesnot-winmode"
+      ]
+    },
+    {
       "id": "network",
       "name": {
         "de": "Netzwerk und Firewall",

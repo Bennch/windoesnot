@@ -120,6 +120,13 @@ assert 'SKIP' not in controller_recipe and 'make -C dstx dynamic-core dynamic-br
 for source in controller.glob('*.tar.gz'):
     assert hashlib.sha256(source.read_bytes()).hexdigest() in controller_recipe
 assert 'windoesnot-controller' in (a/'usr/share/windoesnot/tools/build-image-connectivity.sh').read_text()
+winmode = a / 'usr/share/windoesnot/windoesnot-winmode-build'
+winmode_recipe = (winmode / 'PKGBUILD').read_text()
+assert 'SKIP' not in winmode_recipe and 'make guest' in winmode_recipe
+for source in winmode.glob('*.tar.gz'):
+    assert hashlib.sha256(source.read_bytes()).hexdigest() in winmode_recipe
+assert not re.search(r'@[A-Z]+@', winmode_recipe)
+assert 'windoesnot-winmode' in (a/'usr/share/windoesnot/tools/build-image-connectivity.sh').read_text()
 assert 'dstx-daemon.service' in (a/'usr/share/windoesnot/iso/customize-image.sh').read_text()
 assert 'build-image-connectivity.sh' in (a/'root/customize_airootfs.sh').read_text()
 

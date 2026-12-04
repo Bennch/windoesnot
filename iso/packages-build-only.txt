@@ -27,3 +27,5 @@ cli11
 
 # windoesnot-controller (C daemon + Vala/GTK4 app), tools/build-image-connectivity.sh: gcc, make, meson, gettext and pkgconf stay installed.
 vala
+# Windows mode guest agent (C#, compiled with mono)
+mono
