@@ -175,3 +175,8 @@ restic
 qt6-shadertools
 spirv-tools
 vulkan-headers
+cjson
+libgee
+json-glib
+gettext
+dbus

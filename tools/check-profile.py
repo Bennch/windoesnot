@@ -114,6 +114,13 @@ for app in ('windoesnot-bluetooth', 'windoesnot-network', 'windoesnot-graphics')
     assert 'SKIP' not in recipe and '--frozen' in recipe and 'cargo fetch' not in recipe
     for source in staged.glob('*.tar.gz'):
         assert hashlib.sha256(source.read_bytes()).hexdigest() in recipe
+controller = a / 'usr/share/windoesnot/windoesnot-controller-build'
+controller_recipe = (controller / 'PKGBUILD').read_text()
+assert 'SKIP' not in controller_recipe and 'make -C dstx dynamic-core dynamic-bridge' in controller_recipe
+for source in controller.glob('*.tar.gz'):
+    assert hashlib.sha256(source.read_bytes()).hexdigest() in controller_recipe
+assert 'windoesnot-controller' in (a/'usr/share/windoesnot/tools/build-image-connectivity.sh').read_text()
+assert 'dstx-daemon.service' in (a/'usr/share/windoesnot/iso/customize-image.sh').read_text()
 assert 'build-image-connectivity.sh' in (a/'root/customize_airootfs.sh').read_text()
 
 for required in ['appstream','archlinux-appstream-data','rust','clang']:

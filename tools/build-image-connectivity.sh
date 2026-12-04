@@ -15,7 +15,7 @@ sed -e 's/-march=native/-march=x86-64 -mtune=generic/g' -e 's/-O3/-O2/g' /etc/ma
 chmod 755 "$work"; chmod 644 "$work/makepkg-generic.conf"
 chown nobody:nobody "$work"
 printf '[options]\nArchitecture = auto\nSigLevel = Required DatabaseOptional\nLocalFileSigLevel = Optional\n' > "$work/local-install.conf"
-for app in windoesnot-bluetooth windoesnot-network windoesnot-audio windoesnot-graphics; do
+for app in windoesnot-bluetooth windoesnot-network windoesnot-audio windoesnot-graphics windoesnot-controller; do
     mkdir -p "$work/$app/home"
     cp -a "$project/$app-build/." "$work/$app/"
     chown -R nobody:nobody "$work/$app"

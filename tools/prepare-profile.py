@@ -138,6 +138,28 @@ def stage_audio(pin, target, package='windoesnot-audio'):
     write(target / 'PKGBUILD', pkgbuild)
     return {'version': version, 'commit': commit, 'archive_sha256': digest}
 
+def stage_controller(pin, target, package='windoesnot-controller'):
+    """Stage the C daemon + Vala/GTK4 controller app from its exact pinned commit (system packages only, no vendoring)."""
+    repo = ROOT / pin.get('path', 'controller')
+    commit = pin['commit']
+    def show(name):
+        return subprocess.check_output(['git', '-C', str(repo), 'show', f'{commit}:{name}'], text=True)
+    if subprocess.run(['git', '-C', str(repo), 'cat-file', '-e', f'{commit}^{{commit}}']).returncode:
+        raise SystemExit(f'Controller pin not found in {repo}: {commit}')
+    version = show('VERSION').strip()
+    pkgbuild = show('PKGBUILD')
+    if f'pkgver={version}' not in pkgbuild:
+        raise SystemExit(f'Controller PKGBUILD does not match VERSION {version}')
+    target.mkdir(parents=True)
+    archive = target / f'{package}-{version}.tar.gz'
+    subprocess.run(['git', '-C', str(repo), 'archive', '--format=tar.gz', f'--prefix={package}-{version}/',
+                    '-o', str(archive), commit], check=True)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    pkgbuild = re.sub(r'^source=.*$', f'source=("{archive.name}")', pkgbuild, count=1, flags=re.M)
+    pkgbuild = re.sub(r'^sha256sums=.*$', f"sha256sums=('{digest}')", pkgbuild, count=1, flags=re.M)
+    write(target / 'PKGBUILD', pkgbuild)
+    return {'version': version, 'commit': commit, 'archive_sha256': digest}
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--sources-root', type=Path, default=ROOT / 'upstream')
@@ -188,6 +210,7 @@ def main():
     # LACT workspace: the version lives in the lact crate, not the workspace root.
     stage_store(pins['windoesnot-graphics'], payload / 'windoesnot-graphics-build', 'windoesnot-graphics', 'lact/Cargo.toml')
     stage_audio(pins['windoesnot-audio'], payload / 'windoesnot-audio-build')
+    stage_controller(pins['windoesnot-controller'], payload / 'windoesnot-controller-build')
     shutil.copytree(args.sources_root/'cachyos-calamares',payload/'vendor/calamares',ignore=shutil.ignore_patterns('.git','__pycache__','build'))
     # Keep the upstream checkout untouched; add our modules only to the generated build copy.
     shutil.copytree(ROOT / 'iso/modules', payload / 'vendor/calamares/src/modules', dirs_exist_ok=True)
@@ -317,6 +340,8 @@ def main():
     users=yaml.safe_load((modules/'users/users.conf').read_text())
     # Upstream suggests "cachyos-${cpu}"; derive a branded name from the user's first name.
     users['hostname']['template']='${first}-windoesnot'
+    # Gamepad access (windoesnot-controller): udev gives the device nodes to this group; created by the package's sysusers file
+    users['defaultGroups'].append({'name': 'dstx', 'must_exist': False, 'system': True})
     cfg('users.conf',users)
     cfg('windoesnotboot.conf', {})
     for stage in ['preflight','guard','install','finish']:

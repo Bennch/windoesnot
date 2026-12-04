@@ -24,3 +24,6 @@ glib2-devel
 # stay installed and must NOT be listed here (pacman -Rns refuses to remove them and the image build fails, 2026-11-30).
 # vulkan-headers stays too (vulkan-profiles requires it; a few MB). Those three are listed in packages-extra.txt.
 cli11
+
+# windoesnot-controller (C daemon + Vala/GTK4 app), tools/build-image-connectivity.sh: gcc, make, meson, gettext and pkgconf stay installed.
+vala

@@ -156,7 +156,7 @@ class Runner:
         metadata = json.loads((repo / 'REPOSITORY.json').read_text())['packages']
         expected = {'windoesnot-desktop', 'windoesnot-tools', 'windoesnot-plugins', 'windoesnot-components',
                     'windoesnot-device-manager', 'windoesnot-device-manager-core', 'windoesnot-bluetooth',
-                    'windoesnot-network', 'windoesnot-audio', 'windoesnot-graphics', 'windoesnot-store'}
+                    'windoesnot-network', 'windoesnot-audio', 'windoesnot-graphics', 'windoesnot-controller', 'windoesnot-store'}
         # windoesnot-quickshell is optional: it only exists while Arch's own build lags behind Qt (see docs/RELEASE-PROCEDURE.md).
         # windoesnot-nautilus (the Files fork, replaces nautilus) is optional too.
         if not expected <= set(metadata) or set(metadata) - expected - {'windoesnot-quickshell', 'windoesnot-nautilus'}:

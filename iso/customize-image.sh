@@ -88,6 +88,11 @@ timeout --kill-after=2 30 systemctl enable windoesnot-old-gpu.service
 ln -sfn /usr/lib/systemd/system/getty@.service /etc/systemd/system/autovt@.service
 timeout --kill-after=2 30 systemctl enable windoesnot-super-tap@liveuser.service
 timeout --kill-after=2 30 systemctl enable windoesnot-flathub-appstream.timer
+# Gamepads (windoesnot-controller): daemon and D-Bus bridge run from the first boot, also in the installed system (it is
+# a copy of this image); the dstx group owns the device nodes, the live account and installed users (users.conf) are members.
+timeout --kill-after=2 30 systemctl enable dstx-daemon.service dstx-dbus.service
+getent group dstx >/dev/null || groupadd --system dstx
+usermod -aG dstx liveuser
 # VMware guest services for host<->guest clipboard (spice-vdagentd is started by udev). Gated by
 # ConditionVirtualization, so they stay inert on real hardware.
 timeout --kill-after=2 30 systemctl enable vmtoolsd.service vmware-vmblock-fuse.service 2>/dev/null || true
