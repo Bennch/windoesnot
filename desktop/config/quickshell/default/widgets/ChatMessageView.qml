@@ -20,6 +20,25 @@ Item {
     property int    textPixelSize:   13
     property int    codePixelSize:   12
 
+    // The text the user has marked in this message (empty when nothing). Only one place holds a selection at a time,
+    // like in any other chat app: marking in one block clears the mark in the block before.
+    property string selectedText: ""
+    property var _selectionHolder: null
+    // What goes to the clipboard: real line breaks, and the spacer lines between paragraphs become ordinary blank lines
+    function _clean(text) {
+        return text.replace(/\u2029/g, "\n").split("\n").map(function(l) { return l.indexOf("\u00a0") >= 0 && l.replace(/\u00a0/g, "").trim() === "" ? "" : l }).join("\n")
+    }
+    function _selectionChanged(edit) {
+        if (edit.selectedText !== "") {
+            if (_selectionHolder && _selectionHolder !== edit) _selectionHolder.deselect()
+            _selectionHolder = edit
+            selectedText = _clean(edit.selectedText)
+        } else if (_selectionHolder === edit) {
+            _selectionHolder = null
+            selectedText = ""
+        }
+    }
+
     // Hidden TextEdit for clipboard access
     TextEdit { id: clipHelper; visible: false }
     function _copyToClipboard(txt) {
@@ -44,53 +63,16 @@ Item {
         return segs.length > 0 ? segs : [{type: "text", content: messageText, lang: ""}]
     }
 
-    // Split a prose string into logical display blocks so each gets its own
-    // TextEdit with appropriate padding — headings, lists, tables, paragraphs.
-    function _proseBlocks(text) {
-        var lines = text.trim().split('\n')
-        var blocks = []
-        var buf = [], bufType = "para"
-
-        function flush() {
-            if (buf.length === 0) return
-            // Trim leading/trailing blank lines from buffer
-            while (buf.length > 0 && buf[0].trim() === '') buf.shift()
-            while (buf.length > 0 && buf[buf.length - 1].trim() === '') buf.pop()
-            if (buf.length > 0)
-                blocks.push({type: bufType, content: buf.join('\n')})
-            buf = []
-            bufType = "para"
+    // Qt puts almost no space between markdown paragraphs; a thin spacer line between plain paragraphs fixes that.
+    // Headings, lists, tables and the lines inside them stay as they are.
+    function _spaced(text) {
+        var parts = text.split(/\n{2,}/), out = []
+        for (var i = 0; i < parts.length; i++) {
+            out.push(parts[i])
+            if (i < parts.length - 1 && /^[^#|\-*+\d>\s]/.test(parts[i]) && /^[^#|\-*+\d>\s]/.test(parts[i + 1]))
+                out.push("\u00a0")
         }
-
-        for (var i = 0; i < lines.length; i++) {
-            var line = lines[i]
-            var isHeading = /^#{1,6} /.test(line)
-            var isList    = /^(\s*[-*+]|\s*\d+\.) /.test(line)
-            var isContList= buf.length > 0 && bufType === "list" && line.trim() !== ""
-            var isTable   = /^\|/.test(line)
-            var isBlank   = line.trim() === ''
-
-            if (isHeading) {
-                flush()
-                blocks.push({type: "heading", content: line})
-            } else if (isBlank) {
-                flush()
-            } else if (isTable) {
-                if (bufType !== "table") flush()
-                bufType = "table"
-                buf.push(line)
-            } else if (isList || isContList) {
-                if (bufType !== "list") flush()
-                bufType = "list"
-                buf.push(line)
-            } else {
-                if (bufType !== "para") flush()
-                bufType = "para"
-                buf.push(line)
-            }
-        }
-        flush()
-        return blocks.length > 0 ? blocks : [{type: "para", content: text.trim()}]
+        return out.join("\n\n")
     }
 
     function _kdeLang(lang) {
@@ -123,33 +105,25 @@ Item {
         }
     }
 
-    // ── Prose segment — split into blocks for proper per-element spacing ───────
+    // ── Prose segment — ONE text field per segment, so a selection can run across paragraphs, lists and tables ─────
     Component {
         id: textComp
-        Column {
-            id: proseCol
+        TextEdit {
+            id: proseEdit
             width: parent ? parent.width : 0
-            spacing: 0
-
-            Repeater {
-                model: root._proseBlocks(seg.content)
-                delegate: TextEdit {
-                    required property var modelData
-                    width: proseCol.width
-                    text: modelData.content
-                    textFormat: TextEdit.MarkdownText
-                    color: root.textColor
-                    font.pixelSize: root.textPixelSize
-                    wrapMode: TextEdit.Wrap
-                    readOnly: true
-                    selectByMouse: true
-                    selectedTextColor: root.textColor
-                    selectionColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.4)
-                    // Headings get extra breathing room; lists/tables a bit less
-                    topPadding:    modelData.type === "heading" ? 10 : (modelData.type === "para" ? 3 : 5)
-                    bottomPadding: modelData.type === "heading" ? 4  : 2
-                }
-            }
+            text: root._spaced(seg.content.trim())
+            textFormat: TextEdit.MarkdownText
+            color: root.textColor
+            font.pixelSize: root.textPixelSize
+            wrapMode: TextEdit.Wrap
+            readOnly: true
+            selectByMouse: true
+            persistentSelection: true   // the mark survives the click into the context menu
+            selectedTextColor: root.textColor
+            selectionColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.4)
+            topPadding: 3
+            bottomPadding: 2
+            onSelectedTextChanged: root._selectionChanged(proseEdit)
         }
     }
 
@@ -229,6 +203,8 @@ Item {
                 wrapMode: TextEdit.Wrap
                 readOnly: true
                 selectByMouse: true
+                persistentSelection: true
+                onSelectedTextChanged: root._selectionChanged(codeEdit)
                 color: "#d4d4d4"
                 selectedTextColor: "#ffffff"
                 selectionColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.5)

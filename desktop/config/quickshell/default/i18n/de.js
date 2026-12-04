@@ -1819,6 +1819,7 @@ var strings = {
     "security.open.account": "Konto öffnen",
     "common.cut": "Ausschneiden",
     "common.copy": "Kopieren",
+    "chat.copyMessage": "Ganze Nachricht kopieren",
     "common.paste": "Einfügen",
     "common.selectAll": "Alles wählen",
     "controller.title": "Controller",

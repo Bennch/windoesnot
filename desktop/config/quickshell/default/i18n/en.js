@@ -1819,6 +1819,7 @@ var strings = {
     "security.open.account": "Open account",
     "common.cut": "Cut",
     "common.copy": "Copy",
+    "chat.copyMessage": "Copy whole message",
     "common.paste": "Paste",
     "common.selectAll": "Select All",
     "controller.title": "Controllers",

@@ -134,6 +134,7 @@ Item {
     property string _clipboardText: ""
     property bool   _bubbleMenuVisible: false
     property string _bubbleMenuText: ""
+    property string _bubbleMenuFull: ""          // the whole message, offered as a second entry when only a part is marked
     property int    _hoveredBubbleIndex: -1
     property string _hoveredBubbleSelectedText: ""
     property int ollamaContextWindow: 0
@@ -3295,6 +3296,7 @@ Item {
                             // Use the captured selected text from onPressed
                             var selectedText = capturedSelectedText
                             copilotPanel._bubbleMenuText = selectedText.length > 0 ? selectedText : (msg.content || "")
+                            copilotPanel._bubbleMenuFull = selectedText.length > 0 ? (msg.content || "") : ""
                             console.log("[RightClickOverlay] Using bubble", copilotPanel._hoveredBubbleIndex)
                             console.log("[RightClickOverlay] Captured text length:", selectedText.length, "text:", selectedText.substring(0, 50))
                             console.log("[RightClickOverlay] Will copy:", copilotPanel._bubbleMenuText.substring(0, 50))
@@ -3317,7 +3319,7 @@ Item {
                     id: bubbleCtxMenu
                     visible: copilotPanel._bubbleMenuVisible
                     z: 300
-                    width: 150; height: bubbleCtxCol.implicitHeight + 8; radius: 6
+                    width: 210; height: bubbleCtxCol.implicitHeight + 8; radius: 6
                     color: copilotPanel.darkMode ? Qt.rgba(0.13, 0.13, 0.13, 0.98) : Qt.rgba(0.96, 0.96, 0.96, 0.98)
                     border.width: 1; border.color: copilotPanel.borderColor
 
@@ -3337,6 +3339,25 @@ Item {
                                 onClicked: {
                                     copilotPanel._bubbleMenuVisible = false
                                     copilotPanel._clipboardText = copilotPanel._bubbleMenuText
+                                    clipboardCopyProc.running = true
+                                }
+                            }
+                        }
+
+                        // Only when a part is marked: the whole message as a second choice
+                        Rectangle {
+                            visible: copilotPanel._bubbleMenuFull !== ""
+                            width: parent.width; height: visible ? 28 : 0; radius: 4
+                            color: bubbleCtxFullMA.containsMouse
+                                ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.18)
+                                : "transparent"
+                            Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                                   text: Lang.get("chat.copyMessage"); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
+                            MouseArea {
+                                id: bubbleCtxFullMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    copilotPanel._bubbleMenuVisible = false
+                                    copilotPanel._clipboardText = copilotPanel._bubbleMenuFull
                                     clipboardCopyProc.running = true
                                 }
                             }
@@ -3599,6 +3620,13 @@ Item {
                                 mutedColor:  copilotPanel.subtextColor
                                 accentColor: copilotPanel.accentColor
                                 textPixelSize: 15
+                                onSelectedTextChanged: if (copilotPanel._hoveredBubbleIndex === index) copilotPanel._hoveredBubbleSelectedText = selectedText
+                            }
+                            Connections {
+                                target: copilotPanel
+                                function on_HoveredBubbleIndexChanged() {
+                                    if (copilotPanel._hoveredBubbleIndex === index && !isUser) copilotPanel._hoveredBubbleSelectedText = bubbleContent.selectedText
+                                }
                             }
 
                             // Right-click context menu - READ selection from TextEdit in onPressed
@@ -3608,12 +3636,13 @@ Item {
                                 z: 50  // Above TextEdit/ChatMessageView
                                 onPressed: function(mouse) {
                                     // Read selected text IMMEDIATELY before it can be cleared
-                                    var selectedText = isUser && bubbleText.visible ? bubbleText.selectedText : ""
+                                    var selectedText = isUser ? (bubbleText.visible ? bubbleText.selectedText : "") : bubbleContent.selectedText
                                     console.log("[BubbleCtxInside] onPressed - isUser:", isUser, "selected:", selectedText.length, "chars")
                                     console.log("[BubbleCtxInside] Selected text:", selectedText.substring(0, 50))
                                     // Check if there's selected text in user bubble
 
                                     copilotPanel._bubbleMenuText = selectedText.length > 0 ? selectedText : modelData.content
+                                    copilotPanel._bubbleMenuFull = selectedText.length > 0 ? modelData.content : ""
 
                                     var g = mapToGlobal(mouse.x, mouse.y)
                                     var pos = bubbleCtxMenu.parent.mapFromGlobal(g.x, g.y)
