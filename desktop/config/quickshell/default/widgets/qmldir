@@ -9,3 +9,4 @@ NearbyPanel 1.0 NearbyPanel.qml
 NearbyService 1.0 NearbyService.qml
 ShareDialog 1.0 ShareDialog.qml
 SoundEffects 1.0 SoundEffects.qml
+RadioBrowser 1.0 RadioBrowser.qml

@@ -19,6 +19,42 @@ FloatingWindow {
     BackgroundEffect.blurRegion: GlassRegion { window: mediaPlayerWindow; radius: 0; bottomRadius: mediaPlayerWindow.borderRadius }
 
     property var player: null
+    // Right hand side: 0 radio, 1 sound effects
+    property int rightTab: 0
+
+    // A radio station was started: other players stop, and this window shows the radio as soon as it has appeared on the bus
+    property int _followTries: 0
+    Timer {
+        id: radioFollow
+        interval: 400
+        repeat: true
+        function start() { mediaPlayerWindow._followTries = 0; running = true }
+        onTriggered: {
+            mediaPlayerWindow._followTries++
+            var list = Mpris.players.values
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].identity === "WinDoesNot Radio") {
+                    for (var j = 0; j < list.length; j++)
+                        if (list[j] !== list[i] && list[j].playbackState === MprisPlaybackState.Playing && list[j].canPause) list[j].pause()
+                    mediaPlayerWindow.player = list[i]
+                    running = false
+                    return
+                }
+            }
+            if (mediaPlayerWindow._followTries > 25) running = false
+        }
+    }
+    // Opened with nothing playing and a player appears later (a station started from here): follow it
+    Binding {
+        target: mediaPlayerWindow; property: "player"
+        value: mediaPlayerWindow.autoPlayer
+        when: mediaPlayerWindow.visible && mediaPlayerWindow.player === null
+    }
+    readonly property var autoPlayer: {
+        var v = Mpris.players.values
+        return v.filter(function(p) { return p.playbackState === MprisPlaybackState.Playing })[0]
+            || v.filter(function(p) { return p.playbackState === MprisPlaybackState.Paused })[0] || v[0] || null
+    }
     property int borderRadius: 6
     property string accentColor: "#FE6F2D"
     property bool darkMode: true
@@ -263,18 +299,52 @@ FloatingWindow {
             width: Math.min(300, Math.max(240, parent.width * 0.34))
             spacing: 10
 
-            Text {
-                text: Lang.get("audio.sound", mediaPlayerWindow.uiLanguage)
-                color: "#ffffff"
-                font.pixelSize: UiI.UiScale.px(16)
-                font.bold: true
+            // Radio | Sound effects
+            Row {
+                id: rightTabs
                 height: 36
-                verticalAlignment: Text.AlignVCenter
+                spacing: 6
+                Repeater {
+                    model: ["radio.tab", "audio.sound"]
+                    Rectangle {
+                        height: 32; radius: 16
+                        width: tabLabel.implicitWidth + 28
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: mediaPlayerWindow.rightTab === index ? mediaPlayerWindow.accentColor : (tabMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.1))
+                        Behavior on color { ColorAnimation { duration: 100 } }
+                        Text {
+                            id: tabLabel
+                            anchors.centerIn: parent
+                            text: Lang.get(modelData, mediaPlayerWindow.uiLanguage)
+                            color: "#ffffff"; font.pixelSize: UiI.UiScale.px(14); font.bold: true
+                        }
+                        MouseArea {
+                            id: tabMouse
+                            objectName: "rightTab" + index
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: mediaPlayerWindow.rightTab = index
+                        }
+                    }
+                }
             }
-            SoundEffects {
+            RadioBrowser {
+                id: radioBrowser
+                visible: mediaPlayerWindow.rightTab === 0
                 width: parent.width
                 height: parent.height - 46
-                active: mediaPlayerWindow.visible
+                active: mediaPlayerWindow.visible && visible
+                accentColor: mediaPlayerWindow.accentColor
+                uiLanguage: mediaPlayerWindow.uiLanguage
+                radioPlaying: mediaPlayerWindow.player !== null && mediaPlayerWindow.player !== undefined
+                              && mediaPlayerWindow.player.identity === "WinDoesNot Radio"
+                              && mediaPlayerWindow.player.playbackState === MprisPlaybackState.Playing
+                onPlayed: radioFollow.start()
+            }
+            SoundEffects {
+                visible: mediaPlayerWindow.rightTab === 1
+                width: parent.width
+                height: parent.height - 46
+                active: mediaPlayerWindow.visible && visible
                 accentColor: mediaPlayerWindow.accentColor
                 darkMode: true
                 uiLanguage: mediaPlayerWindow.uiLanguage
