@@ -449,9 +449,9 @@ Item {
             page.eacFailed = !page.eacChecks.length
         }
     }
-    Process { id: wikiOpen; command: ["/usr/bin/xdg-open", "https://wiki.cachyos.org/configuration/easy_anti_cheat/"] }
-    Process { id: rebootProcess; command: ["/usr/bin/systemctl", "reboot"] }
-    Process { id: firmwareProcess; command: ["/usr/bin/systemctl", "reboot", "--firmware-setup"] }
+    Process { id: wikiOpen; command: ["windoesnot-bounded", "8", "/usr/bin/xdg-open", "https://wiki.cachyos.org/configuration/easy_anti_cheat/"] }
+    Process { id: rebootProcess; command: ["windoesnot-bounded", "8", "/usr/bin/systemctl", "reboot"] }
+    Process { id: firmwareProcess; command: ["windoesnot-bounded", "8", "/usr/bin/systemctl", "reboot", "--firmware-setup"] }
     Process {
         id: eacTerminal
         property string script: ""

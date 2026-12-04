@@ -23,6 +23,7 @@ class Icon:
     def get_visible(self): return self.visible
     def set_selected(self, value): self.selected = value
     def start_rename(self): self.renamed = True
+    can_rename = module.DesktopIcon.can_rename   # the real rule: files, folders and launchers, never the trash
 
 
 window = object.__new__(module.MonitorWindow)
