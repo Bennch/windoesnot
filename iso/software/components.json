@@ -1,0 +1,308 @@
+{
+  "schema_version": 1,
+  "components": [
+    {
+      "id": "desktop",
+      "name": {
+        "de": "Desktop mit Taskleiste und Startmenü",
+        "en": "Desktop with taskbar and start menu"
+      },
+      "description": {
+        "de": "Fenster, Taskleiste, Startmenü, Benachrichtigungen, Sperrbildschirm und Hintergrund.",
+        "en": "Windows, taskbar, start menu, notifications, lock screen and wallpaper."
+      },
+      "packages": [
+        "windoesnot-desktop",
+        "windoesnot-quickshell",
+        "windoesnot-plugins",
+        "hyprland",
+        "swaync",
+        "hyprlock",
+        "hypridle"
+      ]
+    },
+    {
+      "id": "settings",
+      "name": {
+        "de": "Einstellungen und Systemwerkzeuge",
+        "en": "Settings and system tools"
+      },
+      "description": {
+        "de": "Einstellungen für Aussehen, Anzeige, Energie, Kernel, Treiber, Wartung und Sicherungen.",
+        "en": "Settings for appearance, display, power, kernel, drivers, maintenance and backups."
+      },
+      "packages": [
+        "windoesnot-tools",
+        "chwd"
+      ]
+    },
+    {
+      "id": "files",
+      "name": {
+        "de": "Dateimanager",
+        "en": "File manager"
+      },
+      "description": {
+        "de": "Nautilus mit Vorschau, Netzwerkfreigaben und Zugriff auf Handys.",
+        "en": "Nautilus with previews, network shares and phone access."
+      },
+      "packages": [
+        "windoesnot-nautilus",
+        "sushi",
+        "gvfs-mtp"
+      ]
+    },
+    {
+      "id": "store",
+      "name": {
+        "de": "Store für Programme",
+        "en": "App store"
+      },
+      "description": {
+        "de": "Programme suchen, installieren, aktualisieren und entfernen.",
+        "en": "Find, install, update and remove apps."
+      },
+      "packages": [
+        "windoesnot-store",
+        "flatpak"
+      ]
+    },
+    {
+      "id": "audio",
+      "name": {
+        "de": "Audio-App",
+        "en": "Audio app"
+      },
+      "description": {
+        "de": "Lautstärke pro Programm, Equalizer und Klangeffekte.",
+        "en": "Volume per app, equalizer and sound effects."
+      },
+      "packages": [
+        "windoesnot-audio",
+        "pipewire-pulse"
+      ]
+    },
+    {
+      "id": "bluetooth",
+      "name": {
+        "de": "Bluetooth",
+        "en": "Bluetooth"
+      },
+      "description": {
+        "de": "Geräte koppeln und verbinden.",
+        "en": "Pair and connect devices."
+      },
+      "packages": [
+        "windoesnot-bluetooth",
+        "bluez"
+      ]
+    },
+    {
+      "id": "network",
+      "name": {
+        "de": "Netzwerk und Firewall",
+        "en": "Network and firewall"
+      },
+      "description": {
+        "de": "WLAN, Kabel und eine einfache Firewall.",
+        "en": "Wi-Fi, cable and a simple firewall."
+      },
+      "packages": [
+        "windoesnot-network",
+        "networkmanager",
+        "ufw"
+      ]
+    },
+    {
+      "id": "graphics",
+      "name": {
+        "de": "Grafikkarten-Steuerung",
+        "en": "Graphics control"
+      },
+      "description": {
+        "de": "Temperatur, Auslastung, Lüfter und Leistung der Grafikkarte.",
+        "en": "Temperature, load, fan and power of the graphics card."
+      },
+      "packages": [
+        "windoesnot-graphics",
+        "vulkan-tools"
+      ]
+    },
+    {
+      "id": "devices",
+      "name": {
+        "de": "Geräte-Manager",
+        "en": "Device manager"
+      },
+      "description": {
+        "de": "Treiber und Hardware im Blick, auch für ältere Geräte.",
+        "en": "Drivers and hardware at a glance, also for older devices."
+      },
+      "packages": [
+        "windoesnot-device-manager"
+      ]
+    },
+    {
+      "id": "terminal",
+      "name": {
+        "de": "Terminal",
+        "en": "Terminal"
+      },
+      "description": {
+        "de": "Ghostty mit den Shells Bash, Fish und Zsh.",
+        "en": "Ghostty with the Bash, Fish and Zsh shells."
+      },
+      "packages": [
+        "ghostty",
+        "fish",
+        "zsh",
+        "bash"
+      ]
+    },
+    {
+      "id": "browser",
+      "name": {
+        "de": "Webbrowser",
+        "en": "Web browser"
+      },
+      "description": {
+        "de": "Firefox auf Deutsch und Englisch.",
+        "en": "Firefox in German and English."
+      },
+      "packages": [
+        "firefox",
+        "firefox-i18n-de",
+        "firefox-i18n-en-us"
+      ]
+    },
+    {
+      "id": "tools",
+      "name": {
+        "de": "Alltagswerkzeuge",
+        "en": "Everyday tools"
+      },
+      "description": {
+        "de": "Texteditor, Taschenrechner, Systemmonitor, PDF-Anzeige und Datenträger-Verwaltung.",
+        "en": "Text editor, calculator, system monitor, PDF viewer and disk utility."
+      },
+      "packages": [
+        "gnome-text-editor",
+        "gnome-calculator",
+        "gnome-system-monitor",
+        "papers",
+        "gnome-disk-utility"
+      ]
+    },
+    {
+      "id": "media",
+      "name": {
+        "de": "Bild-, Ton- und Video-Formate",
+        "en": "Image, audio and video formats"
+      },
+      "description": {
+        "de": "Gängige Formate wie MP3, MP4 und AV1 sind abspielbar.",
+        "en": "Common formats such as MP3, MP4 and AV1 play out of the box."
+      },
+      "packages": [
+        "gst-plugins-good",
+        "gst-plugins-ugly",
+        "gst-libav",
+        "gst-plugin-dav1d"
+      ]
+    },
+    {
+      "id": "printing",
+      "name": {
+        "de": "Drucken",
+        "en": "Printing"
+      },
+      "description": {
+        "de": "Drucker im Netzwerk finden und nutzen.",
+        "en": "Find and use printers on the network."
+      },
+      "packages": [
+        "cups",
+        "cups-filters",
+        "avahi"
+      ]
+    },
+    {
+      "id": "sharing",
+      "name": {
+        "de": "Dateien teilen",
+        "en": "File sharing"
+      },
+      "description": {
+        "de": "Dateien mit Geräten in der Nähe und im Heimnetz austauschen.",
+        "en": "Share files with nearby devices and on your home network."
+      },
+      "packages": [
+        "localsend",
+        "samba",
+        "cifs-utils"
+      ]
+    },
+    {
+      "id": "backup",
+      "name": {
+        "de": "Sicherung und Wiederherstellung",
+        "en": "Backup and recovery"
+      },
+      "description": {
+        "de": "Datensicherung auf Platte oder NAS und Rückkehr zu früheren Systemständen.",
+        "en": "Back up to a disk or NAS and return to earlier system states."
+      },
+      "packages": [
+        "restic",
+        "cachyos-recovery"
+      ]
+    },
+    {
+      "id": "firmware",
+      "name": {
+        "de": "Firmware-Updates",
+        "en": "Firmware updates"
+      },
+      "description": {
+        "de": "Geräte-Firmware, soweit der Hersteller sie anbietet.",
+        "en": "Device firmware, where the vendor provides it."
+      },
+      "packages": [
+        "fwupd"
+      ]
+    },
+    {
+      "id": "look",
+      "name": {
+        "de": "Symbole, Schriften und Designs",
+        "en": "Icons, fonts and themes"
+      },
+      "description": {
+        "de": "Win11-ähnliche Symbole, Programmier- und Emoji-Schriften, helle und dunkle Designs.",
+        "en": "Win11-style icons, coding and emoji fonts, light and dark themes."
+      },
+      "packages": [
+        "papirus-icon-theme",
+        "ttf-jetbrains-mono-nerd",
+        "noto-fonts-emoji",
+        "adw-gtk-theme"
+      ]
+    },
+    {
+      "id": "vm",
+      "name": {
+        "de": "Gast-Werkzeuge für virtuelle Maschinen",
+        "en": "Guest tools for virtual machines"
+      },
+      "description": {
+        "de": "Zwischenablage und Bildschirmgröße, wenn WinDoesNot in einer virtuellen Maschine läuft.",
+        "en": "Clipboard and screen size when WinDoesNot runs in a virtual machine."
+      },
+      "packages": [
+        "spice-vdagent",
+        "open-vm-tools",
+        "qemu-guest-agent"
+      ]
+    }
+  ]
+}

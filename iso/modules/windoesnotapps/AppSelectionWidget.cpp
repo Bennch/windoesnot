@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "AppSelectionWidget.h"
 #include <QCheckBox>
+#include <QDialog>
+#include <QPlainTextEdit>
+#include <QProcess>
+#include <QTextBrowser>
 #include <QEvent>
 #include <QFileInfo>
 #include <QIcon>
@@ -135,7 +139,10 @@ void AppSelectionWidget::build() {
     m_profiles->setMinimumWidth(220);
     m_profiles->setToolTip(text("Unsicher? Behalte das empfohlene Softwareprofil. Du kannst Programme abwählen und später im Store hinzufügen. „Profil laden/speichern“ überträgt nur die Programmauswahl, keine persönlichen Dateien oder Konten.",
                                 "Unsure? Keep the recommended software profile. You can deselect apps and add them later from the Store. “Load/Save profile” transfers only the app selection, not personal files or accounts."));
-    auto* topRow = new QHBoxLayout; topRow->setSpacing(10); topRow->addWidget(m_search, 1); topRow->addWidget(m_profiles); outer->addLayout(topRow);
+    auto* overviewButton = new QPushButton(text("Was wird installiert?", "What gets installed?"), page); overviewButton->setObjectName("showOverview");
+    overviewButton->setToolTip(text("Zeigt alles, was auf dem fertigen System ist: das Grundsystem und deine Auswahl.", "Shows everything that will be on the finished system: the base system and your selection."));
+    connect(overviewButton, &QPushButton::clicked, this, [this] { showInstallOverview(); });
+    auto* topRow = new QHBoxLayout; topRow->setSpacing(10); topRow->addWidget(m_search, 1); topRow->addWidget(m_profiles); topRow->addWidget(overviewButton); outer->addLayout(topRow);
     m_scroll = new QScrollArea(page); m_scroll->setWidgetResizable(true); m_scroll->setFrameShape(QFrame::NoFrame);
     auto* content = new QWidget(m_scroll); content->setObjectName("appsGrid"); m_list = new QVBoxLayout(content); m_list->setContentsMargins(0,0,8,0); m_list->setSpacing(8);
     const auto apps = m_catalog.value("apps").toArray();
@@ -278,6 +285,103 @@ bool AppSelectionWidget::setSelection(const QStringList& selected, QString* erro
 void AppSelectionWidget::applyProfile(const QString& id) {
     for (const auto& item : m_catalog.value("profiles").toArray()) if (item.toObject().value("id").toString()==id) { QStringList ids; for (const auto& value:item.toObject().value("selected").toArray()) ids<<value.toString(); for (const auto& value : m_catalog.value("apps").toArray()) { const auto app = value.toObject(); const auto appId = app.value("id").toString(); if (app.value("system").toBool()) { ids.removeAll(appId); if (m_selected.contains(appId)) ids << appId; } } setSelection(ids); QSignalBlocker block(m_profiles); m_profiles->setCurrentIndex(m_profiles->findData(id)); return; }
 }
+namespace {
+// "name version" lines of the system that is being installed. The live system is what gets copied, so its package database is the truth.
+// WINDOESNOT_PACKAGE_LIST (a file with such lines) replaces pacman for tests and previews.
+QStringList runningPackageLines(bool* ok) {
+    QByteArray data; *ok = false;
+    const QString override = qEnvironmentVariable("WINDOESNOT_PACKAGE_LIST");
+    if (!override.isEmpty()) {
+        QFile file(override);
+        if (file.open(QIODevice::ReadOnly)) { data = file.readAll(); *ok = true; }
+    } else {
+        QProcess pacman; pacman.start("/usr/bin/pacman", {"-Q"});
+        if (pacman.waitForFinished(8000) && pacman.exitStatus() == QProcess::NormalExit && pacman.exitCode() == 0) { data = pacman.readAllStandardOutput(); *ok = true; }
+    }
+    QStringList lines;
+    for (const auto& line : QString::fromUtf8(data).split('\n')) if (!line.trimmed().isEmpty()) lines << line.trimmed();
+    return lines;
+}
+}
+
+QString AppSelectionWidget::installOverviewHtml(const QStringList& packageLines, bool packagesKnown) const {
+    QSet<QString> have;
+    for (const auto& line : packageLines) have.insert(line.section(' ', 0, 0));
+    QString html;
+    // 1. The base system, in plain words (iso/software/components.json). A component is only named when all its packages are on the system.
+    QJsonArray components;
+    QFile file(QDir(QFileInfo(m_catalogPath).absolutePath()).filePath("components.json"));
+    if (file.open(QIODevice::ReadOnly)) {
+        const auto document = QJsonDocument::fromJson(file.readAll());
+        if (document.isObject() && document.object().value("schema_version").toInt() == 1) components = document.object().value("components").toArray();
+    }
+    QString baseItems; int baseCount = 0;
+    for (const auto& item : components) {
+        const auto component = item.toObject(); bool complete = true;
+        if (packagesKnown) for (const auto& package : component.value("packages").toArray()) if (!have.contains(package.toString())) complete = false;
+        if (!complete) continue;
+        baseItems += "<li><b>" + localized(component, "name").toHtmlEscaped() + "</b><br><span class='dim'>" + localized(component, "description").toHtmlEscaped() + "</span></li>";
+        ++baseCount;
+    }
+    if (baseCount > 0) {
+        html += "<h2>" + text("System und Desktop", "System and desktop") + "</h2><p class='dim'>"
+              + text("Das gehört immer zu WinDoesNot und wird mit dem Grundsystem installiert.", "This always comes with WinDoesNot and is installed with the base system.") + "</p><ul>" + baseItems + "</ul>";
+    }
+    // 2. The selection, by category
+    QString chosen; int chosenCount = 0;
+    for (const auto& categoryItem : m_catalog.value("categories").toArray()) {
+        const auto category = categoryItem.toObject(); QString rows;
+        for (const auto& item : m_catalog.value("apps").toArray()) {
+            const auto app = item.toObject();
+            if (app.value("category").toString() != category.value("id").toString() || !m_selected.contains(app.value("id").toString())) continue;
+            const QString source = app.value("source").toString("offline");
+            QString note;
+            if (source == "winget" || source == "office") note = text("im Windows-Modus", "in Windows mode");
+            else if (source != "offline") note = text("nach der Installation, sobald du online bist", "after setup, once you are online");
+            rows += "<li>" + localized(app, "name").toHtmlEscaped() + (note.isEmpty() ? QString() : " <span class='dim'>(" + note.toHtmlEscaped() + ")</span>") + "</li>";
+            ++chosenCount;
+        }
+        if (!rows.isEmpty()) chosen += "<h3>" + localized(category, "name").toHtmlEscaped() + "</h3><ul>" + rows + "</ul>";
+    }
+    html += "<h2>" + text("Deine Auswahl", "Your selection") + " (" + QString::number(chosenCount) + ")</h2>";
+    html += chosenCount == 0 ? "<p class='dim'>" + text("Keine Programme ausgewählt.", "No apps selected.") + "</p>" : chosen;
+    if (!m_shell.isEmpty()) html += "<p>" + text("Terminal-Shell", "Terminal shell") + ": <b>" + m_shell.toHtmlEscaped() + "</b></p>";
+    return html;
+}
+
+void AppSelectionWidget::showInstallOverview() {
+    bool known = false;
+    const QStringList lines = runningPackageLines(&known);
+    QDialog dialog(this);
+    dialog.setWindowTitle(text("Was wird installiert?", "What gets installed?"));
+    dialog.resize(720, 640);
+    const QString page = m_dark ? "#202020" : "#f2f2f2", control = m_dark ? "#141414" : "#ffffff", border = m_dark ? "#3a3a3a" : "#d0d0d0";
+    const QString textColor = m_dark ? "#eeeeee" : "#202020";
+    dialog.setStyleSheet(QString("QDialog { background:%1; color:%2; } QLabel { color:%2; } QTextBrowser, QPlainTextEdit, QLineEdit { background:%3; color:%2; border:1px solid %4; border-radius:6px; padding:6px; }"
+                                 "QPushButton { background:%3; color:%2; border:1px solid %4; border-radius:6px; padding:8px 14px; } QPushButton:hover { border-color:#fe6f2d; } QPushButton:checked { border-color:#fe6f2d; }")
+                         .arg(page, textColor, control, border));
+    auto* column = new QVBoxLayout(&dialog); column->setContentsMargins(18, 16, 18, 14); column->setSpacing(10);
+    auto* browser = new QTextBrowser(&dialog); browser->setObjectName("overviewText"); browser->setOpenLinks(false);
+    browser->document()->setDefaultStyleSheet(QString("h2 { font-size:18px; margin-top:12px; } h3 { font-size:14px; margin-top:10px; margin-bottom:2px; } li { margin-bottom:6px; } .dim { color:%1; }").arg(m_dark ? "#999999" : "#666666"));
+    browser->setHtml(installOverviewHtml(lines, known));
+    column->addWidget(browser, 1);
+    auto* all = new QPushButton(known ? text("Alle Pakete anzeigen (%1)", "Show all packages (%1)").arg(lines.size()) : text("Paketliste nicht verfügbar", "Package list not available"), &dialog);
+    all->setObjectName("showAllPackages"); all->setCheckable(true); all->setEnabled(known);
+    auto* filter = new QLineEdit(&dialog); filter->setObjectName("packageFilter"); filter->setPlaceholderText(text("Paket suchen …", "Search packages …")); filter->setClearButtonEnabled(true); filter->hide();
+    auto* list = new QPlainTextEdit(&dialog); list->setObjectName("packageList"); list->setReadOnly(true); list->setLineWrapMode(QPlainTextEdit::NoWrap); list->setPlainText(lines.join('\n')); list->hide();
+    connect(all, &QPushButton::toggled, &dialog, [filter, list](bool on) { filter->setVisible(on); list->setVisible(on); });
+    connect(filter, &QLineEdit::textChanged, &dialog, [list, lines](const QString& term) {
+        const QString needle = term.trimmed().toCaseFolded(); QStringList shown;
+        for (const auto& line : lines) if (needle.isEmpty() || line.toCaseFolded().contains(needle)) shown << line;
+        list->setPlainText(shown.join('\n'));
+    });
+    column->addWidget(all); column->addWidget(filter); column->addWidget(list, 1);
+    auto* close = new QPushButton(text("Schließen", "Close"), &dialog); close->setObjectName("overviewClose");
+    connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+    auto* buttons = new QHBoxLayout; buttons->addStretch(1); buttons->addWidget(close); column->addLayout(buttons);
+    dialog.exec();
+}
+
 bool AppSelectionWidget::importProfile(const QString& path, QString* error) {
     QFile f(path); if(!f.open(QIODevice::ReadOnly) || f.size()>65536) { if(error)*error=text("Die Profildatei kann nicht gelesen werden oder ist zu groß.","The profile cannot be read or is too large."); return false; }
     QJsonParseError parse; const auto doc=QJsonDocument::fromJson(f.readAll(),&parse); const auto obj=doc.object();

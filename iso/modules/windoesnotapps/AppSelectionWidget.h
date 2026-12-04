@@ -26,6 +26,10 @@ public:
     bool exportProfile(const QString& path, QString* error = nullptr) const;
     bool setSelection(const QStringList& selected, QString* error = nullptr);
     void applyProfile(const QString& id);
+    // "What gets installed?": HTML for the overview dialog. packageLines are "name version" of the running system;
+    // components whose packages are not all in that list are left out (when packagesKnown is false they are all listed).
+    QString installOverviewHtml(const QStringList& packageLines, bool packagesKnown) const;
+    void showInstallOverview();
     std::function<void()> selectionChanged;
 private:
     QString localized(const QJsonObject& object, const QString& key) const;

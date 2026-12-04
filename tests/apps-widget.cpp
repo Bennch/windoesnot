@@ -42,7 +42,23 @@ int main(int argc,char** argv) {
     widget.setDarkMode(true); app.processEvents();
     require(widget.styleSheet().contains("#202020"),"dark appearance missing");
 
+    // "What gets installed?": components appear only when all their packages are on the system; the selection is listed by category.
+    widget.applyProfile("recommended");
+    const QString withAll = widget.installOverviewHtml({"hyprland 1","windoesnot-desktop 1","windoesnot-quickshell 1","windoesnot-plugins 1","swaync 1","hyprlock 1","hypridle 1","bluez 1","windoesnot-bluetooth 1"}, true);
+    require(withAll.contains("Desktop mit Taskleiste"),"desktop component missing from overview");
+    require(withAll.contains("Bluetooth"),"bluetooth component missing from overview");
+    require(!withAll.contains("Grafikkarten-Steuerung"),"component with absent packages listed");
+    require(withAll.contains("Deine Auswahl"),"selection section missing");
+    require(withAll.contains("LibreOffice"),"selected app missing from overview");
+    require(!withAll.contains("Steam"),"unselected app listed");
+    const QString unknown = widget.installOverviewHtml({}, false);
+    require(unknown.contains("Grafikkarten-Steuerung"),"without a package list all components are shown");
+    widget.setGerman(false); app.processEvents();
+    require(widget.installOverviewHtml({}, false).contains("Your selection"),"English overview missing");
+    require(widget.findChild<QAbstractButton*>("showOverview")!=nullptr,"overview button missing");
+    widget.setGerman(true);
+
     if(argc>2)widget.grab().save(QString::fromLocal8Bit(argv[2]));
-    std::cout<<"PASS: recommended/minimal/gaming profiles, filter preserves selection, required apps, invalid imports, portable profile roundtrip, German rendering\n";
+    std::cout<<"PASS: overview lists base components and selection, recommended/minimal/gaming profiles, filter preserves selection, required apps, invalid imports, portable profile roundtrip, German rendering\n";
     return 0;
 }
