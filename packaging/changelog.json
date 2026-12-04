@@ -15,7 +15,7 @@
         "Sicherheit: API-Schlüssel des Chats stehen nicht mehr in Befehlszeilen (Umgebung und private Konfigurationsdatei); lange Chats werden über stdin gespeichert und gesendet.",
         "Desktop-Symbole: Ausblenden (einzeln oder Auswahl, Super+Umschalt+Taste zeigt sie wieder), Starter lassen sich umbenennen, Öffnen ist immer der erste Eintrag.",
         "Einstellungen: Die Suche markiert Treffer dezent; Seite „Was wird installiert?“ im Installer erklärt das Basissystem in einfachen Gruppen.",
-        "Controller: Die App öffnet gekachelt wie die anderen Apps.",
+        "Controller: Das Programm für Gamepads ist jetzt im Abbild (Dienst läuft ab dem ersten Start, auch ohne Verbindung); Zuordnungs-Assistent für Pads ohne Namen; die App öffnet gekachelt wie die anderen Apps.",
         "Nautilus 51.1-23: Als Pfad kopieren (Strg+Umschalt+C).",
         "rEFInd-Menü: Logo im Banner, lesbare Schrift, aufgeräumte Werkzeugzeile.",
         "Aufgeräumt: Fremde Verteiler-Logos entfernt; Audio, Grafik, Bluetooth und Netzwerk zeigen in „Über“ nur noch ihre eigenen Links, ohne fremde Spendenseiten."
@@ -30,7 +30,7 @@
         "Security: the chat's API keys are no longer on command lines (environment and a private configuration file); long chats are saved and sent through stdin.",
         "Desktop icons: Hide (one icon or the selection, Super+Shift+key shows them again), launchers can be renamed, Open is always the first entry.",
         "Settings: the search highlights matches subtly; the installer's page 'What gets installed?' explains the base system in plain groups.",
-        "Controller: the app opens tiled like the other apps.",
+        "Controller: the gamepad app now ships in the image (its service runs from the first boot); mapping wizard for no-name pads; the app opens tiled like the other apps.",
         "Nautilus 51.1-23: Copy as Path (Ctrl+Shift+C).",
         "rEFInd menu: logo in the banner, readable font, tidier tools row.",
         "Cleanup: foreign distributor logos removed; Audio, Graphics, Bluetooth and Network show only their own links in About, no foreign donation pages."
