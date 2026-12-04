@@ -2,6 +2,41 @@
   "comment": "WinDoesNot changes per desktop package release, newest first. Shown in Settings > Updates; entries marked unreleased are never offered as an update.",
   "releases": [
     {
+      "version": "0.1.0-35",
+      "date": "2026-12-04",
+      "unreleased": true,
+      "de": [
+        "Einstellungen > Kernel: 20 Kernel zur Auswahl wie im CachyOS Kernel Manager (Standard, LTS, BORE, Hardened, RC, LTO, Arch linux und linux-lts mit passendem NVIDIA-Modul). Installieren, aktualisieren und entfernen; der laufende und der letzte Kernel sind geschützt, das Bootmenü folgt automatisch (rEFInd).",
+        "Klang: Der Lautstärke-Regler hat einen Reiter Klang (Equalizer, Bass, Rauschunterdrückung und mehr über WinDoesNot Audio, mit lsp-plugins und calf). Schalter und Voreinstellungen auch im Medienfenster und über das Klang-Feld in der oberen Leiste. Der Dienst läuft ohne Fenster und startet nach der Anmeldung wieder.",
+        "Medienfenster: Reiter Radio mit Musikstreams (Chilltrax und die Kanäle von cliamp zuerst), Genres, Suche und Favoriten aus dem freien Senderverzeichnis radio-browser.info. Das Radio erscheint wie ein normaler Player: obere Leiste, Lautstärke-Rad und Medientasten funktionieren. Ein zweiter Klick auf den laufenden Sender pausiert.",
+        "Does (KI-Chat): letzte Antwort neu erzeugen, gesendete Nachricht bearbeiten, Chats durchsuchen und umbenennen, Chat als Markdown exportieren, eigener Systemprompt, Anhänge (Dateien und Bilder per Knopf, Ziehen oder Strg+V).",
+        "Does und Terminal sehen aus wie Startmenü und andere Widgets (Glas, dünner Rand, oben rund, unten flach).",
+        "Markierter Text in einer Antwort wird genau so kopiert; Rechtsklick bietet Kopieren und ganze Nachricht kopieren.",
+        "Sicherheit: API-Schlüssel des Chats stehen nicht mehr in Befehlszeilen (Umgebung und private Konfigurationsdatei); lange Chats werden über stdin gespeichert und gesendet.",
+        "Desktop-Symbole: Ausblenden (einzeln oder Auswahl, Super+Umschalt+Taste zeigt sie wieder), Starter lassen sich umbenennen, Öffnen ist immer der erste Eintrag.",
+        "Einstellungen: Die Suche markiert Treffer dezent; Seite „Was wird installiert?“ im Installer erklärt das Basissystem in einfachen Gruppen.",
+        "Controller: Die App öffnet gekachelt wie die anderen Apps.",
+        "Nautilus 51.1-23: Als Pfad kopieren (Strg+Umschalt+C).",
+        "rEFInd-Menü: Logo im Banner, lesbare Schrift, aufgeräumte Werkzeugzeile.",
+        "Aufgeräumt: Fremde Verteiler-Logos entfernt; Audio, Grafik, Bluetooth und Netzwerk zeigen in „Über“ nur noch ihre eigenen Links, ohne fremde Spendenseiten."
+      ],
+      "en": [
+        "Settings > Kernel: 20 kernels to choose from like the CachyOS Kernel Manager (standard, LTS, BORE, hardened, RC, LTO, Arch linux and linux-lts with the matching NVIDIA module). Install, update and remove; the running and the last kernel are protected and the boot menu follows automatically (rEFInd).",
+        "Sound: the volume panel has a Sound tab (equalizer, bass, noise reduction and more through WinDoesNot Audio, with lsp-plugins and calf). Switch and presets also in the media window and through the Sound chip in the top bar. The service runs without a window and starts again after login.",
+        "Media window: Radio tab with music streams (Chilltrax and the cliamp channels first), genres, search and favourites from the free station directory radio-browser.info. The radio shows up as a normal player: top bar, volume wheel and media keys work. A second click on the station on air pauses it.",
+        "Does (AI chat): regenerate the last answer, edit a sent message, search and rename chats, export a chat as Markdown, own system prompt, attachments (files and images by button, drag and drop or Ctrl+V).",
+        "Does and the terminal look like the start menu and the other widgets (glass, thin edge, rounded top, flat bottom).",
+        "Marked text in an answer is copied exactly; right-click offers Copy and Copy whole message.",
+        "Security: the chat's API keys are no longer on command lines (environment and a private configuration file); long chats are saved and sent through stdin.",
+        "Desktop icons: Hide (one icon or the selection, Super+Shift+key shows them again), launchers can be renamed, Open is always the first entry.",
+        "Settings: the search highlights matches subtly; the installer's page 'What gets installed?' explains the base system in plain groups.",
+        "Controller: the app opens tiled like the other apps.",
+        "Nautilus 51.1-23: Copy as Path (Ctrl+Shift+C).",
+        "rEFInd menu: logo in the banner, readable font, tidier tools row.",
+        "Cleanup: foreign distributor logos removed; Audio, Graphics, Bluetooth and Network show only their own links in About, no foreign donation pages."
+      ]
+    },
+    {
       "version": "0.1.0-34",
       "date": "2026-12-01",
       "de": [

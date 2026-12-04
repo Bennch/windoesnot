@@ -32,32 +32,32 @@
   "windoesnot-bluetooth": {
     "url": "https://github.com/Bennch/windoesnot-bluetooth",
     "path": "bluetooth",
-    "commit": "849cee65e1a45ae7fc4a35f9d69489c0c0923172",
+    "commit": "4423cc89a09ff8cfa6872909bccc5ba519baea38",
     "upstream": "https://github.com/kaii-lb/overskride",
     "upstream_commit": "31b8c15794bf07e69927d2f42ed12bd31241ca57"
   },
   "windoesnot-network": {
     "url": "https://github.com/Bennch/windoesnot-network",
     "path": "network",
-    "commit": "44047e1e1d7ed757ebb000a4236d60f3f05044ab",
+    "commit": "8aaa4934267f863de57f54b579e6fa931f64b265",
     "upstream": "https://github.com/PlayRood32/adw-network",
     "upstream_commit": "59df66eafba8a010f3302dad1923a2f6dad5abe5"
   },
   "windoesnot-audio": {
     "url": "https://github.com/Bennch/windoesnot-audio",
     "path": "audio",
-    "commit": "67f5cb2a27e2cc7ccf51388cf24ac93c5800128c",
+    "commit": "fdcaefd664bdca3878768ef04927e881478e6f99",
     "upstream": "https://github.com/wwmm/easyeffects",
     "upstream_commit": "b4390ab3fec06fcfbd6dcf2c2fa1d12bca23bc68"
   },
   "hyprland": {
     "version": "0.57.2-2",
-    "note": "Not a build pin \u2014 mkarchiso still installs whatever CachyOS currently ships. This is only the pacman hyprland version/release (CPU-rebuild .N suffix ignored) that the image was last actually booted and tested on. customize-image.sh compares against it and prints a loud, non-fatal warning in the build log when it changed, so a Hyprland bump (e.g. 0.57's quirks.skip_non_kms_dmabuf_formats breaking rendering on virtio-gpu, found 2026-10-30) doesn't slip into a build unnoticed. Update this value once you've confirmed a build with the new version is fine."
+    "note": "Not a build pin — mkarchiso still installs whatever CachyOS currently ships. This is only the pacman hyprland version/release (CPU-rebuild .N suffix ignored) that the image was last actually booted and tested on. customize-image.sh compares against it and prints a loud, non-fatal warning in the build log when it changed, so a Hyprland bump (e.g. 0.57's quirks.skip_non_kms_dmabuf_formats breaking rendering on virtio-gpu, found 2026-10-30) doesn't slip into a build unnoticed. Update this value once you've confirmed a build with the new version is fine."
   },
   "windoesnot-graphics": {
     "url": "https://github.com/Bennch/windoesnot-graphics",
     "path": "graphics",
-    "commit": "6a017ffc48269caae825fed722bde00cfb437ca7",
+    "commit": "e5fe77b2ff996515a79f6fee8b06f24c5c509bac",
     "upstream": "https://github.com/ilya-zlobintsev/LACT",
     "upstream_commit": "9afbb07597d23a89dd35a91931af401c5b1ff3f5"
   }
