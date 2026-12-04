@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='wdn-audio-effects-') as temp:
 
             # enable: starts the service once, remembers it
             started = []
-            with patch.object(ae, 'running', side_effect=[False, True, True]), \
+            with patch.object(ae, 'running', side_effect=[False, True, True]), patch.object(ae, 'ready', return_value=True), \
                  patch.object(ae.subprocess, 'Popen', lambda cmd, **kw: started.append(cmd)):
                 assert ae.enable() == {'ok': True}
             assert started == [['/usr/bin/easyeffects', '--service-mode', '--hide-window']] and ae.marker().is_file()
@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix='wdn-audio-effects-') as temp:
             with patch.object(ae, 'running', return_value=True):
                 assert ae.autostart() == {'ok': True, 'started': False}
             started.clear()
-            with patch.object(ae, 'running', side_effect=[False, False, True]), patch.object(ae.subprocess, 'Popen', lambda cmd, **kw: started.append(cmd)):
+            with patch.object(ae, 'running', side_effect=[False, False, True]), patch.object(ae, 'ready', return_value=True), patch.object(ae.subprocess, 'Popen', lambda cmd, **kw: started.append(cmd)):
                 assert ae.autostart()['started'] is True and len(started) == 1
 
             # load: unknown / odd names are refused before anything is run; known names go as one argument
@@ -95,6 +95,18 @@ with tempfile.TemporaryDirectory(prefix='wdn-audio-effects-') as temp:
                 assert ae.disable() == {'ok': False}
             with patch.object(ae, 'running', return_value=False):
                 assert ae.disable() == {'ok': True}      # nothing remembered: still fine
+
+        # without a listening service the app's command line is never started: it would become a whole new instance with a window
+        def must_not_run(*a, **k): raise AssertionError('app started as a client without a service')
+        with patch.object(ae.shutil, 'which', return_value='/usr/bin/easyeffects'), patch.object(ae, 'ready', return_value=False), patch.object(ae.subprocess, 'run', must_not_run):
+            assert ae.call('-a', 'output') == (1, '') and ae.call('--quit') == (1, '')
+        with tempfile.TemporaryDirectory() as run_dir, patch.dict(ae.os.environ, {'XDG_RUNTIME_DIR': run_dir}):
+            assert ae.ready() is False                       # no socket
+            import socket as _socket
+            server = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM); server.bind(run_dir + '/EasyEffectsServer'); server.listen(1)
+            assert ae.ready() is True                        # listening
+            server.close()
+            assert ae.ready() is False                       # stale socket file of a dead service
 
         # the command line tool: valid JSON, usage error exit code
         assert ae.main(['x', 'bogus']) == 1

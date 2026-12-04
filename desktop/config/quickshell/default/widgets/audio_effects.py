@@ -14,6 +14,7 @@ so every call to it has a timeout and is only made when the process exists. Stan
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -78,10 +79,27 @@ def pids():
     return found
 
 
+def ready():
+    """True when the service answers on its socket. The app's command line must only be used then: started without a
+    service, "easyeffects -a ..." becomes a whole new instance and pops up its window (once per call)."""
+    path = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "EasyEffectsServer"
+    if not path.exists():
+        return False
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    probe.settimeout(0.5)
+    try:
+        probe.connect(str(path))
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
+
 def call(*args, timeout=4):
     """Runs the app's command line against a running service; (exit code, stdout). Never raises, never blocks longer than timeout."""
     exe = shutil.which(APP)
-    if not exe:
+    if not exe or not ready():
         return 1, ""
     try:
         done = subprocess.run([exe, *args], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
@@ -105,8 +123,8 @@ def start_service():
         time.sleep(0.2)
     else:
         return False
-    for _ in range(25):          # up to 5 s until its command line answers (the pipelines are up), so a status read right after is right
-        if call("-a", "output", timeout=1)[0] == 0:
+    for _ in range(40):          # up to 8 s until it listens on its socket, so what follows can talk to it
+        if ready():
             break
         time.sleep(0.2)
     return True
