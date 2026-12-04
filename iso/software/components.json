@@ -98,6 +98,20 @@
       ]
     },
     {
+      "id": "controller",
+      "name": {
+        "de": "Gamepads",
+        "en": "Gamepads"
+      },
+      "description": {
+        "de": "Controller anschließen, Tasten belegen und als Xbox-Controller nutzen.",
+        "en": "Connect gamepads, map buttons and use them as an Xbox controller."
+      },
+      "packages": [
+        "windoesnot-controller"
+      ]
+    },
+    {
       "id": "network",
       "name": {
         "de": "Netzwerk und Firewall",
