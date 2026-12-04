@@ -63,6 +63,21 @@ def running():
     return False
 
 
+def pids():
+    """Process ids of this user's easyeffects processes."""
+    uid = os.getuid()
+    found = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            if (entry / "comm").read_text().strip() == APP and entry.stat().st_uid == uid:
+                found.append(int(entry.name))
+        except OSError:
+            continue
+    return found
+
+
 def call(*args, timeout=4):
     """Runs the app's command line against a running service; (exit code, stdout). Never raises, never blocks longer than timeout."""
     exe = shutil.which(APP)
@@ -86,9 +101,15 @@ def start_service():
                      stderr=subprocess.DEVNULL, start_new_session=True, env=env)
     for _ in range(40):          # up to 8 s until the process exists
         if running():
-            return True
+            break
         time.sleep(0.2)
-    return False
+    else:
+        return False
+    for _ in range(25):          # up to 5 s until its command line answers (the pipelines are up), so a status read right after is right
+        if call("-a", "output", timeout=1)[0] == 0:
+            break
+        time.sleep(0.2)
+    return True
 
 
 def status():
@@ -121,7 +142,20 @@ def disable():
         pass
     if running():
         call("--quit", timeout=6)
-    return {"ok": True}
+        for _ in range(25):      # up to 5 s until it is really gone: a status read right after must not still say "running"
+            if not running():
+                break
+            time.sleep(0.2)
+        for pid in pids():       # still there (hung on exit): end it
+            try:
+                os.kill(pid, 15)
+            except OSError:
+                pass
+        for _ in range(15):
+            if not running():
+                break
+            time.sleep(0.2)
+    return {"ok": not running()}
 
 
 def autostart():

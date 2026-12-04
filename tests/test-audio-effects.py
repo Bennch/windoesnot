@@ -72,12 +72,29 @@ with tempfile.TemporaryDirectory(prefix='wdn-audio-effects-') as temp:
             with patch.object(ae, 'running', return_value=False):
                 assert ae.load('Dolby Atmos') == {'ok': False, 'error': 'not-running'}
 
-            # disable: forgets and quits the running service
+            # disable: forgets and quits the running service, and waits until it is really gone (never touches real processes)
             calls.clear()
-            with patch.object(ae, 'running', return_value=True):
+            killed = []
+            def fake_kill(pid, sig): killed.append((pid, sig))
+            import contextlib
+            @contextlib.contextmanager
+            def quiet():
+                with patch.object(ae.os, 'kill', fake_kill), patch.object(ae.time, 'sleep', lambda s: None):
+                    yield
+            with patch.object(ae, 'running', lambda: ('--quit',) not in calls), patch.object(ae, 'pids', return_value=[]), quiet():
                 assert ae.disable() == {'ok': True}
-            assert not ae.marker().exists() and calls == [('--quit',)]
-            assert ae.disable() == {'ok': True}      # nothing remembered: still fine
+            assert not ae.marker().exists() and calls == [('--quit',)] and killed == []
+            # a service that hangs on quit is ended with SIGTERM
+            ae.marker().parent.mkdir(parents=True, exist_ok=True); ae.marker().write_text('1\n')
+            with patch.object(ae, 'running', lambda: not killed), patch.object(ae, 'pids', return_value=[4242]), quiet():
+                assert ae.disable() == {'ok': True}
+            assert killed == [(4242, 15)]
+            # one that survives even that is reported as not stopped
+            killed.clear()
+            with patch.object(ae, 'running', return_value=True), patch.object(ae, 'pids', return_value=[4242]), quiet():
+                assert ae.disable() == {'ok': False}
+            with patch.object(ae, 'running', return_value=False):
+                assert ae.disable() == {'ok': True}      # nothing remembered: still fine
 
         # the command line tool: valid JSON, usage error exit code
         assert ae.main(['x', 'bogus']) == 1

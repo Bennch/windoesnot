@@ -15,6 +15,13 @@ Rectangle {
     onActiveChanged: if (active) fxRefresh()
     Component.onCompleted: if (active) fxRefresh()
 
+    // Scrolling here scrolls the list; it must never reach the volume wheel of the panel or window behind
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
+        onWheel: function(wheel) { wheel.accepted = true }
+    }
+
     // Sound effects (the audio app = Easy Effects fork): helper widgets/audio_effects.py talks to its service
     property bool fxInstalled: true
     property bool fxRunning: false
@@ -44,6 +51,9 @@ Rectangle {
         if (fxActionProc.running) return
         fxBusy = true
         fxMessage = ""
+        // The switch follows the click at once; the answer of the helper corrects it if it did not work
+        if (args[0] === "enable") fxRunning = true
+        else if (args[0] === "disable") { fxRunning = false; fxEnabled = false }
         fxActionProc.command = ["/usr/bin/python3", "-I", fxScript].concat(args)
         fxActionProc.running = true
     }

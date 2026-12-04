@@ -405,7 +405,7 @@ Item {
                         height: 32
                         radius: 8
                         property bool active: audioPanel.tab === modelData.index
-                        color: active ? (darkMode ? Qt.rgba(0.28, 0.28, 0.29, 0.8) : Qt.rgba(1, 1, 1, 0.85))
+                        color: active ? audioPanel.accentColor
                                       : (tabMouse.containsMouse ? (darkMode ? Qt.rgba(0.2, 0.2, 0.21, 0.6) : Qt.rgba(0.85, 0.85, 0.85, 0.8)) : "transparent")
                         border.width: active ? 1 : 0
                         border.color: active ? audioPanel.accentColor : "transparent"
@@ -417,7 +417,7 @@ Item {
                             text: Lang.get(modelData.key, uiLanguage)
                             font.pixelSize: UiI.UiScale.px(12)
                             font.weight: active ? Font.DemiBold : Font.Normal
-                            color: active ? (darkMode ? "#ffffff" : "#202124") : (darkMode ? "#cccccc" : "#333333")
+                            color: active ? "#ffffff" : (darkMode ? "#cccccc" : "#333333")
                         }
 
                         MouseArea {
