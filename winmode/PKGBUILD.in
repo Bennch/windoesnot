@@ -18,10 +18,7 @@ build() {
     make guest
 }
 
-check() {
-    cd "$srcdir/windoesnot-winmode-$pkgver"
-    PYTHONPATH=. python3 -m unittest discover -s tests -q
-}
+# The offline tests (make check) run in the source repository; they need desktop/bin/windoesnot-winmode, which ships in windoesnot-tools.
 
 package() {
     cd "$srcdir/windoesnot-winmode-$pkgver"
