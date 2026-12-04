@@ -106,7 +106,6 @@ def refresh():
     # shell windows after a scale/orientation change, in global logical pixels.
     titles = {'quickshell-' + name: name + '-config' for name in
               ['startmenu','settings','calendar','audio','bluetooth','network','nearby','docker','ollama','mediaplayer','colorpalette','search']}
-    titles['Does'] = 'copilot-config-pinned'
     titles['quickshell-does-pinned'] = 'copilot-config-pinned'
     titles['quickshell-copilot-pinned'] = 'copilot-config-pinned'
     clients = json.loads(subprocess.check_output(['/usr/bin/hyprctl','clients','-j'], text=True))

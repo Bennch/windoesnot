@@ -6,7 +6,7 @@ Prints one JSON value. Subcommands:
                          stations as [{id, name, url, codec, bitrate, country, favicon, tags, votes}] (best voted first,
                          one entry per station name, broken streams hidden); answers are cached for ten minutes and an
                          old cached answer is used when the network is down
-  cliamp                 the curated channels of the cliamp project (https://radio.cliamp.stream)
+  cliamp                 the music streams: Chilltrax and the curated channels of the cliamp project (https://radio.cliamp.stream)
   favorites              the stations the user starred
   favorite-add           reads one station (JSON) from stdin and stars it
   favorite-remove ID     removes a star
@@ -119,8 +119,16 @@ def search(tag="", name="", country="", order="votes", limit=60):
     return stations[:limit]
 
 
+# Added by hand to the top of the music streams (not part of the cliamp list)
+EXTRA_STREAMS = [
+    {"stationuuid": "windoesnot-chilltrax", "name": "Chilltrax", "url_resolved": "http://server1.chilltrax.com:9000/", "codec": "MP3",
+     "bitrate": 128, "countrycode": "US", "tags": "chillout, lounge, downtempo", "favicon": ""},
+]
+
+
 def cliamp():
-    """The curated channels of the cliamp project (lofi, synthwave, chiptune, NoCopyrightSounds ...): a short fixed list."""
+    """The music streams: Chilltrax first, then the curated channels of the cliamp project (lofi, synthwave, chiptune,
+    NoCopyrightSounds ...), a short fixed list."""
     cached = cache_dir() / "cliamp.json"
     if cached.is_file() and time.time() - cached.stat().st_mtime < CACHE_SECONDS:
         try:
@@ -138,7 +146,7 @@ def cliamp():
             except (OSError, ValueError):
                 pass
         raise OSError("cliamp radio not reachable")
-    stations = []
+    stations = [s for s in (clean(dict(extra)) for extra in EXTRA_STREAMS) if s]
     for entry in raw:
         station = clean({"stationuuid": "cliamp-" + str(entry.get("id", "")), "name": entry.get("name"), "url_resolved": entry.get("stream"),
                          "tags": entry.get("genre"), "codec": "MP3"})

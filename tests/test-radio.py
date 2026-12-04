@@ -47,7 +47,7 @@ def helper(*args, stdin=None, e=denv):
     return json.loads(r.stdout)
 
 ch = helper('cliamp')['stations']
-check([(c['name'], c['tags'], c['id']) for c in ch] == [('Lofi', 'Lofi', 'cliamp-lofi')], f'cliamp channels: {ch}')
+check([c['name'] for c in ch] == ['Chilltrax', 'Lofi'] and ch[0]['url'].startswith('http://server1.chilltrax.com'), f'music streams: Chilltrax first, then cliamp: {ch}')
 found = helper('search', '--tag', 'jazz')
 names = [s['name'] for s in found['stations']]
 check(names == ['Jazz FM', 'Rock Radio'], f'dedupe / order / broken filtered: {names}')
@@ -109,7 +109,7 @@ check(prop('Identity', 'org.mpris.MediaPlayer2') == 'WinDoesNot Radio', 'identit
 setprop('Volume', GLib.Variant('d', 0.3))
 check(abs(prop('Volume') - 0.3) < 0.01, 'volume follows')
 check(abs(json.loads((temp / 'config/windoesnot/radio-state.json').read_text())['volume'] - 0.3) < 0.01, 'volume remembered')
-call('Pause'); check(prop('PlaybackStatus') == 'Paused', 'pause')
+radio('pause'); check(prop('PlaybackStatus') == 'Paused', 'pause (also through the client command)')
 call('Play'); check(until(lambda: prop('PlaybackStatus') == 'Playing'), 'play again reconnects')
 status = radio('status'); check(status['playing'] and status['station'] == 'Teststation', f'status: {status}')
 radio('stop'); check(prop('PlaybackStatus') == 'Stopped', 'stop')

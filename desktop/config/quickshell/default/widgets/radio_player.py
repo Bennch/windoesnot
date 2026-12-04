@@ -4,6 +4,7 @@
 
   radio_player.py play     reads a station (JSON: name, url, favicon, tags, country, errorText) from stdin and plays it;
                            starts the player in the background when it is not running
+  radio_player.py pause    pauses the radio (playing it again reconnects)
   radio_player.py stop     stops the radio and lets the background player end
   radio_player.py status   {"running", "playing", "station", "error"}
   radio_player.py serve    the background player itself (started by "play"; ends two minutes after the last stop)
@@ -114,6 +115,10 @@ def client(command):
         if not start_service():
             return {"ok": False, "error": "start-failed"}
         bus_call("PlayStation", (station,), "(s)")
+        return {"ok": True}
+    if command == "pause":
+        if running():
+            bus_call("Pause", interface="org.mpris.MediaPlayer2.Player")
         return {"ok": True}
     if command == "stop":
         if running():

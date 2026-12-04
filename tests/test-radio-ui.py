@@ -66,9 +66,9 @@ ShellRoot {
     lines = {k: v for k, v in (l.split('qml: ', 1)[1].split('=', 1) for l in out.splitlines() if 'qml: ' in l and '=' in l.split('qml: ', 1)[1][:8])}
     errors = [l for l in out.splitlines() if ('ERROR' in l or 'is not a type' in l or 'ReferenceError' in l or 'TypeError' in l) and 'qt.svg' not in l]
     assert not errors, errors[:5]
-    assert lines.get('N0') == '2:Lofi:cliamp', (lines, out[-1200:])     # opens on the cliamp channels
+    assert lines.get('N0') == '3:Chilltrax:cliamp', (lines, out[-1200:])     # opens on the cliamp channels
     assert lines.get('N2') == '5', lines
-    assert any('countrycode=DE' in q for q in queries) and not any('name=kl' in q and 'countrycode' in q for q in queries), queries   # lists follow the country, a name search does not
+    assert not any('countrycode' in q for q in queries), queries          # no country switch: lists are worldwide
     assert 'bbbbbbbb-0' in lines.get('FAV', ''), lines
     assert lines.get('N3') == '1:Radio Eins Jazz', lines                  # favourites list
     assert lines.get('N4') == '0', lines                                    # star removed, list empty again
@@ -78,4 +78,4 @@ ShellRoot {
     if shots:
         Path(shots).mkdir(parents=True, exist_ok=True); shutil.copy(shot, Path(shots) / 'radio.png')
 server.shutdown()
-print('PASS: radio browser (genre list, search, favourites, country filter) and media window load')
+print('PASS: radio browser (music streams first, genre list, search, favourites) and media window load')

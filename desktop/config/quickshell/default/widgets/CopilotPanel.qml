@@ -2969,9 +2969,13 @@ Item {
         id: panelRoot
         anchors.fill: parent
         color: copilotPanel.bgColor
-        // an ordinary window: the compositor draws the title bar (hyprbars, from settings.txt) and the border, the panel fills the rest square
-        border.width: 0
-        radius: 0
+        // same look as every widget (start menu ...): glass, 1 px edge, rounded top from the settings, flat bottom
+        border.color: copilotPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
+        border.width: 1
+        topLeftRadius: copilotPanel.borderRadius
+        topRightRadius: copilotPanel.borderRadius
+        bottomLeftRadius: 0
+        bottomRightRadius: 0
         clip: true
 
         // Global dismiss for input context menu
@@ -3059,6 +3063,7 @@ Item {
             anchors { top: parent.top; left: parent.left; bottom: parent.bottom }
             width: 260
             color: copilotPanel.sidebarColor
+            topLeftRadius: copilotPanel.borderRadius
 
             Column {
                 anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 14 }

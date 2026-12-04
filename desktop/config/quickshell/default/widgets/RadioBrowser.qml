@@ -18,14 +18,8 @@ Item {
 
     readonly property string directoryScript: Qt.resolvedUrl("radio_directory.py").toString().replace("file://", "")
     readonly property string playerScript: Qt.resolvedUrl("radio_player.py").toString().replace("file://", "")
-    readonly property string country: {
-        var parts = Qt.locale().name.split("_")
-        return parts.length > 1 ? parts[1].toUpperCase() : ""
-    }
-
-    // What is listed: "top" (most voted), "fav" (starred) or a genre id; localOnly narrows the lists to the user's country
+    // What is listed: "cliamp" (the curated music streams), "top" (most voted), "fav" (starred) or a genre id
     property string genre: "cliamp"      // the curated cliamp channels come first
-    property bool localOnly: country !== ""
     property string query: ""
     property var stations: []
     property var favoriteIds: ({})
@@ -49,7 +43,6 @@ Item {
 
     onActiveChanged: if (active) { loadFavoriteIds(); reload() }
     onGenreChanged: reload()
-    onLocalOnlyChanged: reload()
     onQueryChanged: { if (query.trim() !== "" && genre === "cliamp") genre = "top"; searchDelay.restart() }
     // A search results in a list of the whole directory; emptying it brings back the channel list
 
@@ -72,8 +65,6 @@ Item {
             cmd = cmd.concat(["search", "--limit", "80"])
             if (genre !== "fav" && genre !== "cliamp" && tagOf(genre) !== "") cmd = cmd.concat(["--tag", tagOf(genre)])
             if (query.trim() !== "") cmd = cmd.concat(["--name", query.trim()])
-            // a name search looks worldwide (a station abroad would otherwise never turn up); lists follow the country switch
-            if (localOnly && country !== "" && query.trim() === "") cmd = cmd.concat(["--country", country])
         }
         listProc.command = cmd
         listProc.running = true
@@ -82,6 +73,10 @@ Item {
         if (!favoritesProc.running) favoritesProc.running = true
     }
     function play(station) {
+        if (radioPlaying && nowPlayingId === station.id) {      // a second click on the station on air pauses it
+            pauseProc.running = true
+            return
+        }
         nowPlayingId = station.id
         var payload = { name: station.name, url: station.url, favicon: station.favicon, tags: station.tags || station.country,
                         errorText: Lang.get("radio.unreachable", uiLanguage) }
@@ -160,6 +155,11 @@ Item {
         onExited: stdinEnabled = true
     }
     Process {
+        id: pauseProc
+        command: ["/usr/bin/python3", "-I", radio.playerScript, "pause"]
+        running: false
+    }
+    Process {
         id: clickProc
         command: ["/usr/bin/python3", "-I", radio.directoryScript, "click", radio.clickId]
         running: false
@@ -183,7 +183,7 @@ Item {
         TextInput {
             id: searchInput
             objectName: "radioSearch"
-            anchors { left: parent.left; right: scope.left; verticalCenter: parent.verticalCenter; leftMargin: 10; rightMargin: 6 }
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 10; rightMargin: 10 }
             color: "#ffffff"; clip: true; selectByMouse: true
             font.pixelSize: UiI.UiScale.px(13)
             onTextChanged: radio.query = text
@@ -192,27 +192,6 @@ Item {
                 visible: searchInput.text === "" && !searchInput.activeFocus
                 text: Lang.get("radio.search", radio.uiLanguage)
                 color: Qt.rgba(1, 1, 1, 0.5); font.pixelSize: UiI.UiScale.px(13)
-            }
-        }
-        // Country of the user / the whole world
-        Rectangle {
-            id: scope
-            visible: radio.country !== ""
-            anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-            width: visible ? 40 : 0; height: 24; radius: 6
-            color: scopeMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.1)
-            Text {
-                anchors.centerIn: parent
-                visible: radio.localOnly
-                text: radio.country
-                color: "#ffffff"; font.pixelSize: UiI.UiScale.px(12); font.bold: true
-            }
-            SvgIcon { anchors.centerIn: parent; visible: !radio.localOnly; name: "globe-symbolic"; size: 16; tint: "#ffffff" }
-            MouseArea {
-                id: scopeMouse
-                objectName: "radioScope"
-                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                onClicked: radio.localOnly = !radio.localOnly
             }
         }
     }
