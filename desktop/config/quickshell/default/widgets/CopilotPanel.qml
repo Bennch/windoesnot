@@ -1,5 +1,6 @@
 import Quickshell
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Effects
 import Quickshell.Io
 import org.kde.syntaxhighlighting
@@ -20,10 +21,6 @@ Item {
     signal requestWindowReopen(bool newPinState)
 
     onIsPinnedChanged: {
-        console.log("[CopilotPanel] ========================================")
-        console.log("[CopilotPanel] isPinned changed to:", isPinned)
-        console.log("[CopilotPanel] Emitting requestWindowReopen signal...")
-        console.log("[CopilotPanel] ========================================")
         requestWindowReopen(isPinned)
     }
 
@@ -37,17 +34,21 @@ Item {
     property var ollamaModels: []       // just names for selector
     property var ollamaModelDetails: []  // [{name, size, family, url}]
     property var ollamaUrlStatuses: []   // [{url, status, count}]
-    property var claudeModels: ["claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5-20251001",
-                                "claude-3-7-sonnet-20250219", "claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"]
+    // Fallback lists, used until the provider's own model list has been fetched (fetchApiModelsProc replaces them)
+    property var claudeModels: ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+                                "claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"]
     property var openaiModels: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o4-mini", "o3", "o3-mini", "o1"]
     property var perplexityModels: ["sonar-pro", "sonar", "sonar-reasoning-pro", "sonar-reasoning",
                                     "sonar-deep-research"]
-    property var geminiModels: ["gemini-2.5-pro-preview-05-06", "gemini-2.0-flash", "gemini-2.0-flash-lite",
-                                "gemini-1.5-pro", "gemini-1.5-flash"]
+    property var geminiModels: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
     property var nvidiaModels: []
     property var ollamaUrls: ["http://localhost:11434"]
     property var openclawUrls: []
     property bool configLoaded: false
+    // Instructions sent with every conversation (role, tone, language ...); empty: none
+    property string systemPrompt: ""
+    onSystemPromptChanged: if (configLoaded) systemPromptSaveTimer.restart()
+    Timer { id: systemPromptSaveTimer; interval: 800; onTriggered: copilotPanel.saveConfig() }
 
     // Save URLs when changed (after initial load)
     onOllamaUrlsChanged: {
@@ -80,7 +81,7 @@ Item {
             "with open(cfg, 'w', encoding='utf-8') as f:\n" +
             "    json.dump(data, f, indent=2)\n" +
             "print('ok')\n",
-            JSON.stringify({ollamaUrls: cleaned, openclawUrls: cleanedOc})
+            JSON.stringify({ollamaUrls: cleaned, openclawUrls: cleanedOc, systemPrompt: systemPrompt})
         ]
         saveConfigProc.running = true
     }
@@ -101,7 +102,30 @@ Item {
     property var sessions: []
     property string activeSessionId: ""
     property var currentMessages: []
-    readonly property var filteredSessions: sessions.filter(function(s) { return s.provider === activeProvider })
+    // The chat list: all chats of all providers (opening one switches to its provider and model), narrowed by the search box
+    property string sessionQuery: ""
+    readonly property var filteredSessions: {
+        var q = sessionQuery.trim().toLowerCase()
+        return q === "" ? sessions : sessions.filter(function(s) { return (s.title || "").toLowerCase().indexOf(q) >= 0 })
+    }
+    property string renamingId: ""
+    property string toastMessage: ""      // short confirmation above the input (export done ...)
+    Timer { interval: 5000; running: copilotPanel.toastMessage !== ""; onTriggered: copilotPanel.toastMessage = "" }
+    property string _renameJson: "{}"
+    property string _exportId: ""
+
+    function renameSession(id, title) {
+        var t = title.replace(/\s+/g, " ").trim()
+        renamingId = ""
+        if (t === "") return
+        sessions = sessions.map(function(x) { return x.id === id ? { id: x.id, title: t, provider: x.provider, model: x.model } : x })
+        _renameJson = JSON.stringify({ id: id, title: t })
+        renameSessionProc.running = true
+    }
+    function exportSession(id) {
+        _exportId = id
+        exportSessionProc.running = true
+    }
 
     // ── Streaming ──────────────────────────────────────────────────────────
     property bool isStreaming: false
@@ -134,6 +158,7 @@ Item {
     property string _clipboardText: ""
     property bool   _bubbleMenuVisible: false
     property string _bubbleMenuText: ""
+    property int _editIndex: -1     // index of the user message being edited (-1: none); the chat is cut there when the edit is sent
     property string _bubbleMenuFull: ""          // the whole message, offered as a second entry when only a part is marked
     property int    _hoveredBubbleIndex: -1
     property string _hoveredBubbleSelectedText: ""
@@ -731,7 +756,6 @@ Item {
         sessions = [session].concat(sessions)
         activeSessionId = id
         currentMessages = []
-        console.log("Created new session:", id)
     }
 
     function switchToSession(id) {
@@ -742,6 +766,7 @@ Item {
             stopStreaming()
         }
 
+        _editIndex = -1
         _loadingSession = true
         activeSessionId = id
         currentMessages = []
@@ -766,14 +791,22 @@ Item {
     function sendMessage(userText) {
         if (userText.trim() === "") return
         if (isStreaming) return
-        if (activeModel === "") { statusMessage = "Kein Modell ausgewählt"; return }
+        if (activeModel === "") { statusMessage = Lang.get("copilot.noModel", uiLanguage); return }
         if (activeProvider !== "ollama" && activeProvider !== "openclaw" && currentApiKey() === "") {
-            statusMessage = "API-Key fehlt — bitte in den Einstellungen (⚙) eingeben"
+            statusMessage = Lang.get("copilot.keyMissingHint", uiLanguage)
             return
         }
 
         // Ensure a session exists
         if (activeSessionId === "") createNewSession()
+
+        // An edited message replaces itself and everything after it
+        if (_editIndex >= 0 && _editIndex < currentMessages.length) {
+            currentMessages = currentMessages.slice(0, _editIndex)
+            liveToolCalls = []
+            executedToolCalls = []
+        }
+        _editIndex = -1
 
         // Append user message + empty assistant placeholder
         var _now = Date.now()
@@ -821,7 +854,10 @@ Item {
         _chatProvider = activeProvider
         _chatModel    = activeModel
         _chatApiKey   = key
-        _chatMessagesJson = JSON.stringify(currentMessages.slice(0, -1))  // exclude the empty assistant placeholder
+        // The system prompt goes with plain chats only (the tool executor and OpenClaw bring their own instructions)
+        var useSystem = systemPrompt.trim() !== "" && activeProvider !== "openclaw" &&
+                        !(toolsEnabled && (activeProvider === "ollama" || activeProvider === "nvidia" || activeProvider === "claude" || activeProvider === "openai"))
+        _chatMessagesJson = JSON.stringify((useSystem ? [{ role: "system", content: systemPrompt.trim() }] : []).concat(currentMessages.slice(0, -1)))  // exclude the empty assistant placeholder
         _chatUserMessage = userText
 
         // Use tool executor if tools are enabled
@@ -855,6 +891,30 @@ Item {
                 chatProc.running = true
             }
         }
+    }
+
+    // Ask again: drop the last answer and send the question before it once more
+    function regenerate() {
+        if (isStreaming) return
+        var i = currentMessages.length - 1
+        if (i < 1 || currentMessages[i].role !== "assistant" || currentMessages[i - 1].role !== "user") return
+        var question = currentMessages[i - 1].content
+        currentMessages = currentMessages.slice(0, i - 1)
+        liveToolCalls = []
+        executedToolCalls = []
+        sendMessage(question)
+    }
+    // Edit a sent message: its text goes back into the input; nothing is lost until the edit is actually sent
+    function beginEdit(index) {
+        if (isStreaming || index < 0 || index >= currentMessages.length || currentMessages[index].role !== "user") return
+        _editIndex = index
+        inputEdit.text = currentMessages[index].content
+        inputEdit.forceActiveFocus()
+        inputEdit.cursorPosition = inputEdit.text.length
+    }
+    function cancelEdit() {
+        _editIndex = -1
+        inputEdit.text = ""
     }
 
     function stopStreaming() {
@@ -965,8 +1025,6 @@ Item {
                     copilotPanel.usageLimitOutputTokenResetAt = result.output_token_reset || ""
                     copilotPanel.usageLimitError = result.error || ""
                     copilotPanel.usageLimitDebugSummary = result.debug || ""
-                    if (copilotPanel.usageLimitDebugSummary !== "")
-                        console.log("[CopilotLimitProbe]", copilotPanel.usageLimitDebugSummary)
                 } catch(e) {
                     copilotPanel.usageLimitError = "Probe fehlgeschlagen"
                     copilotPanel.usageLimitDebugSummary = ""
@@ -1057,7 +1115,6 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 copilotPanel.scanningOllama = false
-                console.log("[Ollama] Scan output:", text.trim())
                 try {
                     var result = JSON.parse(text.trim())
                     var found = result.found || []
@@ -1086,7 +1143,6 @@ Item {
                         }
                         return true
                     })
-                    console.log("[Ollama] Found instances:", found.length, "(after filtering)")
                     copilotPanel.foundOllamaInstances = found
                 } catch(e) {
                     console.error("[Ollama] Scan parse error:", e)
@@ -1096,8 +1152,6 @@ Item {
         }
         stderr: StdioCollector {
             onStreamFinished: {
-                if (text.trim() !== "")
-                    console.log("[Ollama] Scan info:", text.trim())
             }
         }
     }
@@ -1109,7 +1163,6 @@ Item {
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
-                console.log("[OpenClaw] Load models output:", text.trim().substring(0, 200))
                 try {
                     var result = JSON.parse(text.trim())
                     copilotPanel.openclawModelDetails = result.models || []
@@ -1133,7 +1186,6 @@ Item {
                         copilotPanel.openclawHealthState = "error"
                         copilotPanel.openclawHealthMessage = "Health check failed (" + errCount + " error" + (errCount === 1 ? "" : "s") + ")"
                     }
-                    console.log("[OpenClaw] Loaded", copilotPanel.openclawModels.length, "models")
                     if (copilotPanel.activeProvider === "openclaw" && copilotPanel.activeModel === "" &&
                             copilotPanel.openclawModelDetails.length > 0)
                         copilotPanel.activeModel = copilotPanel.openclawModelDetails[0].name
@@ -1165,19 +1217,14 @@ Item {
                     try {
                         var result = JSON.parse(line)
                         if (result.status === "success") {
-                            console.log("[OpenClaw] ✓", result.message)
                             if (result.token) {
-                                console.log("[OpenClaw] Token received, saving...")
                                 copilotPanel.openclawToken = result.token
                                 copilotPanel._saveKeyName = "openclaw-token"
                                 copilotPanel._saveKeyValue = result.token
                                 saveKeyProc.running = true
                             }
                         } else if (result.status === "pairing_required") {
-                            console.log("[OpenClaw] ⏳", result.message)
-                            console.log("[OpenClaw] Device ID:", result.deviceId)
                         } else if (result.status === "sent") {
-                            console.log("[OpenClaw] →", result.message)
                         } else if (result.status === "timeout") {
                             console.error("[OpenClaw] ⏱", result.message)
                         } else if (result.status === "error") {
@@ -1209,19 +1256,14 @@ Item {
                     try {
                         var result = JSON.parse(line)
                         if (result.status === "success") {
-                            console.log("[OpenClaw] ✓", result.message)
                             if (result.token) {
-                                console.log("[OpenClaw] Token received, saving...")
                                 copilotPanel.openclawToken = result.token
                                 copilotPanel._saveKeyName = "openclaw-token"
                                 copilotPanel._saveKeyValue = result.token
                                 saveKeyProc.running = true
                             }
                         } else if (result.status === "pairing_required") {
-                            console.log("[OpenClaw] ⏳", result.message)
-                            console.log("[OpenClaw] Device ID:", result.deviceId)
                         } else if (result.status === "sent") {
-                            console.log("[OpenClaw] →", result.message)
                         } else if (result.status === "timeout") {
                             console.error("[OpenClaw] ⏱", result.message)
                         } else if (result.status === "error") {
@@ -1313,7 +1355,6 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 copilotPanel.scanningOpenclaw = false
-                console.log("[OpenClaw] Scan output:", text.trim())
                 try {
                     var result = JSON.parse(text.trim())
                     var found = result.found || []
@@ -1329,7 +1370,6 @@ Item {
                         }
                         return true
                     })
-                    console.log("[OpenClaw] Found gateways:", found.length, "(after filtering)")
                     copilotPanel.foundOpenclawInstances = found
                 } catch(e) {
                     console.error("[OpenClaw] Scan parse error:", e)
@@ -1339,8 +1379,6 @@ Item {
         }
         stderr: StdioCollector {
             onStreamFinished: {
-                if (text.trim() !== "")
-                    console.log("[OpenClaw] Scan info:", text.trim())
             }
         }
     }
@@ -1352,7 +1390,6 @@ Item {
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
-                console.log("[OpenClaw] Pairing result:", text.trim())
                 try {
                     var result = JSON.parse(text.trim())
                     var url = result.url
@@ -1389,8 +1426,6 @@ Item {
         }
         stderr: StdioCollector {
             onStreamFinished: {
-                if (text.trim() !== "")
-                    console.log("[OpenClaw] Pairing info:", text.trim())
             }
         }
     }
@@ -1511,7 +1546,6 @@ Item {
     }
 
     function pairOpenclawDevice(url) {
-        console.log("[OpenClaw] Starting pairing for:", url)
         var token = copilotPanel.openclawToken || ""
         pairProc.command = ["python3", Quickshell.env("HOME") + "/.config/quickshell/copilot/openclaw_pair.py", url, token]
         pairProc.running = true
@@ -1603,13 +1637,18 @@ Item {
             "model    = sys.argv[2]\n" +
             "api_key  = sys.argv[3]\n" +
             "url      = sys.argv[4]\n" +
-            "messages = json.loads(sys.argv[5])\n" +
+            "messages = json.loads(sys.stdin.read())\n" +
+            "system_text = '\\n\\n'.join(m.get('content', '') for m in messages if m.get('role') == 'system').strip()\n" +
+            "messages = [m for m in messages if m.get('role') != 'system']\n" +
             "msgs = [{'role': m['role'], 'content': m.get('content', '')} for m in messages]\n" +
+            "if provider in ('ollama', 'openai', 'perplexity', 'nvidia') and system_text:\n" +
+            "    msgs = [{'role': 'system', 'content': system_text}] + msgs\n" +
             "if provider == 'ollama':\n" +
             "    body = {'model': model, 'stream': True, 'messages': msgs}\n" +
             "    hdrs = [('Content-Type', 'application/json')]\n" +
             "elif provider == 'claude':\n" +
             "    body = {'model': model, 'max_tokens': 4096, 'stream': True, 'messages': msgs}\n" +
+            "    if system_text: body['system'] = system_text\n" +
             "    hdrs = [('Content-Type','application/json'),('x-api-key',api_key),('anthropic-version','2023-06-01')]\n" +
             "elif provider == 'gemini':\n" +
             "    contents = []\n" +
@@ -1617,6 +1656,7 @@ Item {
             "        role = 'model' if m['role'] == 'assistant' else 'user'\n" +
             "        contents.append({'role': role, 'parts': [{'text': m['content']}]})\n" +
             "    body = {'contents': contents, 'generationConfig': {'maxOutputTokens': 4096}}\n" +
+            "    if system_text: body['systemInstruction'] = {'parts': [{'text': system_text}]}\n" +
             "    hdrs = [('Content-Type','application/json')]\n" +
             "else:\n" +
             "    body = {'model': model, 'stream': True, 'messages': msgs}\n" +
@@ -1688,9 +1728,12 @@ Item {
             copilotPanel._chatProvider,
             copilotPanel._chatModel,
             copilotPanel._chatApiKey,
-            copilotPanel._chatUrl,
-            copilotPanel._chatMessagesJson
+            copilotPanel._chatUrl
         ]
+        // The conversation goes in through stdin: one command-line argument is limited to about 128 KB, long chats did not fit
+        stdinEnabled: true
+        onStarted: { write(copilotPanel._chatMessagesJson); stdinEnabled = false }
+        onExited: stdinEnabled = true   // open again for the next run
         running: false
 
         stdout: StdioCollector {
@@ -1898,7 +1941,7 @@ Item {
             "    sys.path.insert(0, (__import__('os').path.expanduser('~/.config/quickshell/default/tools')))\n" +
             "    from ollama_tool_executor import OllamaToolExecutor\n" +
             "    model = sys.argv[1]\n" +
-            "    messages = json.loads(sys.argv[2])\n" +
+            "    messages = json.loads(sys.stdin.read())\n" +
             "    api_url = sys.argv[3]\n" +
             "    api_key = sys.argv[4]\n" +
             "    language = sys.argv[5]\n" +
@@ -1909,11 +1952,14 @@ Item {
             "    error_result = {'success': False, 'error': str(e), 'traceback': traceback.format_exc()}\n" +
             "    print(json.dumps(error_result, ensure_ascii=False))\n",
             copilotPanel._chatModel,
-            copilotPanel._chatMessagesJson,
+            "-",   // placeholder: the conversation comes in through stdin (argument size limit)
             copilotPanel._chatUrl,
             copilotPanel._chatApiKey,
             copilotPanel.uiLanguage
         ]
+        stdinEnabled: true
+        onStarted: { write(copilotPanel._chatMessagesJson); stdinEnabled = false }
+        onExited: stdinEnabled = true   // open again for the next run
         running: false
 
         stdout: StdioCollector {
@@ -1921,12 +1967,10 @@ Item {
 
             onTextChanged: {
                 if (!copilotPanel.isStreaming) {
-                    console.log("[Agent] onTextChanged but not streaming - ignoring")
                     return
                 }
                 if (text.length <= lastProcessedPos) return
 
-                console.log("[Agent] Processing new text, length:", text.length, "lastPos:", lastProcessedPos)
 
                 // Process new lines
                 var newText = text.substring(lastProcessedPos)
@@ -1937,17 +1981,14 @@ Item {
                     var line = lines[i].trim()
                     if (line === "") continue
 
-                    console.log("[Agent] Parsing line:", line.substring(0, 100))
                     try {
                         var update = JSON.parse(line)
-                        console.log("[Agent] Parsed update type:", update.type)
 
                         if (update.type === "llm_start") {
                             copilotPanel.currentToolTurn = update.turn || 0
                         }
                         else if (update.type === "tool_start") {
                             // Add to live list
-                            console.log("[Agent] Tool started:", update.tool)
                             var liveTools = copilotPanel.liveToolCalls.slice()
                             liveTools.push({
                                 tool: update.tool,
@@ -1956,7 +1997,6 @@ Item {
                                 status: "running"
                             })
                             copilotPanel.liveToolCalls = liveTools
-                            console.log("[Agent] liveToolCalls.length:", copilotPanel.liveToolCalls.length)
                         }
                         else if (update.type === "tool_result") {
                             // Update last tool with result
@@ -1976,7 +2016,6 @@ Item {
                         }
 
                     } catch (e) {
-                        console.log("[Agent] Parse error on line:", line, "Error:", e)
                     }
                 }
 
@@ -2001,12 +2040,10 @@ Item {
                         }
                     } catch (e) {
                         // Incomplete/truncated JSON - ignore
-                        console.log("[Agent] Skipping incomplete line:", line.substring(0, 100))
                     }
                 }
 
                 // If we get here, no valid "final" message was found
-                console.log("[Agent] Warning: No final message received")
                 copilotPanel.isStreaming = false
                 copilotPanel.liveToolCalls = []
                 copilotPanel.currentToolTurn = 0
@@ -2109,13 +2146,76 @@ Item {
         id: saveSessionProc
         command: ["python3", "-c",
             "import sys, json, os\n" +
-            "data = json.loads(sys.argv[1])\n" +
+            "data = json.loads(sys.stdin.read())\n" +
             "path = (__import__('os').path.expanduser('~/.config/quickshell/copilot/chats/')) + data['id'] + '.json'\n" +
             "os.makedirs(os.path.dirname(path), exist_ok=True)\n" +
-            "open(path, 'w', encoding='utf-8').write(json.dumps(data, ensure_ascii=False))\n",
-            copilotPanel._sessionSaveJson
+            "tmp = path + '.tmp'\n" +
+            "open(tmp, 'w', encoding='utf-8').write(json.dumps(data, ensure_ascii=False))\n" +
+            "os.replace(tmp, path)\n"
+        ]
+        // Through stdin (an argument is limited to about 128 KB, long chats were not saved) and replaced atomically
+        stdinEnabled: true
+        onStarted: { write(copilotPanel._sessionSaveJson); stdinEnabled = false }
+        onExited: stdinEnabled = true
+        running: false
+    }
+
+    // Rename: only the title in the chat's file changes (atomically)
+    Process {
+        id: renameSessionProc
+        command: ["python3", "-c",
+            "import sys, json, os\n" +
+            "d = json.loads(sys.stdin.read())\n" +
+            "path = os.path.expanduser('~/.config/quickshell/copilot/chats/') + os.path.basename(d['id']) + '.json'\n" +
+            "try:\n" +
+            "    data = json.load(open(path, encoding='utf-8'))\n" +
+            "    data['title'] = d['title']\n" +
+            "    open(path + '.tmp', 'w', encoding='utf-8').write(json.dumps(data, ensure_ascii=False))\n" +
+            "    os.replace(path + '.tmp', path)\n" +
+            "except Exception as e:\n" +
+            "    print('error:' + str(e))\n"
+        ]
+        stdinEnabled: true
+        onStarted: { write(copilotPanel._renameJson); stdinEnabled = false }
+        onExited: stdinEnabled = true
+        running: false
+    }
+
+    // Export a chat as a Markdown file in the Documents folder; prints the path
+    Process {
+        id: exportSessionProc
+        command: ["python3", "-c",
+            "import sys, json, os, re, subprocess, time\n" +
+            "sid = os.path.basename(sys.argv[1])\n" +
+            "labels = {'user': sys.argv[2], 'assistant': sys.argv[3]}\n" +
+            "try:\n" +
+            "    data = json.load(open(os.path.expanduser('~/.config/quickshell/copilot/chats/') + sid + '.json', encoding='utf-8'))\n" +
+            "    docs = subprocess.run(['xdg-user-dir', 'DOCUMENTS'], capture_output=True, text=True, timeout=5).stdout.strip() or os.path.expanduser('~/Documents')\n" +
+            "    os.makedirs(docs, exist_ok=True)\n" +
+            "    title = data.get('title') or 'Chat'\n" +
+            "    safe = re.sub(r'[^\\w .-]', '', title).strip()[:60] or 'Chat'\n" +
+            "    path = os.path.join(docs, safe + ' - ' + time.strftime('%Y-%m-%d %H.%M') + '.md')\n" +
+            "    lines = ['# ' + title, '']\n" +
+            "    for m in data.get('messages', []):\n" +
+            "        if m.get('role') in labels and m.get('content'):\n" +
+            "            lines += ['## ' + labels[m['role']], '', m['content'], '']\n" +
+            "    open(path, 'w', encoding='utf-8').write('\\n'.join(lines))\n" +
+            "    print(path)\n" +
+            "except Exception as e:\n" +
+            "    print('error:' + str(e))\n",
+            copilotPanel._exportId,
+            Lang.get("copilot.you", copilotPanel.uiLanguage),
+            Lang.get("copilot.assistant", copilotPanel.uiLanguage)
         ]
         running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var r = text.trim()
+                copilotPanel.toastMessage = r.indexOf("error:") === 0 || r === ""
+                    ? Lang.get("chat.exportFailed", copilotPanel.uiLanguage)
+                    : Lang.get("chat.exported", copilotPanel.uiLanguage) + " " + r
+            }
+        }
     }
 
     // Session load (binding on _sessionLoadId)
@@ -2459,9 +2559,9 @@ Item {
             onStreamFinished: {
                 try {
                     var cfg = JSON.parse(text.trim())
-                    console.log("[Config] Loaded - Ollama:", (cfg.ollamaUrls || []).length, "OpenClaw:", (cfg.openclawUrls || []).length)
                     copilotPanel.ollamaUrls = cfg.ollamaUrls || ["http://localhost:11434"]
                     copilotPanel.openclawUrls = cfg.openclawUrls || []
+                    copilotPanel.systemPrompt = cfg.systemPrompt || ""
                     copilotPanel.configLoaded = true  // Enable auto-save
                 } catch(e) { console.error("[Config] Load parse error:", text.trim()) }
             }
@@ -2483,7 +2583,6 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 if (text.trim() === "ok") {
-                    console.log("[Config] Saved URLs - Ollama:", copilotPanel.ollamaUrls.length, "OpenClaw:", copilotPanel.openclawUrls.length)
                 } else {
                     console.error("[Config] Save failed:", text.trim())
                 }
@@ -2630,7 +2729,6 @@ Item {
     // Auto-close when unpinned
     onWindowVisibleChanged: {
         if (windowVisible) {
-            console.log("CopilotPanel window visible, starting loads...")
             listSessionsProc.running = true
             startLoadModels()
             // OpenClaw models will be loaded after keys are loaded (see loadKeysProc)
@@ -2648,7 +2746,6 @@ Item {
         interval: 300
         repeat: false
         onTriggered: {
-            console.log("[CopilotPanel] Applying pin state after window map...")
 
             // Build command based on current state
             var baseCmd = "addr=$(windoesnot-hyprctl clients -j | jq -r '.[] | select(.title | test(\"^quickshell-(does|copilot)\")) | .address'); " +
@@ -2697,7 +2794,6 @@ Item {
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
-                console.log("[CopilotPanel] Applied pin state:\n" + text.trim())
             }
         }
     }
@@ -2820,7 +2916,7 @@ Item {
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Does"
+                            text: Lang.get("copilot.title", uiLanguage)
                             font.pixelSize: UiI.UiScale.px(15); font.weight: Font.DemiBold
                             color: "#fff"
                         }
@@ -2847,12 +2943,43 @@ Item {
                     color: copilotPanel.subtextColor
                     renderType: Text.NativeRendering
                 }
+
+                // Search the chat titles
+                Rectangle {
+                    x: 8; width: parent.width - 16; height: 28; radius: 7
+                    color: copilotPanel.surfaceColor
+                    border.width: 1
+                    border.color: sessionSearch.activeFocus ? copilotPanel.accentColor : copilotPanel.borderColor
+                    TextInput {
+                        id: sessionSearch
+                        objectName: "sessionSearch"
+                        anchors { left: parent.left; right: clearSearch.left; verticalCenter: parent.verticalCenter; leftMargin: 9; rightMargin: 4 }
+                        font.pixelSize: UiI.UiScale.px(12)
+                        color: copilotPanel.textColor
+                        selectByMouse: true
+                        clip: true
+                        onTextChanged: copilotPanel.sessionQuery = text
+                        Text {
+                            anchors.fill: parent; verticalAlignment: Text.AlignVCenter
+                            text: Lang.get("chat.searchChats", copilotPanel.uiLanguage)
+                            font.pixelSize: UiI.UiScale.px(12); color: copilotPanel.subtextColor
+                            visible: sessionSearch.text === "" && !sessionSearch.activeFocus
+                        }
+                    }
+                    Text {
+                        id: clearSearch
+                        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        visible: sessionSearch.text !== ""
+                        text: "✕"; font.pixelSize: UiI.UiScale.px(10); color: copilotPanel.subtextColor
+                        MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: sessionSearch.text = "" }
+                    }
+                }
             }
 
             // Session list
             ListView {
                 id: sessionList
-                anchors { top: parent.top; topMargin: 96; left: parent.left; right: parent.right; bottom: parent.bottom }
+                anchors { top: parent.top; topMargin: 132; left: parent.left; right: parent.right; bottom: parent.bottom }
                 anchors.leftMargin: 6; anchors.rightMargin: 6; anchors.bottomMargin: 6
                 model: copilotPanel.filteredSessions
                 spacing: 2; clip: true
@@ -2868,12 +2995,27 @@ Item {
 
                     // Background MouseArea first so delete button sits above it
                     MouseArea { id: sessionArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: copilotPanel.switchToSession(modelData.id) }
+                        onClicked: copilotPanel.switchToSession(modelData.id)
+                        onDoubleClicked: { copilotPanel.renamingId = modelData.id; renameInput.forceActiveFocus(); renameInput.selectAll() } }
 
                     Column {
-                        anchors { left: parent.left; leftMargin: 10; right: delBtn.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                        anchors { left: parent.left; leftMargin: 10; right: exportBtn.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                         spacing: 3
+                        TextInput {
+                            id: renameInput
+                            visible: copilotPanel.renamingId === modelData.id
+                            width: parent.width
+                            text: modelData.title
+                            font.pixelSize: UiI.UiScale.px(13)
+                            color: copilotPanel.textColor
+                            selectByMouse: true
+                            clip: true
+                            onAccepted: copilotPanel.renameSession(modelData.id, text)
+                            onActiveFocusChanged: if (!activeFocus && copilotPanel.renamingId === modelData.id) copilotPanel.renameSession(modelData.id, text)
+                            Keys.onEscapePressed: copilotPanel.renamingId = ""
+                        }
                         Text {
+                            visible: copilotPanel.renamingId !== modelData.id
                             text: modelData.title !== "" ? modelData.title : Lang.get("copilot.newChat")
                             font.pixelSize: UiI.UiScale.px(13); font.weight: isActive ? Font.Medium : Font.Normal
                             color: isActive ? copilotPanel.accentColor : copilotPanel.textColor
@@ -2886,6 +3028,21 @@ Item {
                             elide: Text.ElideRight; width: parent.width
                             renderType: Text.NativeRendering
                         }
+                    }
+
+                    // Export as a Markdown file
+                    Image {
+                        id: exportBtn
+                        anchors { right: delBtn.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        width: 14; height: 14; sourceSize: Qt.size(14, 14); smooth: true
+                        source: "../img/Win11-dark/actions/16/document-export.svg"
+                        visible: hovered || isActive
+                        opacity: exportMouse.containsMouse ? 1.0 : 0.55
+                        MouseArea { id: exportMouse; objectName: "exportChat"; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: function(mouse) { mouse.accepted = true; copilotPanel.exportSession(modelData.id) } }
+                        ToolTip.visible: exportMouse.containsMouse
+                        ToolTip.delay: 600
+                        ToolTip.text: Lang.get("chat.exportChat", copilotPanel.uiLanguage)
                     }
 
                     Text {
@@ -3280,14 +3437,11 @@ Item {
                     property string capturedSelectedText: ""
 
                     onPressed: function(mouse) {
-                        console.log("[RightClickOverlay] onPressed - capturing selection NOW")
                         // Capture selected text immediately before it gets cleared
                         capturedSelectedText = copilotPanel._hoveredBubbleSelectedText
-                        console.log("[RightClickOverlay] Captured selected text:", capturedSelectedText.length, "chars")
                     }
 
                     onClicked: function(mouse) {
-                        console.log("[RightClickOverlay] Right-click at", mouse.x, mouse.y, "hoveredIndex:", copilotPanel._hoveredBubbleIndex)
 
                         // Check if we're hovering over a bubble
                         if (copilotPanel._hoveredBubbleIndex >= 0 && copilotPanel._hoveredBubbleIndex < copilotPanel.currentMessages.length) {
@@ -3297,9 +3451,6 @@ Item {
                             var selectedText = capturedSelectedText
                             copilotPanel._bubbleMenuText = selectedText.length > 0 ? selectedText : (msg.content || "")
                             copilotPanel._bubbleMenuFull = selectedText.length > 0 ? (msg.content || "") : ""
-                            console.log("[RightClickOverlay] Using bubble", copilotPanel._hoveredBubbleIndex)
-                            console.log("[RightClickOverlay] Captured text length:", selectedText.length, "text:", selectedText.substring(0, 50))
-                            console.log("[RightClickOverlay] Will copy:", copilotPanel._bubbleMenuText.substring(0, 50))
 
                             // Map from this MouseArea to global, then to bubbleCtxMenu's parent
                             var g = mapToGlobal(mouse.x, mouse.y)
@@ -3308,7 +3459,6 @@ Item {
                             bubbleCtxMenu.x = Math.min(pos.x, bubbleCtxMenu.parent.width - bubbleCtxMenu.width - 4)
                             bubbleCtxMenu.y = Math.max(4, pos.y - bubbleCtxMenu.height - 4)
                             copilotPanel._bubbleMenuVisible = true
-                            console.log("[RightClickOverlay] Menu at", bubbleCtxMenu.x, bubbleCtxMenu.y, "parent:", bubbleCtxMenu.parent, "from global", g.x, g.y)
                         }
                         mouse.accepted = true
                     }
@@ -3490,8 +3640,6 @@ Item {
                                 anchors { top: parent.top; left: parent.left; right: parent.right; margins: 10 }
                                 spacing: 8
 
-                                Component.onCompleted: console.log("[ThinkingContent] Created")
-                                onVisibleChanged: console.log("[ThinkingContent] visible:", visible, "isLoading:", isLoading, "toolsEnabled:", copilotPanel.toolsEnabled, "toolCalls:", copilotPanel.liveToolCalls.length)
 
                                 // Thinking header
                                 Row {
@@ -3593,7 +3741,6 @@ Item {
                                 onSelectedTextChanged: {
                                     if (copilotPanel._hoveredBubbleIndex === index) {
                                         copilotPanel._hoveredBubbleSelectedText = selectedText
-                                        console.log("[BubbleText] Selection changed for index", index, "length:", selectedText.length)
                                     }
                                 }
 
@@ -3603,7 +3750,6 @@ Item {
                                     function on_HoveredBubbleIndexChanged() {
                                         if (copilotPanel._hoveredBubbleIndex === index) {
                                             copilotPanel._hoveredBubbleSelectedText = bubbleText.selectedText
-                                            console.log("[BubbleText] Bubble became hovered, selected:", bubbleText.selectedText.length)
                                         }
                                     }
                                 }
@@ -3637,8 +3783,6 @@ Item {
                                 onPressed: function(mouse) {
                                     // Read selected text IMMEDIATELY before it can be cleared
                                     var selectedText = isUser ? (bubbleText.visible ? bubbleText.selectedText : "") : bubbleContent.selectedText
-                                    console.log("[BubbleCtxInside] onPressed - isUser:", isUser, "selected:", selectedText.length, "chars")
-                                    console.log("[BubbleCtxInside] Selected text:", selectedText.substring(0, 50))
                                     // Check if there's selected text in user bubble
 
                                     copilotPanel._bubbleMenuText = selectedText.length > 0 ? selectedText : modelData.content
@@ -3649,15 +3793,41 @@ Item {
                                     bubbleCtxMenu.x = Math.min(pos.x, bubbleCtxMenu.parent.width - bubbleCtxMenu.width - 4)
                                     bubbleCtxMenu.y = Math.max(4, pos.y - bubbleCtxMenu.height - 4)
                                     copilotPanel._bubbleMenuVisible = true
-                                    console.log("[BubbleCtxInside] Will copy:", copilotPanel._bubbleMenuText.substring(0, 50))
                                     mouse.accepted = true
                                 }
                             }
 
                         }
 
+                        // Edit button below the user bubble (left of the timestamp, fade on hover)
+                        Rectangle {
+                            id: editMsgBtn
+                            visible: isUser && !isLoading && !copilotPanel.isStreaming
+                            anchors { right: userTimestamp.left; rightMargin: 6; verticalCenter: userTimestamp.verticalCenter }
+                            width: 22; height: 22; radius: 5
+                            color: editMsgMouse.containsMouse
+                                ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.2) : "transparent"
+                            opacity: (bubbleHover.hovered || editMsgMouse.containsMouse) ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 150 } }
+                            Image {
+                                anchors.centerIn: parent; width: 14; height: 14
+                                source: "../img/Win11-dark/actions/16/document-edit.svg"
+                                sourceSize: Qt.size(14, 14); smooth: true; antialiasing: true
+                                opacity: 0.7
+                            }
+                            MouseArea {
+                                id: editMsgMouse
+                                objectName: "editMessageButton"
+                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: copilotPanel.beginEdit(index)
+                            }
+                            ToolTip.visible: editMsgMouse.containsMouse
+                            ToolTip.delay: 600
+                            ToolTip.text: Lang.get("chat.editMessage", copilotPanel.uiLanguage)
+                        }
                         // Timestamp below user bubble (right-aligned, fade on hover)
                         Text {
+                            id: userTimestamp
                             visible: isUser && !isLoading
                             anchors { right: bubbleRect.right; top: bubbleRect.bottom; topMargin: 4 }
                             text: copilotPanel.formatMsgTs(modelData.ts || 0)
@@ -3692,6 +3862,30 @@ Item {
                                     anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                     onClicked: copilotPanel.copyToClipboard(modelData.content)
                                 }
+                            }
+                            // Answer again (only under the last answer, and not while one is being written)
+                            Rectangle {
+                                visible: index === copilotPanel.currentMessages.length - 1 && !copilotPanel.isStreaming && index > 0
+                                width: visible ? 26 : 0; height: 26; radius: 6
+                                color: regenMouse.containsMouse
+                                    ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.2)
+                                    : "transparent"
+                                Behavior on color { ColorAnimation { duration: 100 } }
+                                Image {
+                                    anchors.centerIn: parent; width: 16; height: 16
+                                    source: "../img/Win11-dark/actions/16/view-refresh.svg"
+                                    sourceSize: Qt.size(16, 16); smooth: true; antialiasing: true
+                                    opacity: regenMouse.containsMouse ? 1.0 : 0.5
+                                }
+                                MouseArea {
+                                    id: regenMouse
+                                    objectName: "regenerateButton"
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: copilotPanel.regenerate()
+                                }
+                                ToolTip.visible: regenMouse.containsMouse
+                                ToolTip.delay: 600
+                                ToolTip.text: Lang.get("chat.regenerate", copilotPanel.uiLanguage)
                             }
                             // Timestamp next to copy button (fade on hover)
                             Text {
@@ -3766,7 +3960,7 @@ Item {
                             Text {
                                 anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                                 visible: searchInput.text === ""
-                                text: "Modell suchen..."
+                                text: Lang.get("copilot.searchModel", uiLanguage)
                                 color: copilotPanel.subtextColor
                                 font.pixelSize: UiI.UiScale.px(13)
                             }
@@ -3902,6 +4096,56 @@ Item {
 
             }
 
+            // Short confirmation (for example where an exported chat was saved)
+            Rectangle {
+                id: toastBanner
+                objectName: "toastBanner"
+                z: 102
+                visible: !copilotPanel.showSettings && copilotPanel.toastMessage !== ""
+                anchors { bottom: composerArea.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
+                height: toastText.implicitHeight + 16
+                radius: 8
+                color: Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.16)
+                border.width: 1
+                border.color: Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.5)
+                Text {
+                    id: toastText
+                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 12 }
+                    text: copilotPanel.toastMessage
+                    wrapMode: Text.WrapAnywhere
+                    font.pixelSize: UiI.UiScale.px(12)
+                    color: copilotPanel.textColor
+                }
+            }
+
+            // Shown while a sent message is being edited
+            Rectangle {
+                id: editBanner
+                z: 101
+                visible: !copilotPanel.showSettings && copilotPanel._editIndex >= 0 && copilotPanel.setupProblem === ""
+                anchors { bottom: composerArea.top; bottomMargin: 8; left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
+                height: 30
+                radius: 8
+                color: Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.14)
+                border.width: 1
+                border.color: Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.5)
+                Text {
+                    anchors { left: parent.left; leftMargin: 12; right: cancelEditText.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: Lang.get("chat.editingHint", copilotPanel.uiLanguage)
+                    elide: Text.ElideRight
+                    font.pixelSize: UiI.UiScale.px(12)
+                    color: copilotPanel.textColor
+                }
+                Text {
+                    id: cancelEditText
+                    anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    text: "✕ " + Lang.get("common.cancel", copilotPanel.uiLanguage)
+                    font.pixelSize: UiI.UiScale.px(12)
+                    color: copilotPanel.accentColor
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: copilotPanel.cancelEdit() }
+                }
+            }
+
             // Shown while the assistant is not set up, so nobody types into the void.
             Rectangle {
                 id: setupBanner
@@ -3973,6 +4217,11 @@ Item {
                             }
 
                             Keys.onPressed: function(e) {
+                                if (e.key === Qt.Key_Escape && copilotPanel._editIndex >= 0) {
+                                    e.accepted = true
+                                    copilotPanel.cancelEdit()
+                                    return
+                                }
                                 if (e.key === Qt.Key_Return && !(e.modifiers & Qt.ShiftModifier)) {
                                     e.accepted = true
                                     // not set up: keep the text and let the hint above the input explain why
@@ -4236,6 +4485,43 @@ Item {
                         width: parent.width
                         spacing: 28
 
+                        // ── SYSTEM PROMPT ─────────────────────────────────────
+                        Column {
+                            width: parent.width; spacing: 8
+                            Text {
+                                text: Lang.get("chat.systemPrompt", copilotPanel.uiLanguage)
+                                color: copilotPanel.accentColor
+                                font.pixelSize: UiI.UiScale.px(13); font.weight: Font.Bold
+                            }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: Lang.get("chat.systemPromptHint", copilotPanel.uiLanguage)
+                                color: copilotPanel.subtextColor; font.pixelSize: UiI.UiScale.px(12)
+                            }
+                            Rectangle {
+                                width: parent.width; height: 96; radius: 8
+                                color: copilotPanel.surfaceColor
+                                border.width: 1
+                                border.color: systemPromptEdit.activeFocus ? copilotPanel.accentColor : copilotPanel.borderColor
+                                Flickable {
+                                    anchors { fill: parent; margins: 8 }
+                                    contentHeight: systemPromptEdit.implicitHeight
+                                    clip: true
+                                    TextEdit {
+                                        id: systemPromptEdit
+                                        objectName: "systemPromptEdit"
+                                        width: parent.width
+                                        wrapMode: TextEdit.Wrap
+                                        font.pixelSize: UiI.UiScale.px(13)
+                                        color: copilotPanel.textColor
+                                        selectByMouse: true
+                                        text: copilotPanel.systemPrompt
+                                        onTextChanged: if (text !== copilotPanel.systemPrompt) copilotPanel.systemPrompt = text
+                                    }
+                                }
+                            }
+                        }
+
                         // ── OLLAMA ────────────────────────────────────────────
                         Column {
                             width: parent.width; spacing: 10
@@ -4311,7 +4597,6 @@ Item {
                                             cursorShape: Qt.PointingHandCursor
                                             enabled: !copilotPanel.scanningOllama
                                             onClicked: {
-                                                console.log("[Ollama] Starting network scan...")
                                                 copilotPanel.scanningOllama = true
                                                 copilotPanel.foundOllamaInstances = []
                                                 scanOllamaProc.running = true
@@ -4408,7 +4693,6 @@ Item {
                                                             var urls = copilotPanel.ollamaUrls.slice()
                                                             urls.push(url)
                                                             copilotPanel.ollamaUrls = urls
-                                                            console.log("[Ollama] Added instance:", url)
                                                         }
                                                         // Remove from found list
                                                         var found = copilotPanel.foundOllamaInstances.slice()
@@ -4719,7 +5003,6 @@ Item {
                                             cursorShape: Qt.PointingHandCursor
                                             enabled: !copilotPanel.scanningOpenclaw
                                             onClicked: {
-                                                console.log("[OpenClaw] Starting gateway scan...")
                                                 copilotPanel.scanningOpenclaw = true
                                                 copilotPanel.foundOpenclawInstances = []
                                                 scanOpenclawProc.running = true
@@ -4845,7 +5128,6 @@ Item {
                                                             return i.url !== url
                                                         })
 
-                                                        console.log("[OpenClaw] Gateway added:", url)
                                                     }
                                                 }
                                             }
@@ -5236,10 +5518,10 @@ Item {
                                             font.pixelSize: UiI.UiScale.px(11)
                                             text: {
                                                 var p = modelData.provId
-                                                if (copilotPanel.lastSaveProvider === p && copilotPanel.lastSaveResult === "saving") return "Speichern…"
-                                                if (copilotPanel.lastTestProvider === p && copilotPanel.lastTestResult === "testing") return "Testen…"
-                                                if (copilotPanel._apiTestedOk[p]) return "✓ verifiziert"
-                                                return copilotPanel[modelData.keyProp] !== "" ? "✓ gesetzt" : "○ kein Key"
+                                                if (copilotPanel.lastSaveProvider === p && copilotPanel.lastSaveResult === "saving") return Lang.get("copilot.saving", uiLanguage)
+                                                if (copilotPanel.lastTestProvider === p && copilotPanel.lastTestResult === "testing") return Lang.get("copilot.testing", uiLanguage)
+                                                if (copilotPanel._apiTestedOk[p]) return "✓ " + Lang.get("copilot.verified", uiLanguage)
+                                                return copilotPanel[modelData.keyProp] !== "" ? "✓ " + Lang.get("copilot.keySet", uiLanguage) : "○ " + Lang.get("copilot.keyNone", uiLanguage)
                                             }
                                             color: {
                                                 var p = modelData.provId
@@ -5330,7 +5612,7 @@ Item {
                                                     width: 92; height: 36; radius: 6
                                                     color: Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.15)
                                                     border.color: copilotPanel.accentColor; border.width: 1
-                                                    Text { anchors.centerIn: parent; text: "Speichern"; color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(13) }
+                                                    Text { anchors.centerIn: parent; text: Lang.get("copilot.saveKey", uiLanguage); color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(13) }
                                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: {
                                                         var key = keyEditInput.text.trim()
                                                         if (key === "") return
@@ -5352,7 +5634,7 @@ Item {
                                                     width: visible ? 130 : 0; height: 28; radius: 6
                                                     color: Qt.rgba(0.3, 0.3, 0.3, 0.2)
                                                     border.color: copilotPanel.borderColor; border.width: 1
-                                                    Text { anchors.centerIn: parent; text: "Verbindung testen"; color: copilotPanel.subtextColor; font.pixelSize: UiI.UiScale.px(12) }
+                                                    Text { anchors.centerIn: parent; text: Lang.get("copilot.testConnection", uiLanguage); color: copilotPanel.subtextColor; font.pixelSize: UiI.UiScale.px(12) }
                                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: {
                                                         var key = copilotPanel[modelData.keyProp]
                                                         copilotPanel.lastTestProvider  = modelData.provId
@@ -5384,13 +5666,13 @@ Item {
                                                     text: {
                                                         var p = modelData.provId
                                                         if (copilotPanel.lastSaveProvider === p && copilotPanel.lastSaveResult !== "") {
-                                                            if (copilotPanel.lastSaveResult === "saving") return "Speichern…"
-                                                            if (copilotPanel.lastSaveResult === "ok")     return "✓ Im Schlüsselbund gespeichert"
+                                                            if (copilotPanel.lastSaveResult === "saving") return Lang.get("copilot.saving", uiLanguage)
+                                                            if (copilotPanel.lastSaveResult === "ok")     return "✓ " + Lang.get("copilot.savedInKeychain", uiLanguage)
                                                             return "✗ " + copilotPanel.lastSaveResult.replace(/^error:?/i, "").trim()
                                                         }
                                                         if (copilotPanel.lastTestProvider === p && copilotPanel.lastTestResult !== "") {
-                                                            if (copilotPanel.lastTestResult === "testing") return "Verbinde…"
-                                                            if (copilotPanel.lastTestResult === "ok")      return "✓ API erreichbar, Key gültig"
+                                                            if (copilotPanel.lastTestResult === "testing") return Lang.get("copilot.connecting", uiLanguage)
+                                                            if (copilotPanel.lastTestResult === "ok")      return "✓ " + Lang.get("copilot.apiOk", uiLanguage)
                                                             return "✗ " + copilotPanel.lastTestResult.replace(/^error:?/i, "").trim()
                                                         }
                                                         return ""
@@ -5418,7 +5700,7 @@ Item {
                             Text {
                                 topPadding: 10; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: UiI.UiScale.px(11)
                                 color: copilotPanel.subtextColor
-                                text: "Keys werden im OS-Schlüsselbund gespeichert (via secret-tool / GNOME Keyring / KDE Wallet)."
+                                text: Lang.get("copilot.keyHint", uiLanguage)
                             }
                         }
 
