@@ -1846,6 +1846,7 @@ var strings = {
     "chat.attach.limit": "too many attachments (8 at most)",
     "radio.tab": "Radio",
     "radio.search": "Search stations …",
+    "radio.genre.cliamp": "Cliamp",
     "radio.genre.top": "Popular",
     "radio.genre.fav": "Favourites",
     "radio.loading": "Loading stations …",

@@ -6,6 +6,7 @@ Prints one JSON value. Subcommands:
                          stations as [{id, name, url, codec, bitrate, country, favicon, tags, votes}] (best voted first,
                          one entry per station name, broken streams hidden); answers are cached for ten minutes and an
                          old cached answer is used when the network is down
+  cliamp                 the curated channels of the cliamp project (https://radio.cliamp.stream)
   favorites              the stations the user starred
   favorite-add           reads one station (JSON) from stdin and stars it
   favorite-remove ID     removes a star
@@ -30,6 +31,7 @@ SERVERS = [s for s in (os.environ.get("WDN_RADIO_DIRECTORY"),) if s] or [
     "https://at1.api.radio-browser.info",
     "https://nl1.api.radio-browser.info",
 ]
+CLIAMP_URL = os.environ.get("WDN_RADIO_CLIAMP") or "https://radio.cliamp.stream/stations"
 USER_AGENT = "WinDoesNot-Radio/1.0"
 CACHE_SECONDS = 600
 TIMEOUT = 6
@@ -117,6 +119,39 @@ def search(tag="", name="", country="", order="votes", limit=60):
     return stations[:limit]
 
 
+def cliamp():
+    """The curated channels of the cliamp project (lofi, synthwave, chiptune, NoCopyrightSounds ...): a short fixed list."""
+    cached = cache_dir() / "cliamp.json"
+    if cached.is_file() and time.time() - cached.stat().st_mtime < CACHE_SECONDS:
+        try:
+            return json.loads(cached.read_text())
+        except (OSError, ValueError):
+            pass
+    try:
+        request = urllib.request.Request(CLIAMP_URL, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
+            raw = json.loads(answer.read().decode("utf-8", "replace")).get("stations", [])
+    except (urllib.error.URLError, OSError, ValueError):
+        if cached.is_file():
+            try:
+                return json.loads(cached.read_text())
+            except (OSError, ValueError):
+                pass
+        raise OSError("cliamp radio not reachable")
+    stations = []
+    for entry in raw:
+        station = clean({"stationuuid": "cliamp-" + str(entry.get("id", "")), "name": entry.get("name"), "url_resolved": entry.get("stream"),
+                         "tags": entry.get("genre"), "codec": "MP3"})
+        if station:
+            stations.append(station)
+    try:
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_text(json.dumps(stations))
+    except OSError:
+        pass
+    return stations
+
+
 def favorites():
     try:
         data = json.loads(favorites_file().read_text())
@@ -169,6 +204,8 @@ def main(argv):
         if command == "search":
             out = {"ok": True, "stations": search(option("--tag"), option("--name"), option("--country"),
                                                   option("--order", "votes"), int(option("--limit", "60")))}
+        elif command == "cliamp":
+            out = {"ok": True, "stations": cliamp()}
         elif command == "favorites":
             out = {"ok": True, "stations": favorites()}
         elif command == "favorite-add":

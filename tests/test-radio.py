@@ -33,21 +33,27 @@ class Directory(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         queries.append(self.path)
+        if self.path == '/stations':
+            body = json.dumps({'stations': [{'id': 'lofi', 'name': 'Lofi', 'genre': 'Lofi', 'stream': 'https://radio.example.invalid/lofi/stream'}, {'id': 'x', 'name': 'Ohne Stream', 'genre': 'x'}]}).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body); return
         body = json.dumps(stations).encode()
         self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
 directory = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Directory)
 threading.Thread(target=directory.serve_forever, daemon=True).start()
-denv = dict(env, WDN_RADIO_DIRECTORY=f'http://127.0.0.1:{directory.server_address[1]}')
+denv = dict(env, WDN_RADIO_DIRECTORY=f'http://127.0.0.1:{directory.server_address[1]}', WDN_RADIO_CLIAMP=f'http://127.0.0.1:{directory.server_address[1]}/stations')
 
 def helper(*args, stdin=None, e=denv):
     r = subprocess.run([sys.executable, str(widgets / 'radio_directory.py'), *args], input=stdin, capture_output=True, text=True, timeout=30, env=e)
     return json.loads(r.stdout)
 
+ch = helper('cliamp')['stations']
+check([(c['name'], c['tags'], c['id']) for c in ch] == [('Lofi', 'Lofi', 'cliamp-lofi')], f'cliamp channels: {ch}')
 found = helper('search', '--tag', 'jazz')
 names = [s['name'] for s in found['stations']]
 check(names == ['Jazz FM', 'Rock Radio'], f'dedupe / order / broken filtered: {names}')
 check(found['stations'][0]['url'].endswith('jazz-hd') and found['stations'][0]['codec'] == 'AAC', 'best voted stream of a station kept')
-check('tag=jazz' in queries[0] and 'hidebroken=true' in queries[0], queries[0])
+search_query = [q for q in queries if q.startswith('/json')][0]
+check('tag=jazz' in search_query and 'hidebroken=true' in search_query, search_query)
 directory.shutdown()
 again = helper('search', '--tag', 'jazz')
 check(again['ok'] and [s['name'] for s in again['stations']] == names, 'cached answer used (also with the directory gone)')

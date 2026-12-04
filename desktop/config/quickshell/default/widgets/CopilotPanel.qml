@@ -2969,13 +2969,10 @@ Item {
         id: panelRoot
         anchors.fill: parent
         color: copilotPanel.bgColor
-        border.color: copilotPanel.borderColor
+        // square like the widgets and the media window (the window rule rounds nothing), same edge colour as the widgets
+        border.color: copilotPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
-        // like every window: flat at the top (title bar), rounded at the bottom
-        topLeftRadius: 0
-        topRightRadius: 0
-        bottomLeftRadius: copilotPanel.borderRadius
-        bottomRightRadius: copilotPanel.borderRadius
+        radius: 0
         clip: true
 
         // Global dismiss for input context menu
@@ -3063,7 +3060,6 @@ Item {
             anchors { top: parent.top; left: parent.left; bottom: parent.bottom }
             width: 260
             color: copilotPanel.sidebarColor
-            bottomLeftRadius: copilotPanel.borderRadius
 
             Column {
                 anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 14 }

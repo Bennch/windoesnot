@@ -1535,11 +1535,8 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
         anchors.fill: parent
         color: terminalPanel.bgColor
         border.width: 1
-        border.color: terminalPanel.borderColor
-        topLeftRadius: 0
-        topRightRadius: 0
-        bottomLeftRadius: terminalPanel.borderRadius
-        bottomRightRadius: terminalPanel.borderRadius
+        border.color: terminalPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
+        radius: 0
     }
 
     // ── Header ────────────────────────────────────────────────────────────────

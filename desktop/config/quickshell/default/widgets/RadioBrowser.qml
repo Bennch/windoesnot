@@ -35,7 +35,7 @@ Item {
     property bool dirty: false
 
     readonly property var genres: [
-        { id: "top", tag: "" }, { id: "fav", tag: "" },
+        { id: "top", tag: "" }, { id: "fav", tag: "" }, { id: "cliamp", tag: "" },
         { id: "pop", tag: "pop" }, { id: "rock", tag: "rock" }, { id: "hiphop", tag: "hip hop" },
         { id: "electronic", tag: "electronic" }, { id: "dance", tag: "dance" }, { id: "house", tag: "house" },
         { id: "techno", tag: "techno" }, { id: "chillout", tag: "chillout" }, { id: "lofi", tag: "lofi" },
@@ -50,7 +50,7 @@ Item {
     onActiveChanged: if (active) { loadFavoriteIds(); reload() }
     onGenreChanged: reload()
     onLocalOnlyChanged: reload()
-    onQueryChanged: searchDelay.restart()
+    onQueryChanged: { if (query.trim() !== "" && genre === "cliamp") genre = "top"; searchDelay.restart() }
     Timer { id: searchDelay; interval: 450; onTriggered: radio.reload() }
 
     function tagOf(id) {
@@ -65,9 +65,10 @@ Item {
         loading = true
         var cmd = ["/usr/bin/python3", "-I", directoryScript]
         if (genre === "fav" && query.trim() === "") cmd.push("favorites")
+        else if (genre === "cliamp") cmd.push("cliamp")
         else {
             cmd = cmd.concat(["search", "--limit", "80"])
-            if (genre !== "fav" && tagOf(genre) !== "") cmd = cmd.concat(["--tag", tagOf(genre)])
+            if (genre !== "fav" && genre !== "cliamp" && tagOf(genre) !== "") cmd = cmd.concat(["--tag", tagOf(genre)])
             if (query.trim() !== "") cmd = cmd.concat(["--name", query.trim()])
             if (localOnly && country !== "") cmd = cmd.concat(["--country", country])
         }
