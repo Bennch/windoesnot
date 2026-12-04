@@ -1536,8 +1536,8 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
         color: terminalPanel.bgColor
         border.width: 1
         border.color: terminalPanel.borderColor
-        topLeftRadius: terminalPanel.borderRadius
-        topRightRadius: terminalPanel.borderRadius
+        topLeftRadius: 0
+        topRightRadius: 0
         bottomLeftRadius: terminalPanel.borderRadius
         bottomRightRadius: terminalPanel.borderRadius
     }

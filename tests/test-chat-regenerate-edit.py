@@ -8,6 +8,7 @@ root = Path(__file__).resolve().parents[1]
 base = root / 'desktop/config/quickshell/default'
 (root / 'build').mkdir(exist_ok=True)
 requests = []
+raw_requests = []
 
 class Fake(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -16,6 +17,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
+        raw_requests.append(data)
         requests.append([m.get('content', '')[:40] for m in data.get('messages', [])] + [len(json.dumps(data))])
         self.send_response(200); self.send_header('Content-Type', 'application/x-ndjson'); self.end_headers()
         n = len(requests)
@@ -33,6 +35,10 @@ with tempfile.TemporaryDirectory(prefix='wdn-chat-e2e-', dir=root / 'build') as 
     (profile / 'img').symlink_to(base / 'img')
     runtime = d / 'run'; runtime.mkdir(mode=0o700)
     big = 'x' * 300000
+    (d / 'notiz.txt').write_text('Geheimzahl 4711\n')
+    import base64
+    (d / 'bild.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))
+    (d / 'programm.bin').write_bytes(b'\x00\x01\x02binary')
     cfg = d / '.config/quickshell/copilot'; cfg.mkdir(parents=True)
     (cfg / 'config.json').write_text(json.dumps({'ollamaUrls': [f'http://127.0.0.1:{port}'], 'openclawUrls': [], 'systemPrompt': 'Antworte kurz.'}))
     (profile / 'shell.qml').write_text('''import Quickshell
@@ -58,7 +64,10 @@ ShellRoot { Window { id: win; visible: true; width: 900; height: 640; color: "#2
   } }
   Timer { interval: 20500; running: true; onTriggered: l.item.exportSession(l.item.activeSessionId) }
   Timer { interval: 22500; running: true; onTriggered: { console.log("TOAST=" + l.item.toastMessage) } }
-  Timer { interval: 23500; running: true; onTriggered: { console.log("E=" + l.item.currentMessages.length + ":" + (l.item.currentMessages[l.item.currentMessages.length - 1].content.indexOf("Antwort") === 0)); Qt.quit() } }
+  Timer { interval: 24000; running: true; onTriggered: l.item.addAttachmentPaths(["file://''' + str(d) + '''/notiz.txt", "file://''' + str(d) + '''/bild.png", "file://''' + str(d) + '''/programm.bin"]) }
+  Timer { interval: 26500; running: true; onTriggered: { console.log("ATT=" + l.item.attachments.map(function(a) { return a.name + ":" + a.kind }).join(",") + "|" + l.item.toastMessage.replace(/\\n/g, " / ")); l.item.sendMessage("Was steht drin?") } }
+  Timer { interval: 29500; running: true; onTriggered: { var m = l.item.currentMessages; console.log("AFTER=" + m[m.length - 2].files.length + ":" + l.item.attachments.length); l.item.regenerate() } }
+  Timer { interval: 32500; running: true; onTriggered: { console.log("E=" + l.item.currentMessages.length + ":" + (l.item.currentMessages[l.item.currentMessages.length - 1].content.indexOf("Antwort") === 0)); Qt.quit() } }
 } }
 ''')
     env = {'PATH': os.environ['PATH'], 'HOME': temp, 'XDG_CONFIG_HOME': temp + '/.config', 'XDG_CACHE_HOME': temp + '/cache', 'XDG_RUNTIME_DIR': str(runtime),
@@ -66,7 +75,7 @@ ShellRoot { Window { id: win; visible: true; width: 900; height: 640; color: "#2
            'HYPRLAND_INSTANCE_SIGNATURE': 'regression-isolated', 'LANG': 'C.UTF-8', 'no_proxy': '127.0.0.1'}
     p = subprocess.Popen(['quickshell', '--no-color', '--path', str(profile / 'shell.qml')], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
-        out = p.communicate(timeout=50)[0]
+        out = p.communicate(timeout=70)[0]
     except subprocess.TimeoutExpired:
         os.killpg(p.pid, signal.SIGTERM); out = p.communicate()[0]
     got = {l.split('=', 1)[0].strip().split()[-1]: l.split('=', 1)[1] for l in out.splitlines() if l.strip().split(' ')[-1][:2] in ('A=', 'B=', 'C=', 'D=', 'E=') or '=' in l.split(' ')[-1][:6]}
@@ -83,7 +92,14 @@ ShellRoot { Window { id: win; visible: true; width: 900; height: 640; color: "#2
     assert lines.get('TOAST', '').startswith('Saved:') or lines.get('TOAST', '').startswith('Gespeichert:'), lines
     renamed = [f for f in Path(temp).rglob('chats/*.json') if json.loads(f.read_text()).get('title') == 'Mein Test-Chat']
     assert renamed, 'rename not written to the chat file'
-    assert lines.get('E', '').startswith('122:true'), (lines, out[-1200:])                   # the 300 KB message was sent and answered
+    assert lines.get('ATT', '').startswith('notiz.txt:text,bild.png:image|') and 'programm.bin' in lines.get('ATT', ''), lines
+    assert lines.get('AFTER') == '2:0', lines                                  # files stored with the message, pending list emptied
+    with_files = [r for r in raw_requests if r['messages'] and 'Was steht drin?' in r['messages'][-1]['content']]
+    assert len(with_files) == 2, 'sent once, regenerate sent again with the files'
+    last = with_files[0]['messages'][-1]
+    assert 'Geheimzahl 4711' in last['content'] and len(last.get('images', [])) == 1, last      # text inlined, image alongside (Ollama format)
+    assert with_files[1]['messages'][-1].get('images'), 'regenerate dropped the image'
+    assert lines.get('E', '').startswith('124:true'), (lines, out[-1200:])                   # the 300 KB message was sent and answered
     assert requests[0][:2] == ['Antworte kurz.', 'Hallo'] and len(requests[0]) == 3, requests     # the system prompt goes first
     assert requests[1][:2] == ['Antworte kurz.', 'Hallo'] and len(requests[1]) == 3, requests     # regenerate sent only the question
     assert requests[-1][-1] > 300000, requests[-1]

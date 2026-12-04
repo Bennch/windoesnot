@@ -1,6 +1,7 @@
 import Quickshell
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Effects
 import Quickshell.Io
 import org.kde.syntaxhighlighting
@@ -102,15 +103,18 @@ Item {
     property var sessions: []
     property string activeSessionId: ""
     property var currentMessages: []
-    // The chat list: all chats of all providers (opening one switches to its provider and model), narrowed by the search box
+    // The chat list: the chats of the selected provider, narrowed by the search box
     property string sessionQuery: ""
     readonly property var filteredSessions: {
         var q = sessionQuery.trim().toLowerCase()
-        return q === "" ? sessions : sessions.filter(function(s) { return (s.title || "").toLowerCase().indexOf(q) >= 0 })
+        return sessions.filter(function(s) {
+            return s.provider === activeProvider && (q === "" || (s.title || "").toLowerCase().indexOf(q) >= 0)
+        })
     }
     property string renamingId: ""
     property string toastMessage: ""      // short confirmation above the input (export done ...)
-    Timer { interval: 5000; running: copilotPanel.toastMessage !== ""; onTriggered: copilotPanel.toastMessage = "" }
+    Timer { id: toastTimer; interval: 5000; onTriggered: copilotPanel.toastMessage = "" }
+    onToastMessageChanged: if (toastMessage !== "") toastTimer.restart()    // every new message gets its full time
     property string _renameJson: "{}"
     property string _exportId: ""
 
@@ -158,6 +162,47 @@ Item {
     property string _clipboardText: ""
     property bool   _bubbleMenuVisible: false
     property string _bubbleMenuText: ""
+    // Files attached to the message being written: [{name, kind: "text" | "image", mime, text | data (base64)}]
+    property var attachments: []
+    property var _attachQueue: []
+    property string _attachJson: "{}"
+    readonly property int maxAttachments: 8
+
+    function addAttachmentPaths(paths) {
+        var list = []
+        for (var i = 0; i < paths.length; i++) {
+            var u = paths[i].toString()
+            if (u !== "") list.push(u)
+        }
+        if (list.length === 0) return
+        if (attachProc.running) { _attachQueue = _attachQueue.concat(list); return }
+        _attachJson = JSON.stringify({ paths: list })
+        attachProc.running = true
+    }
+    function removeAttachment(i) {
+        var a = attachments.slice()
+        a.splice(i, 1)
+        attachments = a
+    }
+    // What goes over the wire: text files become part of the message text, images travel alongside
+    function wireMessages(list, withImages) {
+        return list.map(function(m) {
+            var files = m.files || []
+            if (m.role !== "user" || files.length === 0) return { role: m.role, content: m.content }
+            var text = m.content
+            var images = []
+            for (var i = 0; i < files.length; i++) {
+                var f = files[i]
+                if (f.kind === "text") text += "\n\n--- " + f.name + " ---\n" + f.text + "\n--- /" + f.name + " ---"
+                else if (withImages) images.push({ mime: f.mime, data: f.data })
+                else text += "\n\n[" + f.name + "]"
+            }
+            var out = { role: "user", content: text }
+            if (images.length > 0) out.images = images
+            return out
+        })
+    }
+
     property int _editIndex: -1     // index of the user message being edited (-1: none); the chat is cut there when the edit is sent
     property string _bubbleMenuFull: ""          // the whole message, offered as a second entry when only a part is marked
     property int    _hoveredBubbleIndex: -1
@@ -638,7 +683,9 @@ Item {
         usageLimitError = ""
         limitProbeProc.command = ["python3", "-c",
             "import json, subprocess, sys, tempfile, os\n" +
-            "provider, model, api_key = sys.argv[1:4]\n" +
+            copilotPanel._curlCfgPy +
+            "provider, model = sys.argv[1:3]\n" +
+            "api_key = os.environ.get('WDN_API_KEY', '')\n" +
             "if provider == 'claude':\n" +
             "    url = 'https://api.anthropic.com/v1/messages'\n" +
             "    headers = [('content-type','application/json'), ('x-api-key', api_key), ('anthropic-version','2023-06-01')]\n" +
@@ -666,9 +713,8 @@ Item {
             "json.dump(body, tf)\n" +
             "tf.close()\n" +
             "body_path = tf.name + '.out'\n" +
-            "cmd = ['curl', '-sS', '-D', '-', '-o', body_path, '-X', 'POST', url, '--max-time', '12']\n" +
-            "for k, v in headers:\n" +
-            "    cmd += ['-H', f'{k}: {v}']\n" +
+            "cfg_path = curl_cfg([f'{k}: {v}' for k, v in headers])\n" +
+            "cmd = ['curl', '-sS', '-D', '-', '-o', body_path, '-X', 'POST', url, '--max-time', '12', '-K', cfg_path]\n" +
             "cmd += ['--data-binary', '@' + tf.name, '-w', '\\nSTATUS:%{http_code}']\n" +
             "result = {'status': 0}\n" +
             "try:\n" +
@@ -733,11 +779,15 @@ Item {
             "    try:\n" +
             "        os.unlink(body_path)\n" +
             "    except:\n" +
+            "        pass\n" +
+            "    try:\n" +
+            "        os.unlink(cfg_path)\n" +
+            "    except:\n" +
             "        pass\n",
             activeProvider,
-            activeModel,
-            currentApiKey()
+            activeModel
         ]
+        limitProbeProc.environment = ({ "WDN_API_KEY": currentApiKey() })
         limitProbeProc.running = true
     }
 
@@ -788,8 +838,9 @@ Item {
         }
     }
 
-    function sendMessage(userText) {
-        if (userText.trim() === "") return
+    function sendMessage(userText, filesArg) {
+        var files = filesArg !== undefined ? filesArg : attachments
+        if (userText.trim() === "" && files.length === 0) return
         if (isStreaming) return
         if (activeModel === "") { statusMessage = Lang.get("copilot.noModel", uiLanguage); return }
         if (activeProvider !== "ollama" && activeProvider !== "openclaw" && currentApiKey() === "") {
@@ -810,8 +861,11 @@ Item {
 
         // Append user message + empty assistant placeholder
         var _now = Date.now()
+        var userMessage = { role: "user", content: userText, ts: _now }
+        if (files.length > 0) userMessage.files = files
+        attachments = []
         var newMessages = currentMessages.concat([
-            { role: "user", content: userText, ts: _now },
+            userMessage,
             { role: "assistant", content: "", ts: _now }
         ])
         currentMessages = newMessages
@@ -857,7 +911,8 @@ Item {
         // The system prompt goes with plain chats only (the tool executor and OpenClaw bring their own instructions)
         var useSystem = systemPrompt.trim() !== "" && activeProvider !== "openclaw" &&
                         !(toolsEnabled && (activeProvider === "ollama" || activeProvider === "nvidia" || activeProvider === "claude" || activeProvider === "openai"))
-        _chatMessagesJson = JSON.stringify((useSystem ? [{ role: "system", content: systemPrompt.trim() }] : []).concat(currentMessages.slice(0, -1)))  // exclude the empty assistant placeholder
+        _chatMessagesJson = JSON.stringify((useSystem ? [{ role: "system", content: systemPrompt.trim() }] : []).concat(
+            wireMessages(currentMessages.slice(0, -1), !(toolsEnabled || activeProvider === "openclaw"))))  // exclude the empty assistant placeholder
         _chatUserMessage = userText
 
         // Use tool executor if tools are enabled
@@ -899,21 +954,24 @@ Item {
         var i = currentMessages.length - 1
         if (i < 1 || currentMessages[i].role !== "assistant" || currentMessages[i - 1].role !== "user") return
         var question = currentMessages[i - 1].content
+        var files = currentMessages[i - 1].files || []
         currentMessages = currentMessages.slice(0, i - 1)
         liveToolCalls = []
         executedToolCalls = []
-        sendMessage(question)
+        sendMessage(question, files)
     }
     // Edit a sent message: its text goes back into the input; nothing is lost until the edit is actually sent
     function beginEdit(index) {
         if (isStreaming || index < 0 || index >= currentMessages.length || currentMessages[index].role !== "user") return
         _editIndex = index
+        attachments = currentMessages[index].files || []
         inputEdit.text = currentMessages[index].content
         inputEdit.forceActiveFocus()
         inputEdit.cursorPosition = inputEdit.text.length
     }
     function cancelEdit() {
         _editIndex = -1
+        attachments = []
         inputEdit.text = ""
     }
 
@@ -1628,19 +1686,40 @@ Item {
     property string _fetchProvider: ""
     property string _fetchApiKey: ""
 
+    // Python snippet for the scripts below: headers (they carry API keys) go into a private curl config file, not onto the command line
+    readonly property string _curlCfgPy:
+        "def curl_cfg(hdrs):\n" +
+        "    import tempfile\n" +
+        "    f = tempfile.NamedTemporaryFile(mode='w', suffix='.curl', delete=False)\n" +
+        "    for h in hdrs:\n" +
+        "        f.write('header = \"' + h.replace('\\\\', '\\\\\\\\').replace('\"', '\\\\\"') + '\"\\n')\n" +
+        "    f.close()\n" +
+        "    return f.name\n"
+
     // Streaming via curl -N (no buffering) + subprocess for true real-time output
     Process {
         id: chatProc
         command: ["python3", "-c",
             "import sys, json, os, subprocess, tempfile\n" +
+            copilotPanel._curlCfgPy +
             "provider = sys.argv[1]\n" +
             "model    = sys.argv[2]\n" +
-            "api_key  = sys.argv[3]\n" +
+            "api_key  = os.environ.get('WDN_API_KEY', '')\n" +
             "url      = sys.argv[4]\n" +
             "messages = json.loads(sys.stdin.read())\n" +
             "system_text = '\\n\\n'.join(m.get('content', '') for m in messages if m.get('role') == 'system').strip()\n" +
             "messages = [m for m in messages if m.get('role') != 'system']\n" +
-            "msgs = [{'role': m['role'], 'content': m.get('content', '')} for m in messages]\n" +
+            "def one(m):\n" +
+            "    imgs = m.get('images') or []\n" +
+            "    text = m.get('content', '')\n" +
+            "    if not imgs or m['role'] != 'user':\n" +
+            "        return {'role': m['role'], 'content': text}\n" +
+            "    if provider == 'ollama':\n" +
+            "        return {'role': 'user', 'content': text, 'images': [i['data'] for i in imgs]}\n" +
+            "    if provider == 'claude':\n" +
+            "        return {'role': 'user', 'content': [{'type': 'image', 'source': {'type': 'base64', 'media_type': i['mime'], 'data': i['data']}} for i in imgs] + [{'type': 'text', 'text': text or ' '}]}\n" +
+            "    return {'role': 'user', 'content': [{'type': 'text', 'text': text or ' '}] + [{'type': 'image_url', 'image_url': {'url': 'data:' + i['mime'] + ';base64,' + i['data']}} for i in imgs]}\n" +
+            "msgs = [one(m) for m in messages]\n" +
             "if provider in ('ollama', 'openai', 'perplexity', 'nvidia') and system_text:\n" +
             "    msgs = [{'role': 'system', 'content': system_text}] + msgs\n" +
             "if provider == 'ollama':\n" +
@@ -1654,7 +1733,8 @@ Item {
             "    contents = []\n" +
             "    for m in messages:\n" +
             "        role = 'model' if m['role'] == 'assistant' else 'user'\n" +
-            "        contents.append({'role': role, 'parts': [{'text': m['content']}]})\n" +
+            "        parts = [{'text': m['content']}] + [{'inline_data': {'mime_type': i['mime'], 'data': i['data']}} for i in (m.get('images') or [])]\n" +
+            "        contents.append({'role': role, 'parts': parts})\n" +
             "    body = {'contents': contents, 'generationConfig': {'maxOutputTokens': 4096}}\n" +
             "    if system_text: body['systemInstruction'] = {'parts': [{'text': system_text}]}\n" +
             "    hdrs = [('Content-Type','application/json')]\n" +
@@ -1663,8 +1743,8 @@ Item {
             "    hdrs = [('Content-Type','application/json'),('Authorization','Bearer '+api_key)]\n" +
             "tf = tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False)\n" +
             "json.dump(body, tf); tf.close()\n" +
-            "hdr_args = [a for h in hdrs for a in ['-H', h[0]+': '+h[1]]]\n" +
-            "cmd = ['curl','-sS','-N','--max-time','1800','-X','POST',url]+hdr_args+['--data-binary','@'+tf.name]\n" +
+            "cfg_path = curl_cfg([h[0]+': '+h[1] for h in hdrs])\n" +
+            "cmd = ['curl','-sS','-N','--max-time','1800','-X','POST',url,'-K',cfg_path,'--data-binary','@'+tf.name]\n" +
             "print('DEBUG: provider='+provider+' model='+model+' url='+url, file=sys.stderr, flush=True)\n" +
             "err_file = tempfile.NamedTemporaryFile(mode='w+', suffix='.err', delete=False)\n" +
             "err_path = err_file.name; err_file.close()\n" +
@@ -1723,13 +1803,16 @@ Item {
             "finally:\n" +
             "    try: os.unlink(tf.name)\n" +
             "    except: pass\n" +
+            "    try: os.unlink(cfg_path)\n" +
+            "    except: pass\n" +
             "    try: os.unlink(err_path)\n" +
             "    except: pass\n",
             copilotPanel._chatProvider,
             copilotPanel._chatModel,
-            copilotPanel._chatApiKey,
+            "-",   // the key is in the environment (WDN_API_KEY), not on the command line
             copilotPanel._chatUrl
         ]
+        environment: ({ "WDN_API_KEY": copilotPanel._chatApiKey })
         // The conversation goes in through stdin: one command-line argument is limited to about 128 KB, long chats did not fit
         stdinEnabled: true
         onStarted: { write(copilotPanel._chatMessagesJson); stdinEnabled = false }
@@ -1941,9 +2024,9 @@ Item {
             "    sys.path.insert(0, (__import__('os').path.expanduser('~/.config/quickshell/default/tools')))\n" +
             "    from ollama_tool_executor import OllamaToolExecutor\n" +
             "    model = sys.argv[1]\n" +
-            "    messages = json.loads(sys.stdin.read())\n" +
+            "    messages = [{k: v for k, v in m.items() if k != 'images'} for m in json.loads(sys.stdin.read())]\n" +
             "    api_url = sys.argv[3]\n" +
-            "    api_key = sys.argv[4]\n" +
+            "    api_key = __import__('os').environ.get('WDN_API_KEY', '')\n" +
             "    language = sys.argv[5]\n" +
             "    executor = OllamaToolExecutor(model=model, api_url=api_url, api_key=api_key)\n" +
             "    result = executor.run(messages=messages, language=language)\n" +
@@ -1954,9 +2037,10 @@ Item {
             copilotPanel._chatModel,
             "-",   // placeholder: the conversation comes in through stdin (argument size limit)
             copilotPanel._chatUrl,
-            copilotPanel._chatApiKey,
+            "-",   // the key is in the environment (WDN_API_KEY)
             copilotPanel.uiLanguage
         ]
+        environment: ({ "WDN_API_KEY": copilotPanel._chatApiKey })
         stdinEnabled: true
         onStarted: { write(copilotPanel._chatMessagesJson); stdinEnabled = false }
         onExited: stdinEnabled = true   // open again for the next run
@@ -2160,6 +2244,88 @@ Item {
         running: false
     }
 
+    // Reads attached files (text up to 400 KB, images up to 6 MB) and hands them back as JSON
+    Process {
+        id: attachProc
+        command: ["python3", "-c",
+            "import sys, json, os, base64, mimetypes, urllib.parse\n" +
+            "IMAGES = ('image/png', 'image/jpeg', 'image/webp', 'image/gif')\n" +
+            "out = []\n" +
+            "for raw in json.loads(sys.stdin.read())['paths']:\n" +
+            "    path = urllib.parse.unquote(raw[7:]) if raw.startswith('file://') else raw\n" +
+            "    name = os.path.basename(path)\n" +
+            "    try:\n" +
+            "        size = os.path.getsize(path)\n" +
+            "        mime = mimetypes.guess_type(path)[0] or ''\n" +
+            "        if mime in IMAGES:\n" +
+            "            if size > 6 * 1024 * 1024: out.append({'name': name, 'error': 'big'}); continue\n" +
+            "            out.append({'name': name, 'kind': 'image', 'mime': mime, 'data': base64.b64encode(open(path, 'rb').read()).decode()})\n" +
+            "        else:\n" +
+            "            data = open(path, 'rb').read(400 * 1024 + 1)\n" +
+            "            if len(data) > 400 * 1024: out.append({'name': name, 'error': 'big'}); continue\n" +
+            "            if b'\\x00' in data[:8192]: out.append({'name': name, 'error': 'binary'}); continue\n" +
+            "            out.append({'name': name, 'kind': 'text', 'mime': 'text/plain', 'text': data.decode('utf-8', 'replace')})\n" +
+            "    except OSError:\n" +
+            "        out.append({'name': name, 'error': 'read'})\n" +
+            "print(json.dumps(out))\n"
+        ]
+        stdinEnabled: true
+        onStarted: { write(copilotPanel._attachJson); stdinEnabled = false }
+        onExited: {
+            stdinEnabled = true
+            if (copilotPanel._attachQueue.length > 0) {
+                var next = copilotPanel._attachQueue
+                copilotPanel._attachQueue = []
+                copilotPanel.addAttachmentPaths(next)
+            }
+        }
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var list = JSON.parse(text.trim())
+                    var have = copilotPanel.attachments.slice()
+                    var problems = []
+                    for (var i = 0; i < list.length; i++) {
+                        if (list[i].error) problems.push(list[i].name + ": " + Lang.get("chat.attach." + list[i].error, copilotPanel.uiLanguage))
+                        else if (have.length >= copilotPanel.maxAttachments) problems.push(list[i].name + ": " + Lang.get("chat.attach.limit", copilotPanel.uiLanguage))
+                        else have.push(list[i])
+                    }
+                    copilotPanel.attachments = have
+                    if (problems.length > 0) copilotPanel.toastMessage = problems.join("\n")
+                } catch (e) {}
+            }
+        }
+    }
+
+    // Pastes an image from the clipboard (screenshot) as a file; prints its path, or nothing when the clipboard holds no image
+    Process {
+        id: pasteImageProc
+        command: ["python3", "-c",
+            "import subprocess, os, time\n" +
+            "try:\n" +
+            "    types = subprocess.run(['wl-paste', '--list-types'], capture_output=True, text=True, timeout=3).stdout.split()\n" +
+            "    kind = next((t for t in types if t in ('image/png', 'image/jpeg', 'image/webp')), '')\n" +
+            "    if kind:\n" +
+            "        data = subprocess.run(['wl-paste', '--type', kind], capture_output=True, timeout=5).stdout\n" +
+            "        folder = os.path.expanduser('~/.cache/windoesnot/chat-attach')\n" +
+            "        os.makedirs(folder, exist_ok=True)\n" +
+            "        path = os.path.join(folder, time.strftime('%Y%m%d-%H%M%S') + '.' + kind.split('/')[1].replace('jpeg', 'jpg'))\n" +
+            "        open(path, 'wb').write(data)\n" +
+            "        print(path)\n" +
+            "except Exception:\n" +
+            "    pass\n"
+        ]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var path = text.trim()
+                if (path !== "") copilotPanel.addAttachmentPaths(["file://" + path])
+                else inputEdit.paste()
+            }
+        }
+    }
+
     // Rename: only the title in the chat's file changes (atomically)
     Process {
         id: renameSessionProc
@@ -2290,9 +2456,9 @@ Item {
     Process {
         id: fetchApiModelsProc
         command: ["python3", "-c",
-            "import sys, json, urllib.request\n" +
+            "import sys, os, json, urllib.request\n" +
             "provider = sys.argv[1]\n" +
-            "api_key  = sys.argv[2]\n" +
+            "api_key  = os.environ.get('WDN_API_KEY', '')\n" +
             "if provider == 'claude':\n" +
             "    url = 'https://api.anthropic.com/v1/models'\n" +
             "    req = urllib.request.Request(url, headers={'x-api-key': api_key, 'anthropic-version': '2023-06-01'})\n" +
@@ -2343,9 +2509,9 @@ Item {
             "except Exception as e:\n" +
             "    print(json.dumps({'provider': provider, 'models': [], 'error': str(e)}))\n" +
             "sys.stdout.flush()\n",
-            copilotPanel._fetchProvider,
-            copilotPanel._fetchApiKey
+            copilotPanel._fetchProvider
         ]
+        environment: ({ "WDN_API_KEY": copilotPanel._fetchApiKey })
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -2642,18 +2808,18 @@ Item {
     Process {
         id: testKeyProc
         command: ["python3", "-c",
-            "import sys, subprocess, json\n" +
+            "import sys, os, subprocess, json\n" +
+            copilotPanel._curlCfgPy +
             "url    = sys.argv[1]\n" +
-            "header = sys.argv[2]\n" +
-            "extra  = sys.argv[3]\n" +
-            "body   = sys.argv[4]\n" +
+            "header = os.environ.get('WDN_TEST_HEADER', '')\n" +
+            "extra  = os.environ.get('WDN_TEST_EXTRA', '')\n" +
+            "body   = sys.argv[2]\n" +
+            "cfg    = curl_cfg([h for h in (header, extra) if h])\n" +
             "def err_msg(raw):\n" +
             "    try: return json.loads(raw).get('error',{}).get('message', raw)\n" +
             "    except: return (raw or 'HTTP-Fehler')[:120]\n" +
             "if body:\n" +
-            "    cmd = ['curl', '-s', '--max-time', '8', '-w', '\\n%{http_code}', '-X', 'POST', url]\n" +
-            "    if header: cmd += ['-H', header]\n" +
-            "    if extra:  cmd += ['-H', extra]\n" +
+            "    cmd = ['curl', '-s', '--max-time', '8', '-w', '\\n%{http_code}', '-X', 'POST', url, '-K', cfg]\n" +
             "    cmd += ['-H', 'Content-Type: application/json', '-d', body]\n" +
             "    r = subprocess.run(cmd, capture_output=True, text=True)\n" +
             "    parts = r.stdout.strip().rsplit('\\n', 1)\n" +
@@ -2663,20 +2829,19 @@ Item {
             "    else:\n" +
             "        print('ok')\n" +
             "else:\n" +
-            "    cmd = ['curl', '-sf', '--max-time', '8', url]\n" +
-            "    if header: cmd += ['-H', header]\n" +
-            "    if extra:  cmd += ['-H', extra]\n" +
+            "    cmd = ['curl', '-sf', '--max-time', '8', url, '-K', cfg]\n" +
             "    r = subprocess.run(cmd, capture_output=True, text=True)\n" +
             "    if r.returncode == 0:\n" +
             "        print('ok')\n" +
             "    else:\n" +
             "        print('error:' + err_msg(r.stderr.strip() or r.stdout.strip()))\n" +
+            "try: os.unlink(cfg)\n" +
+            "except: pass\n" +
             "sys.stdout.flush()\n",
             copilotPanel._testApiUrl,
-            copilotPanel._testApiHeader,
-            copilotPanel._testApiExtra,
             copilotPanel._testApiBody
         ]
+        environment: ({ "WDN_TEST_HEADER": copilotPanel._testApiHeader, "WDN_TEST_EXTRA": copilotPanel._testApiExtra })
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -2806,8 +2971,9 @@ Item {
         color: copilotPanel.bgColor
         border.color: copilotPanel.borderColor
         border.width: 1
-        topLeftRadius: copilotPanel.borderRadius
-        topRightRadius: copilotPanel.borderRadius
+        // like every window: flat at the top (title bar), rounded at the bottom
+        topLeftRadius: 0
+        topRightRadius: 0
         bottomLeftRadius: copilotPanel.borderRadius
         bottomRightRadius: copilotPanel.borderRadius
         clip: true
@@ -2897,7 +3063,7 @@ Item {
             anchors { top: parent.top; left: parent.left; bottom: parent.bottom }
             width: 260
             color: copilotPanel.sidebarColor
-            topLeftRadius: copilotPanel.borderRadius
+            bottomLeftRadius: copilotPanel.borderRadius
 
             Column {
                 anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 14 }
@@ -3725,7 +3891,8 @@ Item {
                                 id: bubbleText
                                 visible: isUser && !isLoading
                                 anchors { top: parent.top; left: parent.left; right: parent.right; margins: 14 }
-                                text: isUser ? modelData.content : ""
+                                text: isUser ? modelData.content + (modelData.files && modelData.files.length > 0
+                                        ? (modelData.content !== "" ? "\n\n" : "") + modelData.files.map(function(f) { return "📎 " + f.name }).join("\n") : "") : ""
                                 textFormat: TextEdit.PlainText
                                 wrapMode: TextEdit.Wrap
                                 font.pixelSize: UiI.UiScale.px(15)
@@ -4096,6 +4263,21 @@ Item {
 
             }
 
+            FileDialog {
+                id: attachDialog
+                title: Lang.get("chat.attach", copilotPanel.uiLanguage)
+                fileMode: FileDialog.OpenFiles
+                onAccepted: copilotPanel.addAttachmentPaths(selectedFiles)
+            }
+            // Files dropped anywhere on the chat are attached
+            DropArea {
+                anchors.fill: parent
+                z: 90
+                onDropped: function(drop) {
+                    if (drop.hasUrls) copilotPanel.addAttachmentPaths(drop.urls)
+                }
+            }
+
             // Short confirmation (for example where an exported chat was saved)
             Rectangle {
                 id: toastBanner
@@ -4170,13 +4352,61 @@ Item {
                 id: composerArea
                 z: 100
                 anchors { bottom: parent.bottom; left: parent.left; right: parent.right; bottomMargin: 14; leftMargin: 16; rightMargin: 16 }
-                height: inputArea.height + ((usageBelowInput.visible ? usageBelowInput.height + 6 : 0))
+                height: attachRow.height + inputArea.height + ((usageBelowInput.visible ? usageBelowInput.height + 6 : 0))
                 visible: !copilotPanel.showSettings
+
+                // ── ATTACHMENTS (files waiting to be sent with the next message) ─
+                Flow {
+                    id: attachRow
+                    objectName: "attachRow"
+                    visible: copilotPanel.attachments.length > 0
+                    anchors { top: parent.top; left: parent.left; right: parent.right }
+                    height: visible ? implicitHeight + 8 : 0
+                    spacing: 6
+                    Repeater {
+                        model: copilotPanel.attachments
+                        Rectangle {
+                            height: 30; radius: 8
+                            width: chipRow.implicitWidth + 16
+                            color: Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.14)
+                            border.width: 1
+                            border.color: Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.45)
+                            Row {
+                                id: chipRow
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Image {
+                                    visible: modelData.kind === "image"
+                                    width: visible ? 20 : 0; height: 20; anchors.verticalCenter: parent.verticalCenter
+                                    fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                    source: modelData.kind === "image" ? "data:" + modelData.mime + ";base64," + modelData.data : ""
+                                    sourceSize: Qt.size(40, 40)
+                                }
+                                Image {
+                                    visible: modelData.kind !== "image"
+                                    width: visible ? 14 : 0; height: 14; anchors.verticalCenter: parent.verticalCenter
+                                    source: "../img/Win11-dark/actions/16/mail-attachment.svg"; sourceSize: Qt.size(14, 14)
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, 180)
+                                    text: modelData.name; elide: Text.ElideMiddle
+                                    font.pixelSize: UiI.UiScale.px(12); color: copilotPanel.textColor
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "✕"; font.pixelSize: UiI.UiScale.px(11); color: copilotPanel.subtextColor
+                                    MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: copilotPanel.removeAttachment(index) }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // ── INPUT BAR ──────────────────────────────────────────────────
                 Item {
                     id: inputArea
-                    anchors { top: parent.top; left: parent.left; right: parent.right }
+                    anchors { top: attachRow.bottom; left: parent.left; right: parent.right }
                     height: Math.max(52, inputEdit.implicitHeight + 20)
 
                     Rectangle {
@@ -4188,6 +4418,31 @@ Item {
                             : copilotPanel.borderColor
                         Behavior on border.color { ColorAnimation { duration: 150 } }
 
+                        // Attach files (also: drop them on the window, or paste a screenshot with Ctrl+V)
+                        Item {
+                            id: attachBtn
+                            objectName: "attachButton"
+                            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                            width: 30; height: 30
+                            Rectangle {
+                                anchors.fill: parent; radius: 8
+                                color: attachMouse.containsMouse ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.2) : "transparent"
+                            }
+                            Image {
+                                anchors.centerIn: parent; width: 16; height: 16
+                                source: "../img/Win11-dark/actions/16/mail-attachment.svg"; sourceSize: Qt.size(16, 16)
+                                opacity: attachMouse.containsMouse ? 1.0 : 0.6
+                            }
+                            MouseArea {
+                                id: attachMouse
+                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: attachDialog.open()
+                            }
+                            ToolTip.visible: attachMouse.containsMouse
+                            ToolTip.delay: 600
+                            ToolTip.text: Lang.get("chat.attach", copilotPanel.uiLanguage)
+                        }
+
                         TextEdit {
                             id: inputEdit
                             anchors {
@@ -4197,7 +4452,7 @@ Item {
                                        : modelPickerBtn.left
                                 top: parent.top
                                 bottom: parent.bottom
-                                leftMargin: 14
+                                leftMargin: 44
                                 rightMargin: 8
                                 topMargin: 10
                                 bottomMargin: 10
@@ -4220,6 +4475,11 @@ Item {
                                 if (e.key === Qt.Key_Escape && copilotPanel._editIndex >= 0) {
                                     e.accepted = true
                                     copilotPanel.cancelEdit()
+                                    return
+                                }
+                                if (e.key === Qt.Key_V && (e.modifiers & Qt.ControlModifier)) {
+                                    e.accepted = true
+                                    pasteImageProc.running = true      // an image on the clipboard becomes an attachment, anything else pastes as text
                                     return
                                 }
                                 if (e.key === Qt.Key_Return && !(e.modifiers & Qt.ShiftModifier)) {
