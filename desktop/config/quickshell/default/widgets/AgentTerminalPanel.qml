@@ -1534,8 +1534,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
     Rectangle {
         anchors.fill: parent
         color: terminalPanel.bgColor
-        border.width: 1
-        border.color: terminalPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
+        border.width: 0
         radius: 0
     }
 

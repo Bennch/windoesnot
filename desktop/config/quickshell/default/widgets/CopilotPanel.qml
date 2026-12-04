@@ -2969,9 +2969,8 @@ Item {
         id: panelRoot
         anchors.fill: parent
         color: copilotPanel.bgColor
-        // square like the widgets and the media window (the window rule rounds nothing), same edge colour as the widgets
-        border.color: copilotPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
-        border.width: 1
+        // an ordinary window: the compositor draws the title bar (hyprbars, from settings.txt) and the border, the panel fills the rest square
+        border.width: 0
         radius: 0
         clip: true
 
@@ -3128,11 +3127,11 @@ Item {
                             visible: sessionSearch.text === "" && !sessionSearch.activeFocus
                         }
                     }
-                    Text {
+                    SvgIcon {
                         id: clearSearch
                         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         visible: sessionSearch.text !== ""
-                        text: "✕"; font.pixelSize: UiI.UiScale.px(10); color: copilotPanel.subtextColor
+                        name: "window-close-symbolic"; size: 12; tint: copilotPanel.subtextColor
                         MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: sessionSearch.text = "" }
                     }
                 }
@@ -3207,10 +3206,10 @@ Item {
                         ToolTip.text: Lang.get("chat.exportChat", copilotPanel.uiLanguage)
                     }
 
-                    Text {
+                    SvgIcon {
                         id: delBtn
                         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                        text: "✕"; font.pixelSize: UiI.UiScale.px(10); color: copilotPanel.subtextColor
+                        name: "window-close-symbolic"; size: 12; tint: copilotPanel.subtextColor
                         visible: hovered || isActive
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: function(mouse) { mouse.accepted = true; copilotPanel.deleteSession(modelData.id) } }
@@ -3757,13 +3756,13 @@ Item {
                                 ? (copilotPanel.toolsEnabled && copilotPanel.liveToolCalls.length > 0
                                     ? chatColumn.width  // Wide for tool details
                                     : 76)  // Small for simple spinner
-                                : isUser ? Math.min(bubbleText.implicitWidth + 28, chatColumn.width * 0.78)
+                                : isUser ? Math.min(Math.max(bubbleText.implicitWidth, userFiles.visible ? 220 : 0) + 28, chatColumn.width * 0.78)
                                 : chatColumn.width
                             height: isLoading
                                 ? (copilotPanel.toolsEnabled && copilotPanel.liveToolCalls.length > 0
                                     ? thinkingContent.implicitHeight + 28
                                     : 40)  // Small for simple spinner
-                                : isUser ? (bubbleText.contentHeight + 28)
+                                : isUser ? (bubbleText.contentHeight + 28 + (userFiles.visible ? userFiles.height + 8 : 0))
                                 : (bubbleContent.implicitHeight + 28)
                             radius: 10
                             color: isUser
@@ -3882,13 +3881,40 @@ Item {
                                 }
                             }
 
+                            // Files sent with a user message
+                            Flow {
+                                id: userFiles
+                                visible: isUser && !isLoading && !!modelData.files && modelData.files.length > 0
+                                anchors { top: bubbleText.bottom; topMargin: 8; left: parent.left; right: parent.right; leftMargin: 14; rightMargin: 14 }
+                                spacing: 6
+                                Repeater {
+                                    model: userFiles.visible ? modelData.files : []
+                                    Rectangle {
+                                        height: 26; radius: 7
+                                        width: fileRow.implicitWidth + 14
+                                        color: Qt.rgba(1, 1, 1, copilotPanel.darkMode ? 0.1 : 0.5)
+                                        Row {
+                                            id: fileRow
+                                            anchors.centerIn: parent
+                                            spacing: 6
+                                            SvgIcon { anchors.verticalCenter: parent.verticalCenter; name: modelData.kind === "image" ? "insert-image-symbolic" : "mail-attachment-symbolic"; size: 13; tint: copilotPanel.textColor }
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: Math.min(implicitWidth, 200)
+                                                text: modelData.name; elide: Text.ElideMiddle
+                                                font.pixelSize: UiI.UiScale.px(12); color: copilotPanel.textColor
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             // User messages: plain TextEdit (for implicitWidth calc)
                             TextEdit {
                                 id: bubbleText
                                 visible: isUser && !isLoading
                                 anchors { top: parent.top; left: parent.left; right: parent.right; margins: 14 }
-                                text: isUser ? modelData.content + (modelData.files && modelData.files.length > 0
-                                        ? (modelData.content !== "" ? "\n\n" : "") + modelData.files.map(function(f) { return "📎 " + f.name }).join("\n") : "") : ""
+                                text: isUser ? modelData.content : ""
                                 textFormat: TextEdit.PlainText
                                 wrapMode: TextEdit.Wrap
                                 font.pixelSize: UiI.UiScale.px(15)
@@ -4314,12 +4340,17 @@ Item {
                     font.pixelSize: UiI.UiScale.px(12)
                     color: copilotPanel.textColor
                 }
-                Text {
+                Row {
                     id: cancelEditText
                     anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                    text: "✕ " + Lang.get("common.cancel", copilotPanel.uiLanguage)
-                    font.pixelSize: UiI.UiScale.px(12)
-                    color: copilotPanel.accentColor
+                    spacing: 6
+                    SvgIcon { anchors.verticalCenter: parent.verticalCenter; name: "window-close-symbolic"; size: 12; tint: copilotPanel.accentColor }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Lang.get("common.cancel", copilotPanel.uiLanguage)
+                        font.pixelSize: UiI.UiScale.px(12)
+                        color: copilotPanel.accentColor
+                    }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: copilotPanel.cancelEdit() }
                 }
             }
@@ -4378,10 +4409,10 @@ Item {
                                     source: modelData.kind === "image" ? "data:" + modelData.mime + ";base64," + modelData.data : ""
                                     sourceSize: Qt.size(40, 40)
                                 }
-                                Image {
+                                SvgIcon {
                                     visible: modelData.kind !== "image"
-                                    width: visible ? 14 : 0; height: 14; anchors.verticalCenter: parent.verticalCenter
-                                    source: "../img/Win11-dark/actions/16/mail-attachment.svg"; sourceSize: Qt.size(14, 14)
+                                    width: visible ? 14 : 0; anchors.verticalCenter: parent.verticalCenter
+                                    name: "mail-attachment-symbolic"; size: 14; tint: copilotPanel.textColor
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -4389,9 +4420,9 @@ Item {
                                     text: modelData.name; elide: Text.ElideMiddle
                                     font.pixelSize: UiI.UiScale.px(12); color: copilotPanel.textColor
                                 }
-                                Text {
+                                SvgIcon {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "✕"; font.pixelSize: UiI.UiScale.px(11); color: copilotPanel.subtextColor
+                                    name: "window-close-symbolic"; size: 12; tint: copilotPanel.subtextColor
                                     MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: copilotPanel.removeAttachment(index) }
                                 }
                             }
@@ -5036,7 +5067,7 @@ Item {
                                             width: 28; height: 36; radius: 6
                                             color: ollamaUrlDelegate._panel.surfaceColor; border.color: ollamaUrlDelegate._panel.borderColor; border.width: 1
                                             visible: ollamaUrlDelegate._panel.ollamaUrls.length > 0
-                                            Text { anchors.centerIn: parent; text: "✕"; color: "#f87171"; font.pixelSize: UiI.UiScale.px(13) }
+                                            SvgIcon { anchors.centerIn: parent; name: "window-close-symbolic"; size: 14; tint: "#f87171" }
                                             MouseArea {
                                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
@@ -5592,7 +5623,7 @@ Item {
                                             width: 28; height: 36; radius: 6
                                             color: openclawUrlDelegate._panel.surfaceColor; border.color: openclawUrlDelegate._panel.borderColor; border.width: 1
                                             visible: openclawUrlDelegate._panel.openclawUrls.length > 0
-                                            Text { anchors.centerIn: parent; text: "✕"; color: "#f87171"; font.pixelSize: UiI.UiScale.px(13) }
+                                            SvgIcon { anchors.centerIn: parent; name: "window-close-symbolic"; size: 14; tint: "#f87171" }
                                             MouseArea {
                                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                                 onClicked: {

@@ -8526,7 +8526,7 @@ FloatingWindow {
     implicitWidth: 1100
     implicitHeight: 760
     color: "transparent"
-    title: copilotLoader.item ? (copilotLoader.item.isPinned ? "quickshell-does-pinned" : "quickshell-does") : "quickshell-does"
+    title: "Does"   // shown in the window bar (hyprbars); the window rule in hypr/lua/reference.lua matches it
     BackgroundEffect.blurRegion: GlassRegion { window: copilotFloating; radius: 0 }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {

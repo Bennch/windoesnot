@@ -24,7 +24,7 @@ Item {
     }
 
     // What is listed: "top" (most voted), "fav" (starred) or a genre id; localOnly narrows the lists to the user's country
-    property string genre: "top"
+    property string genre: "cliamp"      // the curated cliamp channels come first
     property bool localOnly: country !== ""
     property string query: ""
     property var stations: []
@@ -35,7 +35,7 @@ Item {
     property bool dirty: false
 
     readonly property var genres: [
-        { id: "top", tag: "" }, { id: "fav", tag: "" }, { id: "cliamp", tag: "" },
+        { id: "cliamp", tag: "" }, { id: "top", tag: "" }, { id: "fav", tag: "" },
         { id: "pop", tag: "pop" }, { id: "rock", tag: "rock" }, { id: "hiphop", tag: "hip hop" },
         { id: "electronic", tag: "electronic" }, { id: "dance", tag: "dance" }, { id: "house", tag: "house" },
         { id: "techno", tag: "techno" }, { id: "chillout", tag: "chillout" }, { id: "lofi", tag: "lofi" },
@@ -51,6 +51,8 @@ Item {
     onGenreChanged: reload()
     onLocalOnlyChanged: reload()
     onQueryChanged: { if (query.trim() !== "" && genre === "cliamp") genre = "top"; searchDelay.restart() }
+    // A search results in a list of the whole directory; emptying it brings back the channel list
+
     Timer { id: searchDelay; interval: 450; onTriggered: radio.reload() }
 
     function tagOf(id) {
@@ -70,7 +72,8 @@ Item {
             cmd = cmd.concat(["search", "--limit", "80"])
             if (genre !== "fav" && genre !== "cliamp" && tagOf(genre) !== "") cmd = cmd.concat(["--tag", tagOf(genre)])
             if (query.trim() !== "") cmd = cmd.concat(["--name", query.trim()])
-            if (localOnly && country !== "") cmd = cmd.concat(["--country", country])
+            // a name search looks worldwide (a station abroad would otherwise never turn up); lists follow the country switch
+            if (localOnly && country !== "" && query.trim() === "") cmd = cmd.concat(["--country", country])
         }
         listProc.command = cmd
         listProc.running = true
@@ -200,9 +203,11 @@ Item {
             color: scopeMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.1)
             Text {
                 anchors.centerIn: parent
-                text: radio.localOnly ? radio.country : "🌍"
+                visible: radio.localOnly
+                text: radio.country
                 color: "#ffffff"; font.pixelSize: UiI.UiScale.px(12); font.bold: true
             }
+            SvgIcon { anchors.centerIn: parent; visible: !radio.localOnly; name: "globe-symbolic"; size: 16; tint: "#ffffff" }
             MouseArea {
                 id: scopeMouse
                 objectName: "radioScope"
@@ -238,15 +243,21 @@ Item {
                 model: radio.genres
                 Rectangle {
                     height: 28; radius: 14
-                    width: chipText.implicitWidth + 24
+                    width: chipContent.implicitWidth + 24
                     color: radio.genre === modelData.id ? radio.accentColor : (chipMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.1))
                     Behavior on color { ColorAnimation { duration: 100 } }
-                    Text {
-                        id: chipText
+                    Row {
+                        id: chipContent
                         anchors.centerIn: parent
-                        text: (modelData.id === "fav" ? "★ " : "") + Lang.get("radio.genre." + modelData.id, radio.uiLanguage)
-                        color: "#ffffff"; font.pixelSize: UiI.UiScale.px(12)
-                        font.bold: radio.genre === modelData.id
+                        spacing: 5
+                        SvgIcon { visible: modelData.id === "fav"; width: visible ? 13 : 0; anchors.verticalCenter: parent.verticalCenter; name: "ephy-starred-symbolic"; size: 13; tint: "#ffffff" }
+                        Text {
+                            id: chipText
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Lang.get("radio.genre." + modelData.id, radio.uiLanguage)
+                            color: "#ffffff"; font.pixelSize: UiI.UiScale.px(12)
+                            font.bold: radio.genre === modelData.id
+                        }
                     }
                     MouseArea {
                         id: chipMouse
@@ -287,7 +298,7 @@ Item {
                 width: 36; height: 36; radius: 8
                 color: Qt.rgba(1, 1, 1, 0.1)
                 clip: true
-                Text { anchors.centerIn: parent; text: onAir ? "▶" : "♪"; color: Qt.rgba(1, 1, 1, 0.7); font.pixelSize: UiI.UiScale.px(16) }
+                SvgIcon { anchors.centerIn: parent; name: onAir ? "media-playback-start-symbolic" : "music-note-symbolic"; size: 18; tint: Qt.rgba(1, 1, 1, 0.75) }
                 Image {
                     anchors.fill: parent
                     source: modelData.favicon || ""
@@ -311,12 +322,12 @@ Item {
                     color: Qt.rgba(1, 1, 1, 0.6); font.pixelSize: UiI.UiScale.px(11)
                 }
             }
-            Text {
+            SvgIcon {
                 id: star
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                text: radio.favoriteIds[modelData.id] ? "★" : "☆"
-                color: radio.favoriteIds[modelData.id] ? radio.accentColor : Qt.rgba(1, 1, 1, 0.55)
-                font.pixelSize: UiI.UiScale.px(18)
+                name: radio.favoriteIds[modelData.id] ? "ephy-starred-symbolic" : "non-starred-symbolic"
+                tint: radio.favoriteIds[modelData.id] ? radio.accentColor : Qt.rgba(1, 1, 1, 0.6)
+                size: 18
                 MouseArea {
                     objectName: "star_" + index
                     anchors.fill: parent; anchors.margins: -8

@@ -18,6 +18,9 @@ class Directory(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         queries.append(self.path)
+        if self.path == '/stations':
+            body = json.dumps({'stations': [{'id': 'lofi', 'name': 'Lofi', 'genre': 'Lofi', 'stream': 'https://radio.example.invalid/lofi/stream'}, {'id': 'edm', 'name': 'EDM', 'genre': 'EDM', 'stream': 'https://radio.example.invalid/edm/stream'}]}).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body); return
         if mode['down']:
             self.send_response(503); self.end_headers(); return
         body = json.dumps(stations).encode()
@@ -40,10 +43,11 @@ ShellRoot {
     Item { id: stage; anchors.fill: parent
       Rectangle { anchors.fill: parent; color: "#3a2418" }
       RadioBrowser { id: r; anchors { fill: parent; margins: 20 } active: true; radioPlaying: true; nowPlayingId: "bbbbbbbb-1" } } }
-  Timer { interval: 1800; running: true; onTriggered: { console.log("N1=" + r.stations.length + " Q=" + r.country); r.genre = "jazz" } }
-  Timer { interval: 3200; running: true; onTriggered: { console.log("N2=" + r.stations.length); r.toggleFavorite(r.stations[0]) } }
+  Timer { interval: 1800; running: true; onTriggered: { console.log("N0=" + r.stations.length + ":" + r.stations[0].name + ":" + r.genre); r.genre = "top" } }
+  Timer { interval: 3200; running: true; onTriggered: { console.log("N2=" + r.stations.length); r.genre = "jazz" } }
+  Timer { interval: 3700; running: true; onTriggered: { console.log("N2b=" + r.stations.length); r.toggleFavorite(r.stations[0]) } }
   Timer { interval: 4200; running: true; onTriggered: { console.log("FAV=" + JSON.stringify(r.favoriteIds)); r.genre = "fav" } }
-  Timer { interval: 5600; running: true; onTriggered: { console.log("N3=" + r.stations.length + ":" + r.stations[0].name); r.toggleFavorite(r.stations[0]) } }
+  Timer { interval: 5600; running: true; onTriggered: { console.log("N3=" + r.stations.length + ":" + (r.stations.length ? r.stations[0].name : "")); r.toggleFavorite(r.stations[0]) } }
   Timer { interval: 6600; running: true; onTriggered: { console.log("N4=" + r.stations.length); r.query = "kl"; r.genre = "top" } }
   Timer { interval: 8000; running: true; onTriggered: { console.log("N5=" + r.stations.length); r.radioPlaying = true; stage.grabToImage(function(res) { res.saveToFile("''' + str(shot) + '''") }) } }
   Timer { interval: 9000; running: true; onTriggered: Qt.quit() }
@@ -53,7 +57,7 @@ ShellRoot {
 ''')
     env = {'PATH': os.environ['PATH'], 'HOME': temp, 'XDG_CONFIG_HOME': temp + '/.config', 'XDG_CACHE_HOME': temp + '/.cache', 'XDG_RUNTIME_DIR': str(runtime),
            'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=' + str(runtime / 'none'),
-           'HYPRLAND_INSTANCE_SIGNATURE': 'x', 'LANG': 'de_DE.UTF-8', 'WDN_RADIO_DIRECTORY': f'http://127.0.0.1:{server.server_address[1]}'}
+           'HYPRLAND_INSTANCE_SIGNATURE': 'x', 'LANG': 'de_DE.UTF-8', 'WDN_RADIO_DIRECTORY': f'http://127.0.0.1:{server.server_address[1]}', 'WDN_RADIO_CLIAMP': f'http://127.0.0.1:{server.server_address[1]}/stations'}
     p = subprocess.Popen(['quickshell', '--no-color', '--path', str(profile / 'shell.qml')], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
         out = p.communicate(timeout=40)[0]
@@ -62,9 +66,9 @@ ShellRoot {
     lines = {k: v for k, v in (l.split('qml: ', 1)[1].split('=', 1) for l in out.splitlines() if 'qml: ' in l and '=' in l.split('qml: ', 1)[1][:8])}
     errors = [l for l in out.splitlines() if ('ERROR' in l or 'is not a type' in l or 'ReferenceError' in l or 'TypeError' in l) and 'qt.svg' not in l]
     assert not errors, errors[:5]
-    assert lines.get('N1') == '5 Q=DE', (lines, out[-1200:])
+    assert lines.get('N0') == '2:Lofi:cliamp', (lines, out[-1200:])     # opens on the cliamp channels
     assert lines.get('N2') == '5', lines
-    assert any('tag=jazz' in q and 'countrycode=DE' in q for q in queries), queries
+    assert any('countrycode=DE' in q for q in queries) and not any('name=kl' in q and 'countrycode' in q for q in queries), queries   # lists follow the country, a name search does not
     assert 'bbbbbbbb-0' in lines.get('FAV', ''), lines
     assert lines.get('N3') == '1:Radio Eins Jazz', lines                  # favourites list
     assert lines.get('N4') == '0', lines                                    # star removed, list empty again
