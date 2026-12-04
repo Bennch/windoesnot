@@ -120,6 +120,8 @@ libsndfile
 zita-convolver
 libebur128
 rnnoise
+lsp-plugins
+calf
 soundtouch
 libbs2b
 nlohmann-json
