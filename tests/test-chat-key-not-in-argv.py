@@ -1,41 +1,20 @@
 #!/usr/bin/env python3
 """API keys of the AI chat must not be on any command line (visible to every user through ps): the panel passes them in the
 environment and hands curl its headers in a private config file. Runs the panel's own helper snippet against a local server."""
-import base64, http.server, json, os, shutil, signal, stat, subprocess, tempfile, threading
+import http.server, os, stat, subprocess, threading
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 base = root / 'desktop/config/quickshell/default'
-src = (base / 'widgets/CopilotPanel.qml').read_text()
+src = (base / 'widgets/CopilotPanel.qml').read_text() + ''.join(p.read_text() for p in sorted((base / 'widgets/chat_scripts').glob('*.py')))
 
 # 1. no script of the panel gets a key as a command-line argument any more
 for bad in ('sys.argv[3]\\n" +\n            "url', 'api_key = sys.argv[4]', 'api_key  = sys.argv[2]', "provider, model, api_key = sys.argv[1:4]",
             "cmd += ['-H', header]", "copilotPanel._chatApiKey,\n            copilotPanel._chatUrl", "copilotPanel._testApiHeader,\n"):
     assert bad not in src, bad
 
-# 2. the helper writes a private file that curl understands, including quotes and backslashes in a value
-(root / 'build').mkdir(exist_ok=True)
-with tempfile.TemporaryDirectory(prefix='wdn-key-', dir=root / 'build') as temp:
-    d = Path(temp); profile = d / 'profile'
-    shutil.copytree(base, profile, ignore=shutil.ignore_patterns('img', 'extras', 'terminalmodule', 'tools'))
-    (profile / 'img').symlink_to(base / 'img'); runtime = d / 'run'; runtime.mkdir(mode=0o700)
-    (profile / 'shell.qml').write_text('''import Quickshell
-import QtQuick
-import QtQuick.Window
-ShellRoot { Window { visible: true; width: 400; height: 300
-  Loader { id: l; anchors.fill: parent; source: "widgets/CopilotPanel.qml" }
-  Timer { interval: 1500; running: true; onTriggered: { console.log("SNIPPET=" + Qt.btoa(l.item._curlCfgPy)); Qt.quit() } } } }
-''')
-    env = {'PATH': os.environ['PATH'], 'HOME': temp, 'XDG_CONFIG_HOME': temp + '/.config', 'XDG_RUNTIME_DIR': str(runtime), 'QT_QPA_PLATFORM': 'offscreen',
-           'QT_QUICK_BACKEND': 'software', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=' + str(runtime / 'none'), 'HYPRLAND_INSTANCE_SIGNATURE': 'x', 'LANG': 'C.UTF-8'}
-    p = subprocess.Popen(['quickshell', '--no-color', '--path', str(profile / 'shell.qml')], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
-    try:
-        out = p.communicate(timeout=25)[0]
-    except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGTERM); out = p.communicate()[0]
-    line = [l for l in out.splitlines() if 'SNIPPET=' in l]
-    assert line, out[-800:]
-    code = base64.b64decode(line[0].split('SNIPPET=', 1)[1]).decode()
+# 2. the helper (chat_scripts/curl_cfg.py, shared by the scripts) writes a private file that curl understands, including quotes and backslashes in a value
+code = (base / 'widgets/chat_scripts/curl_cfg.py').read_text()
 
 seen = {}
 class H(http.server.BaseHTTPRequestHandler):

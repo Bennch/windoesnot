@@ -74,14 +74,7 @@ Item {
             return trimmed !== "" && trimmed !== "wss://"  // Keep "ws://" for editing
         })
 
-        saveConfigProc.command = ["python3", "-c",
-            "import json, os, sys\n" +
-            "cfg = (__import__('os').path.expanduser('~/.config/quickshell/copilot/config.json'))\n" +
-            "os.makedirs(os.path.dirname(cfg), exist_ok=True)\n" +
-            "data = json.loads(sys.argv[1])\n" +
-            "with open(cfg, 'w', encoding='utf-8') as f:\n" +
-            "    json.dump(data, f, indent=2)\n" +
-            "print('ok')\n",
+        saveConfigProc.command = ["python3", copilotPanel._scripts + "save_config.py",
             JSON.stringify({ollamaUrls: cleaned, openclawUrls: cleanedOc, systemPrompt: systemPrompt})
         ]
         saveConfigProc.running = true
@@ -639,35 +632,7 @@ Item {
                 ? (ollamaUrls.length > 0 ? ollamaUrls[0] : "http://localhost:11434")
                 : (openclawUrls.length > 0 ? openclawUrls[0] : "http://localhost:8080"))
         ollamaContextLoading = true
-        loadOllamaContextProc.command = ["python3", "-c",
-            "import json, subprocess, sys\n" +
-            "url = sys.argv[1].rstrip('/') + '/api/show'\n" +
-            "model = sys.argv[2]\n" +
-            "payload = json.dumps({'model': model})\n" +
-            "ctx = 0\n" +
-            "try:\n" +
-            "    raw = subprocess.check_output(['curl', '-sf', '--max-time', '4', '-X', 'POST', url, '-H', 'Content-Type: application/json', '-d', payload], stderr=subprocess.DEVNULL)\n" +
-            "    data = json.loads(raw.decode('utf-8', 'replace'))\n" +
-            "    info = data.get('model_info', {}) or {}\n" +
-            "    for key, value in info.items():\n" +
-            "        lk = str(key).lower()\n" +
-            "        if 'context_length' in lk or 'n_ctx_train' in lk or lk.endswith('.context_length'):\n" +
-            "            try:\n" +
-            "                ctx = int(value)\n" +
-            "                if ctx > 0: break\n" +
-            "            except:\n" +
-            "                pass\n" +
-            "    if not ctx:\n" +
-            "        opts = data.get('parameters', '') or ''\n" +
-            "        for part in str(opts).split('\\n'):\n" +
-            "            if 'num_ctx' in part:\n" +
-            "                digits = ''.join(ch for ch in part if ch.isdigit())\n" +
-            "                if digits:\n" +
-            "                    ctx = int(digits)\n" +
-            "                    break\n" +
-            "except:\n" +
-            "    pass\n" +
-            "print(json.dumps({'context': ctx}))\n",
+        loadOllamaContextProc.command = ["python3", copilotPanel._scripts + "load_ollama_context.py",
             baseUrl,
             activeModel
         ]
@@ -681,109 +646,7 @@ Item {
         }
         usageLimitLoading = true
         usageLimitError = ""
-        limitProbeProc.command = ["python3", "-c",
-            "import json, subprocess, sys, tempfile, os\n" +
-            copilotPanel._curlCfgPy +
-            "provider, model = sys.argv[1:3]\n" +
-            "api_key = os.environ.get('WDN_API_KEY', '')\n" +
-            "if provider == 'claude':\n" +
-            "    url = 'https://api.anthropic.com/v1/messages'\n" +
-            "    headers = [('content-type','application/json'), ('x-api-key', api_key), ('anthropic-version','2023-06-01')]\n" +
-            "    body = {'model': model, 'max_tokens': 1, 'messages': [{'role':'user','content':'ping'}]}\n" +
-            "elif provider == 'openai':\n" +
-            "    headers = [('content-type','application/json'), ('authorization', 'Bearer ' + api_key)]\n" +
-            "    if model.startswith('gpt-'):\n" +
-            "        url = 'https://api.openai.com/v1/chat/completions'\n" +
-            "        body = {'model': model, 'messages': [{'role': 'user', 'content': 'ping'}], 'max_completion_tokens': 16}\n" +
-            "    else:\n" +
-            "        url = 'https://api.openai.com/v1/responses'\n" +
-            "        body = {'model': model, 'input': 'ping', 'max_output_tokens': 64}\n" +
-            "        if 'deep-research' in model:\n" +
-            "            body['background'] = True\n" +
-            "            body['tools'] = [{'type': 'web_search_preview'}]\n" +
-            "            body['max_tool_calls'] = 1\n" +
-            "elif provider == 'nvidia':\n" +
-            "    url = 'https://integrate.api.nvidia.com/v1/chat/completions'\n" +
-            "    headers = [('content-type','application/json'), ('authorization', 'Bearer ' + api_key)]\n" +
-            "    body = {'model': model, 'messages': [{'role': 'user', 'content': 'ping'}], 'max_tokens': 16}\n" +
-            "else:\n" +
-            "    print(json.dumps({}))\n" +
-            "    sys.exit(0)\n" +
-            "tf = tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False)\n" +
-            "json.dump(body, tf)\n" +
-            "tf.close()\n" +
-            "body_path = tf.name + '.out'\n" +
-            "cfg_path = curl_cfg([f'{k}: {v}' for k, v in headers])\n" +
-            "cmd = ['curl', '-sS', '-D', '-', '-o', body_path, '-X', 'POST', url, '--max-time', '12', '-K', cfg_path]\n" +
-            "cmd += ['--data-binary', '@' + tf.name, '-w', '\\nSTATUS:%{http_code}']\n" +
-            "result = {'status': 0}\n" +
-            "try:\n" +
-            "    raw = subprocess.run(cmd, capture_output=True, text=True)\n" +
-            "    text = (raw.stdout or '')\n" +
-            "    header_block = text.split('STATUS:', 1)[0]\n" +
-            "    status_str = text.split('STATUS:', 1)[1].strip() if 'STATUS:' in text else '0'\n" +
-            "    result['status'] = int(status_str) if status_str.isdigit() else 0\n" +
-            "    try:\n" +
-            "        result['body'] = open(body_path, 'r', encoding='utf-8', errors='replace').read().strip()[:300]\n" +
-            "    except:\n" +
-            "        result['body'] = ''\n" +
-            "    headers_out = {}\n" +
-            "    for line in header_block.splitlines():\n" +
-            "        if ':' not in line:\n" +
-            "            continue\n" +
-            "        k, v = line.split(':', 1)\n" +
-            "        headers_out[k.strip().lower()] = v.strip()\n" +
-            "    result['retry_after'] = int(headers_out.get('retry-after', '0') or '0') if (headers_out.get('retry-after', '0') or '0').isdigit() else 0\n" +
-            "    def resolve_reset(raw):\n" +
-            "        import re as _re, time as _t\n" +
-            "        if not raw: return ''\n" +
-            "        raw = raw.strip()\n" +
-            "        if _re.match(r'^\\d{10}$', raw): return str(int(raw)*1000)\n" +
-            "        if _re.match(r'^\\d{13}$', raw): return raw\n" +
-            "        if 'T' in raw or (len(raw) > 8 and '-' in raw): return raw\n" +
-            "        total_ms = 0\n" +
-            "        for m in _re.finditer(r'(\\d+(?:\\.\\d+)?)(ms|s|m|h|d)', raw):\n" +
-            "            n, u = float(m.group(1)), m.group(2)\n" +
-            "            total_ms += n if u=='ms' else n*1000 if u=='s' else n*60000 if u=='m' else n*3600000 if u=='h' else n*86400000\n" +
-            "        return str(int(_t.time()*1000 + total_ms)) if total_ms > 0 else raw\n" +
-            "    if provider == 'claude':\n" +
-            "        result['request_limit'] = int(headers_out.get('anthropic-ratelimit-requests-limit', '0') or '0')\n" +
-            "        result['request_remaining'] = int(headers_out.get('anthropic-ratelimit-requests-remaining', '0') or '0')\n" +
-            "        result['request_reset'] = headers_out.get('anthropic-ratelimit-requests-reset', '')\n" +
-            "        result['token_limit'] = int(headers_out.get('anthropic-ratelimit-tokens-limit', '0') or '0')\n" +
-            "        result['token_remaining'] = int(headers_out.get('anthropic-ratelimit-tokens-remaining', '0') or '0')\n" +
-            "        result['token_reset'] = headers_out.get('anthropic-ratelimit-tokens-reset', '')\n" +
-            "        result['input_token_limit'] = int(headers_out.get('anthropic-ratelimit-input-tokens-limit', '0') or '0')\n" +
-            "        result['input_token_remaining'] = int(headers_out.get('anthropic-ratelimit-input-tokens-remaining', '0') or '0')\n" +
-            "        result['input_token_reset'] = headers_out.get('anthropic-ratelimit-input-tokens-reset', '')\n" +
-            "        result['output_token_limit'] = int(headers_out.get('anthropic-ratelimit-output-tokens-limit', '0') or '0')\n" +
-            "        result['output_token_remaining'] = int(headers_out.get('anthropic-ratelimit-output-tokens-remaining', '0') or '0')\n" +
-            "        result['output_token_reset'] = headers_out.get('anthropic-ratelimit-output-tokens-reset', '')\n" +
-            "        result['debug'] = 'provider=' + provider + ' model=' + model + ' status=' + str(result['status']) + ' retry=' + str(result['retry_after']) + ' | req=' + headers_out.get('anthropic-ratelimit-requests-remaining', '?') + '/' + headers_out.get('anthropic-ratelimit-requests-limit', '?') + ' reset=' + headers_out.get('anthropic-ratelimit-requests-reset', '') + ' | tok=' + headers_out.get('anthropic-ratelimit-tokens-remaining', '?') + '/' + headers_out.get('anthropic-ratelimit-tokens-limit', '?') + ' reset=' + headers_out.get('anthropic-ratelimit-tokens-reset', '') + ' | in=' + headers_out.get('anthropic-ratelimit-input-tokens-remaining', '?') + '/' + headers_out.get('anthropic-ratelimit-input-tokens-limit', '?') + ' reset=' + headers_out.get('anthropic-ratelimit-input-tokens-reset', '') + ' | out=' + headers_out.get('anthropic-ratelimit-output-tokens-remaining', '?') + '/' + headers_out.get('anthropic-ratelimit-output-tokens-limit', '?') + ' reset=' + headers_out.get('anthropic-ratelimit-output-tokens-reset', '')\n" +
-            "    elif provider == 'openai':\n" +
-            "        result['request_limit'] = int(headers_out.get('x-ratelimit-limit-requests', '0') or '0')\n" +
-            "        result['request_remaining'] = int(headers_out.get('x-ratelimit-remaining-requests', '0') or '0')\n" +
-            "        result['request_reset'] = resolve_reset(headers_out.get('x-ratelimit-reset-requests', ''))\n" +
-            "        result['token_limit'] = int(headers_out.get('x-ratelimit-limit-tokens', '0') or '0')\n" +
-            "        result['token_remaining'] = int(headers_out.get('x-ratelimit-remaining-tokens', '0') or '0')\n" +
-            "        result['token_reset'] = resolve_reset(headers_out.get('x-ratelimit-reset-tokens', ''))\n" +
-            "        result['debug'] = 'provider=' + provider + ' model=' + model + ' status=' + str(result['status']) + ' retry=' + str(result['retry_after']) + ' | req=' + headers_out.get('x-ratelimit-remaining-requests', '?') + '/' + headers_out.get('x-ratelimit-limit-requests', '?') + ' reset=' + headers_out.get('x-ratelimit-reset-requests', '') + ' | tok=' + headers_out.get('x-ratelimit-remaining-tokens', '?') + '/' + headers_out.get('x-ratelimit-limit-tokens', '?') + ' reset=' + headers_out.get('x-ratelimit-reset-tokens', '') + (' | body=' + result.get('body', '') if result['status'] >= 400 else '')\n" +
-            "    print(json.dumps(result))\n" +
-            "except Exception as e:\n" +
-            "    print(json.dumps({'status': 0, 'error': str(e)}))\n" +
-            "finally:\n" +
-            "    try:\n" +
-            "        os.unlink(tf.name)\n" +
-            "    except:\n" +
-            "        pass\n" +
-            "    try:\n" +
-            "        os.unlink(body_path)\n" +
-            "    except:\n" +
-            "        pass\n" +
-            "    try:\n" +
-            "        os.unlink(cfg_path)\n" +
-            "    except:\n" +
-            "        pass\n",
+        limitProbeProc.command = ["python3", copilotPanel._scripts + "limit_probe.py",
             activeProvider,
             activeModel
         ]
@@ -1101,74 +964,7 @@ Item {
     // ── Ollama Network Scan ────────────────────────────────────────────────
     Process {
         id: scanOllamaProc
-        command: ["python3", "-c",
-            "import socket, subprocess, json, concurrent.futures, sys\n" +
-            "# Scan for Ollama servers only\n" +
-            "def scan_ollama(ip, port=11434):\n" +
-            "    try:\n" +
-            "        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n" +
-            "        sock.settimeout(0.3)\n" +
-            "        result = sock.connect_ex((ip, port))\n" +
-            "        sock.close()\n" +
-            "        if result == 0:\n" +
-            "            try:\n" +
-            "                r = subprocess.check_output(['curl', '-sf', '--max-time', '1', f'http://{ip}:{port}/api/tags'], stderr=subprocess.DEVNULL)\n" +
-            "                data = json.loads(r)\n" +
-            "                model_count = len(data.get('models', []))\n" +
-            "                version = data.get('version', '')\n" +
-            "                return {'url': f'http://{ip}:{port}', 'ip': ip, 'port': port, 'version': f'{model_count} models' + (f' • {version}' if version else '')}\n" +
-            "            except: pass\n" +
-            "        return None\n" +
-            "    except: return None\n" +
-            "\n" +
-            "# Get local subnet\n" +
-            "def get_local_subnet():\n" +
-            "    try:\n" +
-            "        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n" +
-            "        s.connect(('8.8.8.8', 80))\n" +
-            "        local_ip = s.getsockname()[0]\n" +
-            "        s.close()\n" +
-            "        return '.'.join(local_ip.split('.')[:3])\n" +
-            "    except:\n" +
-            "        try:\n" +
-            "            result = subprocess.check_output(['ip', 'addr', 'show'], text=True)\n" +
-            "            for line in result.split('\\n'):\n" +
-            "                if 'inet ' in line and '127.0.0.1' not in line:\n" +
-            "                    ip = line.split()[1].split('/')[0]\n" +
-            "                    return '.'.join(ip.split('.')[:3])\n" +
-            "        except: pass\n" +
-            "        return '192.168.1'\n" +
-            "\n" +
-            "base = get_local_subnet()\n" +
-            "print(f'Scanning {base}.0/24 for Ollama servers...', file=sys.stderr)\n" +
-            "\n" +
-            "# Get all local IPs\n" +
-            "local_ips = ['127.0.0.1']\n" +
-            "try:\n" +
-            "    result = subprocess.check_output(['ip', 'addr', 'show'], text=True)\n" +
-            "    for line in result.split('\\n'):\n" +
-            "        if 'inet ' in line and '127.0.0.1' not in line:\n" +
-            "            ip = line.split()[1].split('/')[0]\n" +
-            "            local_ips.append(ip)\n" +
-            "except: pass\n" +
-            "\n" +
-            "found = []\n" +
-            "# Priority IPs first\n" +
-            "priority = [1, 2] + list(range(100, 111)) + list(range(200, 221)) + list(range(170, 191))\n" +
-            "other = [i for i in range(1, 255) if i not in priority]\n" +
-            "all_ips = priority + other\n" +
-            "\n" +
-            "with concurrent.futures.ThreadPoolExecutor(max_workers=50) as executor:\n" +
-            "    futures = {executor.submit(scan_ollama, f'{base}.{i}'): i for i in all_ips}\n" +
-            "    for future in concurrent.futures.as_completed(futures):\n" +
-            "        result = future.result()\n" +
-            "        if result:\n" +
-            "            found.append(result)\n" +
-            "            print(f\"Found Ollama: {result['url']} - {result.get('version', '')}\", file=sys.stderr)\n" +
-            "            if len(found) >= 10: break\n" +
-            "\n" +
-            "print(json.dumps({'found': found, 'localIps': local_ips}))\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "scan_ollama.py"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -1344,71 +1140,7 @@ Item {
     // Scan for OpenClaw Gateways via HTTP port scan (port 18789)
     Process {
         id: scanOpenclawProc
-        command: ["python3", "-c",
-            "import socket, subprocess, json, concurrent.futures, sys\n" +
-            "# Scan for OpenClaw Gateways (port 18789)\n" +
-            "def scan_openclaw(ip, port=18789):\n" +
-            "    try:\n" +
-            "        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n" +
-            "        sock.settimeout(0.3)\n" +
-            "        result = sock.connect_ex((ip, port))\n" +
-            "        sock.close()\n" +
-            "        if result == 0:\n" +
-            "            # Port is open - assume it's OpenClaw Gateway\n" +
-            "            return {\n" +
-            "                'url': f'ws://{ip}:{port}',\n" +
-            "                'ip': ip,\n" +
-            "                'port': port,\n" +
-            "                'hostname': ip,\n" +
-            "                'displayName': f'OpenClaw Gateway ({ip})',\n" +
-            "                'version': 'Gateway'\n" +
-            "            }\n" +
-            "        return None\n" +
-            "    except: return None\n" +
-            "\n" +
-            "# Get local subnet\n" +
-            "def get_local_subnet():\n" +
-            "    try:\n" +
-            "        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n" +
-            "        s.connect(('8.8.8.8', 80))\n" +
-            "        local_ip = s.getsockname()[0]\n" +
-            "        s.close()\n" +
-            "        return '.'.join(local_ip.split('.')[:3])\n" +
-            "    except:\n" +
-            "        try:\n" +
-            "            result = subprocess.check_output(['ip', 'addr', 'show'], text=True)\n" +
-            "            for line in result.split('\\n'):\n" +
-            "                if 'inet ' in line and '127.0.0.1' not in line:\n" +
-            "                    ip = line.split()[1].split('/')[0]\n" +
-            "                    return '.'.join(ip.split('.')[:3])\n" +
-            "        except: pass\n" +
-            "        return '192.168.1'\n" +
-            "\n" +
-            "base = get_local_subnet()\n" +
-            "print(f'Scanning {base}.0/24 for OpenClaw Gateways (port 18789)...', file=sys.stderr)\n" +
-            "\n" +
-            "found = []\n" +
-            "# Priority IPs\n" +
-            "priority = [1, 2] + list(range(100, 111)) + list(range(200, 221)) + list(range(170, 191))\n" +
-            "other = [i for i in range(1, 255) if i not in priority]\n" +
-            "all_ips = priority + other\n" +
-            "\n" +
-            "found_ips = set()\n" +
-            "with concurrent.futures.ThreadPoolExecutor(max_workers=50) as executor:\n" +
-            "    futures = {executor.submit(scan_openclaw, f'{base}.{i}'): i for i in all_ips}\n" +
-            "    for future in concurrent.futures.as_completed(futures):\n" +
-            "        result = future.result()\n" +
-            "        if result:\n" +
-            "            # Prevent duplicates\n" +
-            "            ip_key = result['ip'] + ':' + str(result['port'])\n" +
-            "            if ip_key not in found_ips:\n" +
-            "                found_ips.add(ip_key)\n" +
-            "                found.append(result)\n" +
-            "                print(f\"Found OpenClaw Gateway: {result['ip']}:{result['port']}\", file=sys.stderr)\n" +
-            "            if len(found) >= 10: break\n" +
-            "\n" +
-            "print(json.dumps({'found': found}))\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "scan_openclaw.py"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -1493,98 +1225,7 @@ Item {
         status[url] = {status: "pending", message: "Waiting for approval..."}
         copilotPanel.openclawPairingStatus = status
 
-        pairOpenclawProc.command = ["python3", "-c",
-            "import asyncio, websockets, json, sys, uuid, socket\n" +
-            "async def pair():\n" +
-            "    url = '" + url + "'\n" +
-            "    try:\n" +
-            "        print(f'Connecting to {url}...', file=sys.stderr)\n" +
-            "        async with await asyncio.wait_for(websockets.connect(url), timeout=10) as ws:\n" +
-            "            # Get challenge\n" +
-            "            response = await asyncio.wait_for(ws.recv(), timeout=10)\n" +
-            "            data = json.loads(response)\n" +
-            "            print(f'Received challenge: {data}', file=sys.stderr)\n" +
-            "            \n" +
-            "            if data.get('type') == 'event' and data.get('event') == 'connect.challenge':\n" +
-            "                nonce = data.get('payload', {}).get('nonce')\n" +
-            "                device_id = str(uuid.uuid4())\n" +
-            "                \n" +
-            "                # Step 1: Send connect request (handshake)\n" +
-            "                connect_id = str(uuid.uuid4())\n" +
-            "                connect_msg = {\n" +
-            "                    'type': 'req',\n" +
-            "                    'id': connect_id,\n" +
-            "                    'method': 'connect',\n" +
-            "                    'params': {\n" +
-            "                        'minProtocol': 1,\n" +
-            "                        'maxProtocol': 1,\n" +
-            "                        'role': 'node',\n" +
-            "                        'device': {\n" +
-            "                            'id': device_id,\n" +
-            "                            'name': 'QuickShell',\n" +
-            "                            'platform': 'linux',\n" +
-            "                            'hostname': socket.gethostname()\n" +
-            "                        }\n" +
-            "                    }\n" +
-            "                }\n" +
-            "                await ws.send(json.dumps(connect_msg))\n" +
-            "                print('Sent connect request...', file=sys.stderr)\n" +
-            "                \n" +
-            "                # Get connect response\n" +
-            "                response = await asyncio.wait_for(ws.recv(), timeout=10)\n" +
-            "                data = json.loads(response)\n" +
-            "                print(f'Connect response: {data}', file=sys.stderr)\n" +
-            "                \n" +
-            "                if data.get('type') == 'res' and data.get('id') == connect_id and data.get('ok'):\n" +
-            "                    # Step 2: Send pairing request\n" +
-            "                    pair_id = str(uuid.uuid4())\n" +
-            "                    pair_msg = {\n" +
-            "                        'type': 'req',\n" +
-            "                        'id': pair_id,\n" +
-            "                        'method': 'node.pair.request',\n" +
-            "                        'params': {}\n" +
-            "                    }\n" +
-            "                    await ws.send(json.dumps(pair_msg))\n" +
-            "                    print('Sent pairing request, waiting for approval...', file=sys.stderr)\n" +
-            "                    \n" +
-            "                    # Wait for pairing response and events\n" +
-            "                    while True:\n" +
-            "                        response = await asyncio.wait_for(ws.recv(), timeout=300)\n" +
-            "                        data = json.loads(response)\n" +
-            "                        print(f'Received: {data}', file=sys.stderr)\n" +
-            "                        \n" +
-            "                        if data.get('type') == 'res' and data.get('id') == pair_id:\n" +
-            "                            if data.get('ok'):\n" +
-            "                                print('Pairing request accepted, waiting for approval...', file=sys.stderr)\n" +
-            "                            else:\n" +
-            "                                error = str(data.get('error', 'Request failed'))\n" +
-            "                                print(json.dumps({'url': url, 'status': 'error', 'error': error}))\n" +
-            "                                break\n" +
-            "                        \n" +
-            "                        elif data.get('type') == 'event':\n" +
-            "                            event = data.get('event')\n" +
-            "                            payload = data.get('payload', {})\n" +
-            "                            \n" +
-            "                            if event == 'node.pair.resolved' and payload.get('approved'):\n" +
-            "                                token = payload.get('token')\n" +
-            "                                if token:\n" +
-            "                                    print(json.dumps({'url': url, 'status': 'success', 'token': token}))\n" +
-            "                                    break\n" +
-            "                            elif event == 'node.pair.resolved' and not payload.get('approved'):\n" +
-            "                                print(json.dumps({'url': url, 'status': 'error', 'error': 'Pairing rejected by user'}))\n" +
-            "                                break\n" +
-            "                else:\n" +
-            "                    error = str(data.get('error', 'Connect failed'))\n" +
-            "                    print(json.dumps({'url': url, 'status': 'error', 'error': error}))\n" +
-            "            else:\n" +
-            "                print(json.dumps({'url': url, 'status': 'error', 'error': 'No challenge received'}))\n" +
-            "    except asyncio.TimeoutError:\n" +
-            "        print(json.dumps({'url': url, 'status': 'error', 'error': 'Timeout - no approval within 5 minutes'}))\n" +
-            "    except Exception as e:\n" +
-            "        print(json.dumps({'url': url, 'status': 'error', 'error': str(e)}))\n" +
-            "\n" +
-            "asyncio.run(pair())\n"
-        ]
+        pairOpenclawProc.command = ["python3", copilotPanel._scripts + "pair_openclaw.py", url]
         pairOpenclawProc.running = true
     }
 
@@ -1614,52 +1255,13 @@ Item {
         if (urls.length === 0) return
         // Set all to checking
         copilotPanel.ollamaUrlStatuses = urls.map(function(u) { return {url: u, status: "checking"} })
-        loadModelsProc.command = ["python3", "-c",
-            "import json, subprocess, sys\n" +
-            "urls = " + JSON.stringify(urls) + "\n" +
-            "all_models = []\n" +
-            "results = []\n" +
-            "for url in urls:\n" +
-            "    try:\n" +
-            "        # Normalize URL - strip whitespace and ensure http://\n" +
-            "        url = url.strip()\n" +
-            "        if not url.startswith('http://') and not url.startswith('https://'):\n" +
-            "            url = 'http://' + url\n" +
-            "        # Ensure port is present\n" +
-            "        if ':' not in url.split('//')[1]:\n" +
-            "            url = url + ':11434'\n" +
-            "        full_url = url.rstrip('/') + '/api/tags'\n" +
-            "        print(f'Checking {full_url}', file=sys.stderr)\n" +
-            "        r = subprocess.check_output(['curl', '-sf', '--max-time', '4', full_url], stderr=subprocess.DEVNULL)\n" +
-            "        models = json.loads(r).get('models', [])\n" +
-            "        for m in models:\n" +
-            "            sz = m.get('size', 0)\n" +
-            "            sz_gb = round(sz / 1e9, 1) if sz > 1e8 else round(sz / 1e6)\n" +
-            "            sz_str = str(sz_gb) + ' GB' if sz > 1e8 else str(sz_gb) + ' MB'\n" +
-            "            fam = m.get('details', {}).get('family', '')\n" +
-            "            all_models.append({'name': m['name'], 'size': sz_str, 'family': fam, 'url': url})\n" +
-            "        results.append({'url': url, 'status': 'ok', 'count': len(models)})\n" +
-            "    except Exception as e:\n" +
-            "        print(f'Error checking {url}: {e}', file=sys.stderr)\n" +
-            "        results.append({'url': url, 'status': 'error'})\n" +
-            "print(json.dumps({'models': all_models, 'results': results}))\n"
-        ]
+        loadModelsProc.command = ["python3", copilotPanel._scripts + "load_models.py", JSON.stringify(urls)]
         loadModelsProc.running = true
     }
 
     Process {
         id: listSessionsProc
-        command: ["python3", "-c",
-            "import json, os, glob\n" +
-            "d = (__import__('os').path.expanduser('~/.config/quickshell/copilot/chats'))\n" +
-            "result = []\n" +
-            "for p in sorted(glob.glob(d + '/*.json'), key=os.path.getmtime, reverse=True):\n" +
-            "    try:\n" +
-            "        s = json.load(open(p, encoding='utf-8'))\n" +
-            "        result.append({'id': s['id'], 'title': s.get('title',''), 'provider': s.get('provider','ollama'), 'model': s.get('model','')})\n" +
-            "    except: pass\n" +
-            "print(json.dumps(result))\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "list_sessions.py"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -1686,127 +1288,13 @@ Item {
     property string _fetchProvider: ""
     property string _fetchApiKey: ""
 
-    // Python snippet for the scripts below: headers (they carry API keys) go into a private curl config file, not onto the command line
-    readonly property string _curlCfgPy:
-        "def curl_cfg(hdrs):\n" +
-        "    import tempfile\n" +
-        "    f = tempfile.NamedTemporaryFile(mode='w', suffix='.curl', delete=False)\n" +
-        "    for h in hdrs:\n" +
-        "        f.write('header = \"' + h.replace('\\\\', '\\\\\\\\').replace('\"', '\\\\\"') + '\"\\n')\n" +
-        "    f.close()\n" +
-        "    return f.name\n"
+    // The Python parts of this panel live in chat_scripts/ (one file per Process, curl_cfg.py shared); tests/test-chat-scripts.py
+    readonly property string _scripts: Qt.resolvedUrl("chat_scripts/").toString().replace("file://", "")
 
     // Streaming via curl -N (no buffering) + subprocess for true real-time output
     Process {
         id: chatProc
-        command: ["python3", "-c",
-            "import sys, json, os, subprocess, tempfile\n" +
-            copilotPanel._curlCfgPy +
-            "provider = sys.argv[1]\n" +
-            "model    = sys.argv[2]\n" +
-            "api_key  = os.environ.get('WDN_API_KEY', '')\n" +
-            "url      = sys.argv[4]\n" +
-            "messages = json.loads(sys.stdin.read())\n" +
-            "system_text = '\\n\\n'.join(m.get('content', '') for m in messages if m.get('role') == 'system').strip()\n" +
-            "messages = [m for m in messages if m.get('role') != 'system']\n" +
-            "def one(m):\n" +
-            "    imgs = m.get('images') or []\n" +
-            "    text = m.get('content', '')\n" +
-            "    if not imgs or m['role'] != 'user':\n" +
-            "        return {'role': m['role'], 'content': text}\n" +
-            "    if provider == 'ollama':\n" +
-            "        return {'role': 'user', 'content': text, 'images': [i['data'] for i in imgs]}\n" +
-            "    if provider == 'claude':\n" +
-            "        return {'role': 'user', 'content': [{'type': 'image', 'source': {'type': 'base64', 'media_type': i['mime'], 'data': i['data']}} for i in imgs] + [{'type': 'text', 'text': text or ' '}]}\n" +
-            "    return {'role': 'user', 'content': [{'type': 'text', 'text': text or ' '}] + [{'type': 'image_url', 'image_url': {'url': 'data:' + i['mime'] + ';base64,' + i['data']}} for i in imgs]}\n" +
-            "msgs = [one(m) for m in messages]\n" +
-            "if provider in ('ollama', 'openai', 'perplexity', 'nvidia') and system_text:\n" +
-            "    msgs = [{'role': 'system', 'content': system_text}] + msgs\n" +
-            "if provider == 'ollama':\n" +
-            "    body = {'model': model, 'stream': True, 'messages': msgs}\n" +
-            "    hdrs = [('Content-Type', 'application/json')]\n" +
-            "elif provider == 'claude':\n" +
-            "    body = {'model': model, 'max_tokens': 4096, 'stream': True, 'messages': msgs}\n" +
-            "    if system_text: body['system'] = system_text\n" +
-            "    hdrs = [('Content-Type','application/json'),('x-api-key',api_key),('anthropic-version','2023-06-01')]\n" +
-            "elif provider == 'gemini':\n" +
-            "    contents = []\n" +
-            "    for m in messages:\n" +
-            "        role = 'model' if m['role'] == 'assistant' else 'user'\n" +
-            "        parts = [{'text': m['content']}] + [{'inline_data': {'mime_type': i['mime'], 'data': i['data']}} for i in (m.get('images') or [])]\n" +
-            "        contents.append({'role': role, 'parts': parts})\n" +
-            "    body = {'contents': contents, 'generationConfig': {'maxOutputTokens': 4096}}\n" +
-            "    if system_text: body['systemInstruction'] = {'parts': [{'text': system_text}]}\n" +
-            "    hdrs = [('Content-Type','application/json')]\n" +
-            "else:\n" +
-            "    body = {'model': model, 'stream': True, 'messages': msgs}\n" +
-            "    hdrs = [('Content-Type','application/json'),('Authorization','Bearer '+api_key)]\n" +
-            "tf = tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False)\n" +
-            "json.dump(body, tf); tf.close()\n" +
-            "cfg_path = curl_cfg([h[0]+': '+h[1] for h in hdrs])\n" +
-            "cmd = ['curl','-sS','-N','--max-time','1800','-X','POST',url,'-K',cfg_path,'--data-binary','@'+tf.name]\n" +
-            "print('DEBUG: provider='+provider+' model='+model+' url='+url, file=sys.stderr, flush=True)\n" +
-            "err_file = tempfile.NamedTemporaryFile(mode='w+', suffix='.err', delete=False)\n" +
-            "err_path = err_file.name; err_file.close()\n" +
-            "try:\n" +
-            "    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=open(err_path,'w'), bufsize=1)\n" +
-            "    for raw in proc.stdout:\n" +
-            "        line = raw.decode('utf-8','replace').rstrip('\\r\\n')\n" +
-            "        if provider == 'ollama':\n" +
-            "            if not line: continue\n" +
-            "            try:\n" +
-            "                c = json.loads(line)\n" +
-            "                t = c.get('message',{}).get('content','')\n" +
-            "                if t: sys.stdout.write(t); sys.stdout.flush()\n" +
-            "                if c.get('done'): break\n" +
-            "            except: pass\n" +
-            "        elif provider == 'claude':\n" +
-            "            if not line.startswith('data:'): continue\n" +
-            "            try:\n" +
-            "                c = json.loads(line[5:])\n" +
-            "                if c.get('type')=='content_block_delta' and c['delta'].get('type')=='text_delta':\n" +
-            "                    sys.stdout.write(c['delta']['text']); sys.stdout.flush()\n" +
-            "            except: pass\n" +
-            "        elif provider == 'gemini':\n" +
-            "            if not line.startswith('data:'): continue\n" +
-            "            p = line[5:].strip()\n" +
-            "            if not p: continue\n" +
-            "            try:\n" +
-            "                c = json.loads(p)\n" +
-            "                parts = c.get('candidates',[{}])[0].get('content',{}).get('parts',[])\n" +
-            "                for part in parts:\n" +
-            "                    t = part.get('text','')\n" +
-            "                    if t: sys.stdout.write(t); sys.stdout.flush()\n" +
-            "            except: pass\n" +
-            "        else:\n" +
-            "            if not line.startswith('data:'): continue\n" +
-            "            p = line[5:].strip()\n" +
-            "            if p=='[DONE]': break\n" +
-            "            if not p: continue\n" +
-            "            try:\n" +
-            "                c = json.loads(p)\n" +
-            "                if 'error' in c:\n" +
-            "                    print('API_ERROR: '+str(c['error']), file=sys.stderr, flush=True)\n" +
-            "                    break\n" +
-            "                t = c['choices'][0]['delta'].get('content')\n" +
-            "                if t: sys.stdout.write(t); sys.stdout.flush()\n" +
-            "            except Exception as ex:\n" +
-            "                print('PARSE_ERROR: '+str(ex)+' | line='+p[:100], file=sys.stderr, flush=True)\n" +
-            "    proc.wait()\n" +
-            "    if proc.returncode != 0:\n" +
-            "        try:\n" +
-            "            curl_err = open(err_path).read()\n" +
-            "            print('CURL_ERROR (rc='+str(proc.returncode)+'): '+curl_err[:500], file=sys.stderr, flush=True)\n" +
-            "        except: pass\n" +
-            "except Exception as e:\n" +
-            "    print('FEHLER: '+str(e), file=sys.stderr, flush=True)\n" +
-            "finally:\n" +
-            "    try: os.unlink(tf.name)\n" +
-            "    except: pass\n" +
-            "    try: os.unlink(cfg_path)\n" +
-            "    except: pass\n" +
-            "    try: os.unlink(err_path)\n" +
-            "    except: pass\n",
+        command: ["python3", copilotPanel._scripts + "chat.py",
             copilotPanel._chatProvider,
             copilotPanel._chatModel,
             "-",   // the key is in the environment (WDN_API_KEY), not on the command line
@@ -2018,22 +1506,7 @@ Item {
     // Agent Tool Executor (for Ollama/NVIDIA with tool use)
     Process {
         id: agentToolProc
-        command: ["python3", "-c",
-            "import sys, json, traceback\n" +
-            "try:\n" +
-            "    sys.path.insert(0, (__import__('os').path.expanduser('~/.config/quickshell/default/tools')))\n" +
-            "    from ollama_tool_executor import OllamaToolExecutor\n" +
-            "    model = sys.argv[1]\n" +
-            "    messages = [{k: v for k, v in m.items() if k != 'images'} for m in json.loads(sys.stdin.read())]\n" +
-            "    api_url = sys.argv[3]\n" +
-            "    api_key = __import__('os').environ.get('WDN_API_KEY', '')\n" +
-            "    language = sys.argv[5]\n" +
-            "    executor = OllamaToolExecutor(model=model, api_url=api_url, api_key=api_key)\n" +
-            "    result = executor.run(messages=messages, language=language)\n" +
-            "    print(json.dumps(result, ensure_ascii=False))\n" +
-            "except Exception as e:\n" +
-            "    error_result = {'success': False, 'error': str(e), 'traceback': traceback.format_exc()}\n" +
-            "    print(json.dumps(error_result, ensure_ascii=False))\n",
+        command: ["python3", copilotPanel._scripts + "agent_tool.py",
             copilotPanel._chatModel,
             "-",   // placeholder: the conversation comes in through stdin (argument size limit)
             copilotPanel._chatUrl,
@@ -2228,15 +1701,7 @@ Item {
     // Session save (binding on _sessionSaveJson)
     Process {
         id: saveSessionProc
-        command: ["python3", "-c",
-            "import sys, json, os\n" +
-            "data = json.loads(sys.stdin.read())\n" +
-            "path = (__import__('os').path.expanduser('~/.config/quickshell/copilot/chats/')) + data['id'] + '.json'\n" +
-            "os.makedirs(os.path.dirname(path), exist_ok=True)\n" +
-            "tmp = path + '.tmp'\n" +
-            "open(tmp, 'w', encoding='utf-8').write(json.dumps(data, ensure_ascii=False))\n" +
-            "os.replace(tmp, path)\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "save_session.py"]
         // Through stdin (an argument is limited to about 128 KB, long chats were not saved) and replaced atomically
         stdinEnabled: true
         onStarted: { write(copilotPanel._sessionSaveJson); stdinEnabled = false }
@@ -2247,28 +1712,7 @@ Item {
     // Reads attached files (text up to 400 KB, images up to 6 MB) and hands them back as JSON
     Process {
         id: attachProc
-        command: ["python3", "-c",
-            "import sys, json, os, base64, mimetypes, urllib.parse\n" +
-            "IMAGES = ('image/png', 'image/jpeg', 'image/webp', 'image/gif')\n" +
-            "out = []\n" +
-            "for raw in json.loads(sys.stdin.read())['paths']:\n" +
-            "    path = urllib.parse.unquote(raw[7:]) if raw.startswith('file://') else raw\n" +
-            "    name = os.path.basename(path)\n" +
-            "    try:\n" +
-            "        size = os.path.getsize(path)\n" +
-            "        mime = mimetypes.guess_type(path)[0] or ''\n" +
-            "        if mime in IMAGES:\n" +
-            "            if size > 6 * 1024 * 1024: out.append({'name': name, 'error': 'big'}); continue\n" +
-            "            out.append({'name': name, 'kind': 'image', 'mime': mime, 'data': base64.b64encode(open(path, 'rb').read()).decode()})\n" +
-            "        else:\n" +
-            "            data = open(path, 'rb').read(400 * 1024 + 1)\n" +
-            "            if len(data) > 400 * 1024: out.append({'name': name, 'error': 'big'}); continue\n" +
-            "            if b'\\x00' in data[:8192]: out.append({'name': name, 'error': 'binary'}); continue\n" +
-            "            out.append({'name': name, 'kind': 'text', 'mime': 'text/plain', 'text': data.decode('utf-8', 'replace')})\n" +
-            "    except OSError:\n" +
-            "        out.append({'name': name, 'error': 'read'})\n" +
-            "print(json.dumps(out))\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "attach.py"]
         stdinEnabled: true
         onStarted: { write(copilotPanel._attachJson); stdinEnabled = false }
         onExited: {
@@ -2301,21 +1745,7 @@ Item {
     // Pastes an image from the clipboard (screenshot) as a file; prints its path, or nothing when the clipboard holds no image
     Process {
         id: pasteImageProc
-        command: ["python3", "-c",
-            "import subprocess, os, time\n" +
-            "try:\n" +
-            "    types = subprocess.run(['wl-paste', '--list-types'], capture_output=True, text=True, timeout=3).stdout.split()\n" +
-            "    kind = next((t for t in types if t in ('image/png', 'image/jpeg', 'image/webp')), '')\n" +
-            "    if kind:\n" +
-            "        data = subprocess.run(['wl-paste', '--type', kind], capture_output=True, timeout=5).stdout\n" +
-            "        folder = os.path.expanduser('~/.cache/windoesnot/chat-attach')\n" +
-            "        os.makedirs(folder, exist_ok=True)\n" +
-            "        path = os.path.join(folder, time.strftime('%Y%m%d-%H%M%S') + '.' + kind.split('/')[1].replace('jpeg', 'jpg'))\n" +
-            "        open(path, 'wb').write(data)\n" +
-            "        print(path)\n" +
-            "except Exception:\n" +
-            "    pass\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "paste_image.py"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -2329,18 +1759,7 @@ Item {
     // Rename: only the title in the chat's file changes (atomically)
     Process {
         id: renameSessionProc
-        command: ["python3", "-c",
-            "import sys, json, os\n" +
-            "d = json.loads(sys.stdin.read())\n" +
-            "path = os.path.expanduser('~/.config/quickshell/copilot/chats/') + os.path.basename(d['id']) + '.json'\n" +
-            "try:\n" +
-            "    data = json.load(open(path, encoding='utf-8'))\n" +
-            "    data['title'] = d['title']\n" +
-            "    open(path + '.tmp', 'w', encoding='utf-8').write(json.dumps(data, ensure_ascii=False))\n" +
-            "    os.replace(path + '.tmp', path)\n" +
-            "except Exception as e:\n" +
-            "    print('error:' + str(e))\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "rename_session.py"]
         stdinEnabled: true
         onStarted: { write(copilotPanel._renameJson); stdinEnabled = false }
         onExited: stdinEnabled = true
@@ -2350,25 +1769,7 @@ Item {
     // Export a chat as a Markdown file in the Documents folder; prints the path
     Process {
         id: exportSessionProc
-        command: ["python3", "-c",
-            "import sys, json, os, re, subprocess, time\n" +
-            "sid = os.path.basename(sys.argv[1])\n" +
-            "labels = {'user': sys.argv[2], 'assistant': sys.argv[3]}\n" +
-            "try:\n" +
-            "    data = json.load(open(os.path.expanduser('~/.config/quickshell/copilot/chats/') + sid + '.json', encoding='utf-8'))\n" +
-            "    docs = subprocess.run(['xdg-user-dir', 'DOCUMENTS'], capture_output=True, text=True, timeout=5).stdout.strip() or os.path.expanduser('~/Documents')\n" +
-            "    os.makedirs(docs, exist_ok=True)\n" +
-            "    title = data.get('title') or 'Chat'\n" +
-            "    safe = re.sub(r'[^\\w .-]', '', title).strip()[:60] or 'Chat'\n" +
-            "    path = os.path.join(docs, safe + ' - ' + time.strftime('%Y-%m-%d %H.%M') + '.md')\n" +
-            "    lines = ['# ' + title, '']\n" +
-            "    for m in data.get('messages', []):\n" +
-            "        if m.get('role') in labels and m.get('content'):\n" +
-            "            lines += ['## ' + labels[m['role']], '', m['content'], '']\n" +
-            "    open(path, 'w', encoding='utf-8').write('\\n'.join(lines))\n" +
-            "    print(path)\n" +
-            "except Exception as e:\n" +
-            "    print('error:' + str(e))\n",
+        command: ["python3", copilotPanel._scripts + "export_session.py",
             copilotPanel._exportId,
             Lang.get("copilot.you", copilotPanel.uiLanguage),
             Lang.get("copilot.assistant", copilotPanel.uiLanguage)
@@ -2387,15 +1788,7 @@ Item {
     // Session load (binding on _sessionLoadId)
     Process {
         id: loadSessionProc
-        command: ["python3", "-c",
-            "import sys, json\n" +
-            "path = (__import__('os').path.expanduser('~/.config/quickshell/copilot/chats/')) + sys.argv[1] + '.json'\n" +
-            "try:\n" +
-            "    data = json.load(open(path, encoding='utf-8'))\n" +
-            "    print(json.dumps(data))\n" +
-            "except Exception as e:\n" +
-            "    print(json.dumps({'messages': [], 'error': str(e)}))\n" +
-            "sys.stdout.flush()\n",
+        command: ["python3", copilotPanel._scripts + "load_session.py",
             copilotPanel._sessionLoadId
         ]
         running: false
@@ -2418,11 +1811,7 @@ Item {
 
     Process {
         id: deleteSessionProc
-        command: ["python3", "-c",
-            "import sys, os\n" +
-            "path = (__import__('os').path.expanduser('~/.config/quickshell/copilot/chats/')) + sys.argv[1] + '.json'\n" +
-            "try: os.remove(path)\n" +
-            "except: pass\n",
+        command: ["python3", copilotPanel._scripts + "delete_session.py",
             copilotPanel._deleteSessionId
         ]
         running: false
@@ -2455,60 +1844,7 @@ Item {
     // Fetch available models from Claude / OpenAI APIs
     Process {
         id: fetchApiModelsProc
-        command: ["python3", "-c",
-            "import sys, os, json, urllib.request\n" +
-            "provider = sys.argv[1]\n" +
-            "api_key  = os.environ.get('WDN_API_KEY', '')\n" +
-            "if provider == 'claude':\n" +
-            "    url = 'https://api.anthropic.com/v1/models'\n" +
-            "    req = urllib.request.Request(url, headers={'x-api-key': api_key, 'anthropic-version': '2023-06-01'})\n" +
-            "elif provider == 'openai':\n" +
-            "    url = 'https://api.openai.com/v1/models'\n" +
-            "    req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + api_key})\n" +
-            "elif provider == 'gemini':\n" +
-            "    url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' + api_key\n" +
-            "    req = urllib.request.Request(url)\n" +
-            "elif provider == 'nvidia':\n" +
-            "    url = 'https://integrate.api.nvidia.com/v1/models'\n" +
-            "    req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + api_key})\n" +
-            "else:\n" +
-            "    print(json.dumps({'provider': provider, 'models': []})); sys.exit(0)\n" +
-            "try:\n" +
-            "    with urllib.request.urlopen(req) as r:\n" +
-            "        raw = json.load(r)\n" +
-            "    EXCLUDE = ('realtime', 'audio', 'tts', 'whisper', 'dall-e', 'embedding', 'instruct', 'moderation', 'search')\n" +
-            "    if provider == 'claude':\n" +
-            "        ids = [m['id'] for m in raw.get('data',[]) if 'claude' in m.get('id','')]\n" +
-            "    elif provider == 'openai':\n" +
-            "        def ok(mid):\n" +
-            "            if any(x in mid for x in EXCLUDE): return False\n" +
-            "            return mid.startswith(('gpt-4', 'gpt-3.5', 'o1', 'o3', 'o4'))\n" +
-            "        ids = sorted([m['id'] for m in raw.get('data',[]) if ok(m.get('id',''))], reverse=True)[:12]\n" +
-            "    elif provider == 'gemini':\n" +
-            "        ids = [m['name'].replace('models/','') for m in raw.get('models',[]) if 'generateContent' in m.get('supportedGenerationMethods',[])]\n" +
-            "        ids = [i for i in ids if 'gemini' in i and 'exp' not in i][:8]\n" +
-            "    elif provider == 'nvidia':\n" +
-            "        all_ids = [m['id'] for m in raw.get('data',[])]\n" +
-            "        print(json.dumps({'debug': 'nvidia_total_models', 'count': len(all_ids)}), file=sys.stderr)\n" +
-            "        EXCLUDE_KW = ['embedding', 'vision', 'nv-embed', 'rerank', 'sd3', 'flux', 'stable-diffusion']\n" +
-            "        PRIORITY = ['llama', 'nemotron', 'mistral', 'deepseek', 'gemma', 'qwen', 'phi', 'kimi', 'minimax', 'glm']\n" +
-            "        def ok(mid):\n" +
-            "            ml = mid.lower()\n" +
-            "            if any(x in ml for x in EXCLUDE_KW): return False\n" +
-            "            return True\n" +
-            "        def sort_key(mid):\n" +
-            "            for idx, kw in enumerate(PRIORITY):\n" +
-            "                if kw in mid.lower(): return (idx, mid)\n" +
-            "            return (99, mid)\n" +
-            "        filtered = [i for i in all_ids if ok(i)]\n" +
-            "        ids = sorted(filtered, key=sort_key)\n" +
-            "        print(json.dumps({'debug': 'nvidia_filtered', 'count': len(ids), 'samples': ids[:5]+['...']+ids[-3:] if len(ids)>8 else ids}), file=sys.stderr)\n" +
-            "    else:\n" +
-            "        ids = []\n" +
-            "    print(json.dumps({'provider': provider, 'models': ids}))\n" +
-            "except Exception as e:\n" +
-            "    print(json.dumps({'provider': provider, 'models': [], 'error': str(e)}))\n" +
-            "sys.stdout.flush()\n",
+        command: ["python3", copilotPanel._scripts + "fetch_api_models.py",
             copilotPanel._fetchProvider
         ]
         environment: ({ "WDN_API_KEY": copilotPanel._fetchApiKey })
@@ -2647,43 +1983,7 @@ Item {
 
     Process {
         id: loadKeysProc
-        command: ["python3", "-c",
-            "import subprocess, os, json, sys\n" +
-            "def dbus_env():\n" +
-            "    e = os.environ.copy()\n" +
-            "    if not e.get('DBUS_SESSION_BUS_ADDRESS'):\n" +
-            "        p = '/run/user/' + str(os.getuid()) + '/bus'\n" +
-            "        if os.path.exists(p): e['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=' + p\n" +
-            "    return e\n" +
-            "env = dbus_env()\n" +
-            "def store(key_name, val):\n" +
-            "    p = subprocess.Popen(['secret-tool','store','--label','Copilot '+key_name,\n" +
-            "        'service','copilot-panel','key',key_name],\n" +
-            "        stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env)\n" +
-            "    p.communicate(input=val)\n" +
-            "def lookup(key_name):\n" +
-            "    r = subprocess.run(['secret-tool','lookup','service','copilot-panel','key',key_name],\n" +
-            "        capture_output=True, text=True, env=env)\n" +
-            "    return r.stdout.strip() if r.returncode == 0 else ''\n" +
-            "# One-time migration from legacy JSON file\n" +
-            "legacy = (__import__('os').path.expanduser('~/.config/quickshell/copilot/keys.json'))\n" +
-            "if os.path.exists(legacy):\n" +
-            "    try:\n" +
-            "        d = json.load(open(legacy))\n" +
-            "        for k,v in d.items():\n" +
-            "            if v and not lookup(k): store(k, v)\n" +
-            "        os.rename(legacy, legacy + '.migrated')\n" +
-            "    except: pass\n" +
-            "print(json.dumps({\n" +
-            "    'claude':     lookup('claude-api-key'),\n" +
-            "    'openai':     lookup('openai-api-key'),\n" +
-            "    'perplexity': lookup('perplexity-api-key'),\n" +
-            "    'gemini':     lookup('gemini-api-key'),\n" +
-            "    'nvidia':     lookup('nvidia-api-key'),\n" +
-            "    'openclaw':   lookup('openclaw-token'),\n" +
-            "}))\n" +
-            "sys.stdout.flush()\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "load_keys.py"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -2711,15 +2011,7 @@ Item {
     // ── URL Persistierung ──────────────────────────────────────────────────
     Process {
         id: loadConfigProc
-        command: ["python3", "-c",
-            "import json, os\n" +
-            "cfg = (__import__('os').path.expanduser('~/.config/quickshell/copilot/config.json'))\n" +
-            "if os.path.exists(cfg):\n" +
-            "    d = json.load(open(cfg, encoding='utf-8'))\n" +
-            "    print(json.dumps(d))\n" +
-            "else:\n" +
-            "    print(json.dumps({'ollamaUrls': ['http://localhost:11434'], 'openclawUrls': []}))\n"
-        ]
+        command: ["python3", copilotPanel._scripts + "load_config.py"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -2762,25 +2054,7 @@ Item {
     // Command uses bound properties → updates reactively when _saveKeyName/_saveKeyValue change
     Process {
         id: saveKeyProc
-        command: ["python3", "-c",
-            "import subprocess, os, sys\n" +
-            "key_name  = sys.argv[1]\n" +
-            "key_value = sys.argv[2]\n" +
-            "e = os.environ.copy()\n" +
-            "if not e.get('DBUS_SESSION_BUS_ADDRESS'):\n" +
-            "    p = '/run/user/' + str(os.getuid()) + '/bus'\n" +
-            "    if os.path.exists(p): e['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=' + p\n" +
-            "proc = subprocess.Popen(\n" +
-            "    ['secret-tool', 'store', '--label', 'Copilot ' + key_name,\n" +
-            "     'service', 'copilot-panel', 'key', key_name],\n" +
-            "    stdin=subprocess.PIPE, stdout=subprocess.PIPE,\n" +
-            "    stderr=subprocess.PIPE, text=True, env=e)\n" +
-            "out, err = proc.communicate(input=key_value)\n" +
-            "if proc.returncode == 0:\n" +
-            "    print('ok')\n" +
-            "else:\n" +
-            "    print('error:' + (err.strip() or 'secret-tool fehlgeschlagen'))\n" +
-            "sys.stdout.flush()\n",
+        command: ["python3", copilotPanel._scripts + "save_key.py",
             copilotPanel._saveKeyName,
             copilotPanel._saveKeyValue
         ]
@@ -2807,37 +2081,7 @@ Item {
     // Command uses bound _testApiUrl / _testApiHeader / _testApiBody
     Process {
         id: testKeyProc
-        command: ["python3", "-c",
-            "import sys, os, subprocess, json\n" +
-            copilotPanel._curlCfgPy +
-            "url    = sys.argv[1]\n" +
-            "header = os.environ.get('WDN_TEST_HEADER', '')\n" +
-            "extra  = os.environ.get('WDN_TEST_EXTRA', '')\n" +
-            "body   = sys.argv[2]\n" +
-            "cfg    = curl_cfg([h for h in (header, extra) if h])\n" +
-            "def err_msg(raw):\n" +
-            "    try: return json.loads(raw).get('error',{}).get('message', raw)\n" +
-            "    except: return (raw or 'HTTP-Fehler')[:120]\n" +
-            "if body:\n" +
-            "    cmd = ['curl', '-s', '--max-time', '8', '-w', '\\n%{http_code}', '-X', 'POST', url, '-K', cfg]\n" +
-            "    cmd += ['-H', 'Content-Type: application/json', '-d', body]\n" +
-            "    r = subprocess.run(cmd, capture_output=True, text=True)\n" +
-            "    parts = r.stdout.strip().rsplit('\\n', 1)\n" +
-            "    status = int(parts[-1]) if len(parts) > 1 and parts[-1].isdigit() else 0\n" +
-            "    if status in (401, 403):\n" +
-            "        print('error:' + err_msg(parts[0] if parts else ''))\n" +
-            "    else:\n" +
-            "        print('ok')\n" +
-            "else:\n" +
-            "    cmd = ['curl', '-sf', '--max-time', '8', url, '-K', cfg]\n" +
-            "    r = subprocess.run(cmd, capture_output=True, text=True)\n" +
-            "    if r.returncode == 0:\n" +
-            "        print('ok')\n" +
-            "    else:\n" +
-            "        print('error:' + err_msg(r.stderr.strip() or r.stdout.strip()))\n" +
-            "try: os.unlink(cfg)\n" +
-            "except: pass\n" +
-            "sys.stdout.flush()\n",
+        command: ["python3", copilotPanel._scripts + "test_key.py",
             copilotPanel._testApiUrl,
             copilotPanel._testApiBody
         ]
