@@ -22,7 +22,8 @@ Item {
     property var outputDevices: []
     property string currentDevice: ""
     property string defaultSink: ""
-    property int tab: 0  // 0 = output devices (always shown first), 1 = mixer
+    property int tab: 0  // 0 = output devices (always shown first), 1 = mixer, 2 = sound
+    property int startTab: 0  // tab to show when the window opens
     // The lists fill the space between the tabs and the buttons at the bottom, so nothing can overlap them.
     readonly property real listHeight: Math.max(90, audioPanel.height - 15 - quickActionsRow.height - 12
                                                     - (15 + tabRow.y + tabRow.height + mainContent.spacing))
@@ -132,7 +133,7 @@ Item {
     // Update when panel becomes visible
     onVisibleChanged: {
         if (visible) {
-            audioPanel.tab = 0
+            audioPanel.tab = audioPanel.startTab
             updateAudioState()
         }
     }

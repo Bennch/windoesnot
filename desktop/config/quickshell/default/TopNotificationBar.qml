@@ -100,6 +100,8 @@ PanelWindow {
 
     // Signal zum Öffnen des Media Players
     signal openMediaPlayer()
+    // Chip next to the media title: opens the audio panel on its sound (effects/presets) tab
+    signal openSoundSettings()
 
     // Update swaync CSS when settings change
     Component.onCompleted: {
@@ -535,6 +537,26 @@ PanelWindow {
                                  width: Math.min(implicitWidth, 150)
                              }
                          }
+
+                         // "Sound" chip: the effects of the audio app, one click away from the media bar
+                         Rectangle {
+                             id: soundChip
+                             width: soundChipText.implicitWidth + 22
+                             height: 24
+                             radius: height / 2
+                             anchors.verticalCenter: parent.verticalCenter
+                             color: soundChipArea.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
+                             border.width: 1
+                             border.color: topNotificationBar.accentColor
+                             Behavior on color { ColorAnimation { duration: 120 } }
+                             Text {
+                                 id: soundChipText
+                                 anchors.centerIn: parent
+                                 text: Lang.get("audio.sound", uiLanguage)
+                                 color: darkMode ? "#dddddd" : "#333333"
+                                 font.pixelSize: UiI.UiScale.px(11)
+                             }
+                         }
                      }
 
                     // Play/Pause Button MouseArea (etwas größer für bessere Hover-Erkennung)
@@ -564,6 +586,25 @@ PanelWindow {
                             }
                             mouse.accepted = true
                         }
+                        z: 200
+                    }
+
+                    MouseArea {
+                        id: soundChipArea
+                        objectName: "soundChipArea"
+                        x: soundChip.x + mediaRow.x - 3
+                        y: soundChip.y + mediaRow.y - 3
+                        width: soundChip.width + 6
+                        height: soundChip.height + 6
+                        enabled: topNotificationBar.hovered || topNotificationBar.swayncOpen
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: {
+                            topNotificationBar.hovered = true
+                            hoverExitTimer.stop()
+                        }
+                        onExited: hoverExitTimer.restart()
+                        onClicked: topNotificationBar.openSoundSettings()
                         z: 200
                     }
                 }
