@@ -4021,16 +4021,6 @@ TopNotificationBar {
         mediaPlayer.player = topBar.activePlayer
         mediaPlayer.visible = true
     }
-
-    onOpenSoundSettings: {
-        bluetoothWindow.visible = false
-        networkWindow.visible = false
-        nearbyWindow.visible = false
-        calendarWindow.visible = false
-        audioWindow.startTab = 2
-        audioWindow.visible = true
-        if (audioLoader.item) audioLoader.item.tab = 2
-    }
 }
 
 // Media Player Window
@@ -4040,6 +4030,7 @@ MediaPlayerWindow {
     borderRadius: settingsMenu.borderRadius
     darkMode: settingsMenu.darkMode
     primaryMonitorName: settingsMenu.primaryMonitor
+    uiLanguage: settingsMenu.uiLanguage
 }
 
 FloatingWindow {
@@ -6318,7 +6309,6 @@ FloatingWindow {
 FloatingWindow {
     id: audioWindow
     visible: false
-    property int startTab: 0   // tab the panel shows when it opens (the top bar's sound chip asks for the sound tab)
     implicitWidth: 320
     implicitHeight: 440
     color: "transparent"
@@ -6340,7 +6330,8 @@ FloatingWindow {
 
     onVisibleChanged: {
         panelWindow.syncFocusGrab(audioFocusGrab, visible)
-        if (!visible) startTab = 0   // the next normal opening starts on the devices tab again
+        if (visible) {
+        }
     }
 
     Loader {
@@ -6357,8 +6348,6 @@ FloatingWindow {
             item.windowVisible = Qt.binding(function() { return audioWindow.visible })
             item.darkMode = Qt.binding(function() { return settingsMenu.darkMode })
             item.uiLanguage = Qt.binding(function() { return settingsMenu.uiLanguage })
-            item.startTab = Qt.binding(function() { return audioWindow.startTab })
-            item.tab = audioWindow.startTab
 
             // Force initial data load
             if (item.updateAudioState) {

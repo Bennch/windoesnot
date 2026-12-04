@@ -6,6 +6,8 @@ import Quickshell.Io
 import QtQuick
 import QtQuick.Controls
 import "./i18n" as UiI
+import "./widgets"
+import "i18n/Lang.js" as Lang
 
 FloatingWindow {
     id: mediaPlayerWindow
@@ -23,6 +25,7 @@ FloatingWindow {
     property var cavaData: []
     property string latestCavaLine: ""
     property string primaryMonitorName: ""
+    property string uiLanguage: "de"
 
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {
@@ -250,8 +253,51 @@ FloatingWindow {
             z: 1
         }
 
+        // Right: the sound effects of the audio app (switch and presets), so the wide window is more than a player
         Column {
-            anchors.fill: parent
+            id: soundColumn
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            anchors.margins: 20
+            width: Math.min(300, Math.max(240, parent.width * 0.34))
+            spacing: 10
+
+            Text {
+                text: Lang.get("audio.sound", mediaPlayerWindow.uiLanguage)
+                color: "#ffffff"
+                font.pixelSize: UiI.UiScale.px(16)
+                font.bold: true
+                height: 36
+                verticalAlignment: Text.AlignVCenter
+            }
+            SoundEffects {
+                width: parent.width
+                height: parent.height - 46
+                active: mediaPlayerWindow.visible
+                accentColor: mediaPlayerWindow.accentColor
+                darkMode: true
+                uiLanguage: mediaPlayerWindow.uiLanguage
+            }
+        }
+
+        Rectangle {
+            id: soundDivider
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: soundColumn.left
+            anchors.rightMargin: 20
+            anchors.topMargin: 20
+            anchors.bottomMargin: 20
+            width: 1
+            color: Qt.rgba(1, 1, 1, 0.12)
+        }
+
+        Column {
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: soundDivider.left
             anchors.margins: 20
             spacing: 15
 

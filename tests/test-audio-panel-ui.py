@@ -30,9 +30,9 @@ ShellRoot {{ Window {{ visible: true; width: 360; height: 480; color: "{'#202124
   }}
   Timer {{ interval: 700; running: true; onTriggered: loader.item.tab = 2 }}
   Timer {{ interval: 2200; running: true; onTriggered: {{
-      loader.item.fxInstalled = {installed}; loader.item.fxRunning = {running}
-      loader.item.fxPresets = {{ output: ["Advanced Auto Gain", "Bass Boosted", "Dolby Atmos", "Perfect EQ"], input: ["Noise Reduction"] }}
-      loader.item.fxCurrent = {{ output: "Perfect EQ", input: "" }} }} }}
+      loader.item.effects.fxInstalled = {installed}; loader.item.effects.fxRunning = {running}
+      loader.item.effects.fxPresets = {{ output: ["Advanced Auto Gain", "Bass Boosted", "Dolby Atmos", "Perfect EQ"], input: ["Noise Reduction"] }}
+      loader.item.effects.fxCurrent = {{ output: "Perfect EQ", input: "" }} }} }}
   Timer {{ interval: 3200; running: true; onTriggered: stage.grabToImage(function(r) {{ r.saveToFile("{out_png}"); console.log("SHOT_OK"); Qt.quit() }}) }}
 }} }}
 ''')
@@ -48,7 +48,7 @@ ShellRoot {{ Window {{ visible: true; width: 360; height: 480; color: "{'#202124
             os.killpg(p.pid, signal.SIGTERM); out = p.communicate()[0]
         assert 'SHOT_OK' in out and out_png.is_file() and out_png.stat().st_size > 2000, (name, out[-1500:])
         bad = [l for l in out.splitlines() if any(t in l for t in ('ReferenceError', 'TypeError', 'Cannot assign', 'is not a type', 'Failed to load', 'binding loop', 'is not defined'))
-               and 'AudioPanel.qml' in l or any(t in l for t in ('ReferenceError', 'TypeError')) and 'audio' in l.lower()]
+               and ('AudioPanel.qml' in l or 'SoundEffects.qml' in l) or any(t in l for t in ('ReferenceError', 'TypeError')) and 'audio' in l.lower()]
         assert not bad, (name, '\n'.join(bad))
         if shots:
             shots.mkdir(parents=True, exist_ok=True); shutil.copy(out_png, shots / f'audio-sound-{name}.png')

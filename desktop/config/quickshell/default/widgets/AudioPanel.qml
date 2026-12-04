@@ -22,8 +22,8 @@ Item {
     property var outputDevices: []
     property string currentDevice: ""
     property string defaultSink: ""
-    property int tab: 0  // 0 = output devices (always shown first), 1 = mixer, 2 = sound
-    property int startTab: 0  // tab to show when the window opens
+    property alias effects: soundEffects   // the sound tab's effects box (tests and the shell read its state)
+    property int tab: 0  // 0 = output devices (always shown first), 1 = mixer
     // The lists fill the space between the tabs and the buttons at the bottom, so nothing can overlap them.
     readonly property real listHeight: Math.max(90, audioPanel.height - 15 - quickActionsRow.height - 12
                                                     - (15 + tabRow.y + tabRow.height + mainContent.spacing))
@@ -47,40 +47,6 @@ Item {
 
     property bool initialized: false
 
-    // Sound effects (the audio app = Easy Effects fork): helper widgets/audio_effects.py talks to its service
-    property bool fxInstalled: true
-    property bool fxRunning: false
-    property bool fxEnabled: false
-    property bool fxBusy: false
-    property string fxMessage: ""
-    property var fxPresets: ({ output: [], input: [] })
-    property var fxCurrent: ({ output: "", input: "" })
-    readonly property string fxScript: Qt.resolvedUrl("audio_effects.py").toString().replace("file://", "")
-    // One flat list for the view: section headers and presets of both pipelines
-    readonly property var fxRows: {
-        var rows = []
-        var pipes = [ { key: "output", label: "audio.playback" }, { key: "input", label: "audio.microphone" } ]
-        for (var i = 0; i < pipes.length; i++) {
-            var names = (fxPresets && fxPresets[pipes[i].key]) || []
-            if (names.length === 0) continue
-            rows.push({ header: true, label: pipes[i].label, name: "", pipeline: pipes[i].key })
-            for (var j = 0; j < names.length; j++)
-                rows.push({ header: false, label: "", name: names[j], pipeline: pipes[i].key })
-        }
-        return rows
-    }
-    function fxRefresh() {
-        if (!fxStatusProc.running) fxStatusProc.running = true
-    }
-    function fxRun(args) {
-        if (fxActionProc.running) return
-        fxBusy = true
-        fxMessage = ""
-        fxActionProc.command = ["/usr/bin/python3", "-I", fxScript].concat(args)
-        fxActionProc.running = true
-    }
-    onTabChanged: if (tab === 2) fxRefresh()
-
     Component.onCompleted: {
         // Load initial data once at startup
         updateAudioState()
@@ -99,41 +65,13 @@ Item {
         }
     }
 
-    Process {
-        id: fxStatusProc
-        command: ["/usr/bin/python3", "-I", audioPanel.fxScript, "status"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var data = JSON.parse(this.text)
-                    audioPanel.fxInstalled = !!data.installed
-                    audioPanel.fxRunning = !!data.running
-                    audioPanel.fxEnabled = !!data.enabled
-                    audioPanel.fxPresets = data.presets || { output: [], input: [] }
-                    audioPanel.fxCurrent = data.current || { output: "", input: "" }
-                } catch (error) {}
-            }
-        }
-    }
-    Process {
-        id: fxActionProc
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var data = JSON.parse(this.text)
-                    audioPanel.fxMessage = data.ok === false ? (data.error === "start-failed" ? "audio.effectsStartFailed" : "audio.effectsFailed") : ""
-                } catch (error) { audioPanel.fxMessage = "audio.effectsFailed" }
-            }
-        }
-        onExited: { audioPanel.fxBusy = false; audioPanel.fxRefresh() }
-    }
+    // The item stays "visible" while its window is hidden, so the window flag says the panel was opened again
+    onWindowVisibleChanged: if (windowVisible) audioPanel.tab = 0
 
     // Update when panel becomes visible
     onVisibleChanged: {
         if (visible) {
-            audioPanel.tab = audioPanel.startTab
+            audioPanel.tab = 0
             updateAudioState()
         }
     }
@@ -655,181 +593,15 @@ Item {
         }
 
         // Sound: effects on/off and presets of the audio app
-        Column {
+        SoundEffects {
+            id: soundEffects
             width: parent.width
+            height: audioPanel.listHeight
             visible: audioPanel.tab === 2
-            spacing: 8
-
-            Rectangle {
-                width: parent.width
-                height: audioPanel.listHeight
-                radius: 8
-                color: darkMode ? Qt.rgba(0.1, 0.1, 0.1, 0.5) : Qt.rgba(0.9, 0.9, 0.9, 0.8)
-                border.width: 1
-                border.color: darkMode ? Qt.rgba(0.23, 0.23, 0.23, 0.5) : Qt.rgba(0.7, 0.7, 0.7, 0.8)
-                clip: true
-
-                // Header row: label, state and the switch
-                Item {
-                    id: fxHeader
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 12
-                    height: 40
-                    visible: audioPanel.fxInstalled
-
-                    Column {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
-                        Text {
-                            text: Lang.get("audio.effects", uiLanguage)
-                            font.pixelSize: UiI.UiScale.px(13)
-                            font.weight: Font.DemiBold
-                            color: darkMode ? "#ffffff" : "#202124"
-                        }
-                        Text {
-                            text: audioPanel.fxBusy ? "…" : (audioPanel.fxRunning ? Lang.get("audio.effectsOn", uiLanguage) : Lang.get("audio.effectsOff", uiLanguage))
-                            font.pixelSize: UiI.UiScale.px(11)
-                            color: audioPanel.fxRunning ? audioPanel.accentColor : (darkMode ? "#999999" : "#666666")
-                        }
-                    }
-
-                    Rectangle {
-                        id: fxSwitch
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 42
-                        height: 22
-                        radius: 11
-                        opacity: audioPanel.fxBusy ? 0.6 : 1
-                        color: audioPanel.fxRunning ? audioPanel.accentColor : (darkMode ? Qt.rgba(0.3, 0.3, 0.3, 0.9) : Qt.rgba(0.7, 0.7, 0.7, 0.9))
-                        Behavior on color { ColorAnimation { duration: 150 } }
-                        Rectangle {
-                            width: 16
-                            height: 16
-                            radius: 8
-                            y: 3
-                            x: audioPanel.fxRunning ? parent.width - width - 3 : 3
-                            color: "#ffffff"
-                            Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            enabled: !audioPanel.fxBusy
-                            onClicked: audioPanel.fxRun([audioPanel.fxRunning ? "disable" : "enable"])
-                        }
-                    }
-                }
-
-                Text {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: fxHeader.visible ? fxHeader.bottom : parent.top
-                    anchors.margins: 12
-                    anchors.topMargin: fxHeader.visible ? 4 : 12
-                    visible: text !== ""
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: UiI.UiScale.px(11)
-                    color: audioPanel.fxMessage !== "" ? "#e5534b" : (darkMode ? "#999999" : "#666666")
-                    text: !audioPanel.fxInstalled ? Lang.get("audio.effectsMissing", uiLanguage)
-                          : audioPanel.fxMessage !== "" ? Lang.get(audioPanel.fxMessage, uiLanguage)
-                          : !audioPanel.fxRunning ? Lang.get("audio.effectsHint", uiLanguage)
-                          : audioPanel.fxRows.length === 0 ? Lang.get("audio.effectsNoPresets", uiLanguage) : ""
-                }
-
-                ListView {
-                    id: fxList
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.top: fxHeader.bottom
-                    anchors.margins: 8
-                    anchors.topMargin: 10
-                    visible: audioPanel.fxInstalled && audioPanel.fxRunning && audioPanel.fxRows.length > 0
-                    clip: true
-                    spacing: 3
-                    model: audioPanel.fxRows
-                    boundsBehavior: Flickable.StopAtBounds
-
-                    // Show the loaded preset instead of the top of a long list
-                    function showCurrent() {
-                        for (var i = 0; i < audioPanel.fxRows.length; i++) {
-                            var row = audioPanel.fxRows[i]
-                            if (!row.header && audioPanel.fxCurrent[row.pipeline] === row.name) {
-                                positionViewAtIndex(i, ListView.Contain)
-                                return
-                            }
-                        }
-                    }
-                    onModelChanged: Qt.callLater(showCurrent)
-                    onVisibleChanged: if (visible) Qt.callLater(showCurrent)
-                    Connections {
-                        target: audioPanel
-                        function onFxCurrentChanged() { Qt.callLater(fxList.showCurrent) }
-                    }
-
-                    delegate: Item {
-                        width: fxList.width
-                        height: modelData.header ? 26 : 32
-                        property bool current: !modelData.header && audioPanel.fxCurrent[modelData.pipeline] === modelData.name
-
-                        Text {
-                            visible: modelData.header
-                            anchors.left: parent.left
-                            anchors.leftMargin: 4
-                            anchors.bottom: parent.bottom
-                            text: modelData.header ? Lang.get(modelData.label, uiLanguage) : ""
-                            font.pixelSize: UiI.UiScale.px(11)
-                            font.weight: Font.DemiBold
-                            color: darkMode ? "#999999" : "#666666"
-                        }
-
-                        Rectangle {
-                            visible: !modelData.header
-                            anchors.fill: parent
-                            radius: 6
-                            color: current ? Qt.rgba(Qt.color(audioPanel.accentColor).r, Qt.color(audioPanel.accentColor).g, Qt.color(audioPanel.accentColor).b, 0.18)
-                                           : (presetMouse.containsMouse ? (darkMode ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06)) : "transparent")
-                            border.width: current ? 1 : 0
-                            border.color: audioPanel.accentColor
-
-                            Text {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 10
-                                anchors.right: check.left
-                                anchors.rightMargin: 6
-                                anchors.verticalCenter: parent.verticalCenter
-                                elide: Text.ElideRight
-                                text: modelData.name
-                                font.pixelSize: UiI.UiScale.px(12)
-                                font.weight: current ? Font.DemiBold : Font.Normal
-                                color: darkMode ? "#ffffff" : "#202124"
-                            }
-                            Text {
-                                id: check
-                                anchors.right: parent.right
-                                anchors.rightMargin: 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: current
-                                text: "✓"
-                                font.pixelSize: UiI.UiScale.px(13)
-                                color: audioPanel.accentColor
-                            }
-                            MouseArea {
-                                id: presetMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                enabled: !audioPanel.fxBusy
-                                onClicked: audioPanel.fxRun(["load", modelData.name, modelData.pipeline])
-                            }
-                        }
-                    }
-                }
-            }
+            active: visible
+            accentColor: audioPanel.accentColor
+            darkMode: audioPanel.darkMode
+            uiLanguage: audioPanel.uiLanguage
         }
 
         // Output Device
