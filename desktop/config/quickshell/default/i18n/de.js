@@ -1202,6 +1202,17 @@ var strings = {
     "audio.default": "Standard",
     "audio.mute": "Stumm",
     "audio.mixer": "Einstellungen",
+    "audio.sound": "Klang",
+    "audio.effects": "Klangeffekte",
+    "audio.effectsOn": "Aktiv",
+    "audio.effectsOff": "Aus",
+    "audio.effectsHint": "Equalizer, Bassverstärkung und Rauschunterdrückung für Lautsprecher und Mikrofon. Zum Einschalten den Schalter oben nutzen.",
+    "audio.effectsMissing": "Die Audio-App ist nicht installiert.",
+    "audio.effectsNoPresets": "Keine Presets gefunden. Lege welche in den Einstellungen der Audio-App an.",
+    "audio.effectsStartFailed": "Der Klangdienst ließ sich nicht starten.",
+    "audio.effectsFailed": "Das hat nicht geklappt. Öffne die Audio-App unter „Einstellungen“.",
+    "audio.playback": "Wiedergabe",
+    "audio.microphone": "Mikrofon",
 
     // === Bluetooth Panel ===
     "bluetooth.title": "Bluetooth",

@@ -1202,6 +1202,17 @@ var strings = {
     "audio.default": "Default",
     "audio.mute": "Mute",
     "audio.mixer": "Settings",
+    "audio.sound": "Sound",
+    "audio.effects": "Sound effects",
+    "audio.effectsOn": "On",
+    "audio.effectsOff": "Off",
+    "audio.effectsHint": "Equalizer, bass boost and noise reduction for speakers and microphone. Use the switch above to turn it on.",
+    "audio.effectsMissing": "The audio app is not installed.",
+    "audio.effectsNoPresets": "No presets found. Create some in the audio app settings.",
+    "audio.effectsStartFailed": "The sound service could not be started.",
+    "audio.effectsFailed": "That did not work. Open the audio app under \"Settings\".",
+    "audio.playback": "Playback",
+    "audio.microphone": "Microphone",
 
     // === Bluetooth Panel ===
     "bluetooth.title": "Bluetooth",

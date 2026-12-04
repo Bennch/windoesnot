@@ -107,6 +107,20 @@ Timer {
     }
 }
 
+// Sound effects (the audio app's service): started at login only when the user turned them on in the volume panel.
+// The delay lets PipeWire finish starting; the call is a no-op when the service already runs.
+Timer {
+    interval: 8000
+    running: true
+    repeat: false
+    onTriggered: audioEffectsAutostart.running = true
+}
+Process {
+    id: audioEffectsAutostart
+    command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("widgets/audio_effects.py").toString().replace("file://", ""), "autostart"]
+    running: false
+}
+
 GlobalShortcut {
     name: "show-settings"
     description: "Show Settings Menu (always open)"
