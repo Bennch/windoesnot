@@ -7588,7 +7588,7 @@ FloatingWindow {
                         var monW = primaryScreen ? primaryScreen.width : (panelWindow.screen ? panelWindow.screen.width : 1280)
                         var monH = primaryScreen ? primaryScreen.height : (panelWindow.screen ? panelWindow.screen.height : 800)
                         var subX = powerMenu.menuX + 220
-                        if (subX + 220 > monW) subX = powerMenu.menuX - 220
+                        if (subX + powerSubMenu.implicitWidth > monW) subX = powerMenu.menuX - powerSubMenu.implicitWidth
                         var subY = monH - 45 - powerSubMenu.implicitHeight
                         var subProc = Qt.createQmlObject('import Quickshell.Io; Process { }', powerMenu)
                         subProc.command = ["windoesnot-bounded", "8", "windoesnot-hyprctl", "keyword", "windowrule[powersubmenu-config]:move", subX + " " + subY]
@@ -7632,7 +7632,8 @@ FloatingWindow {
 FloatingWindow {
     id: powerSubMenu
     visible: false
-    implicitWidth: 220
+    // Wider and two more rows when Big Picture can be started
+    implicitWidth: 220 + (gamingReady ? 50 : 0)
     // Two more rows when the gaming session can be started (Steam + gamescope + session installed)
     implicitHeight: 156 + (gamingReady ? 72 : 0)
     property bool gamingReady: false

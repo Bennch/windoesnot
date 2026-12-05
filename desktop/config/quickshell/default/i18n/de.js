@@ -1308,10 +1308,10 @@ var strings = {
     "power.shutdown": "Herunterfahren",
     "power.restart": "Neu starten",
     "power.sleep": "Energie sparen",
-    "power.restartGaming": "Neu starten in Big Picture",
-    "power.gamingNext": "Big Picture vormerken",
-    "power.gamingCancel": "Big Picture abbrechen",
-    "power.gamingFailed": "Big Picture konnte nicht vorgemerkt werden.",
+    "power.restartGaming": "Neu starten in Steam Big Picture",
+    "power.gamingNext": "Steam Big Picture vormerken",
+    "power.gamingCancel": "Steam Big Picture abbrechen",
+    "power.gamingFailed": "Steam Big Picture konnte nicht vorgemerkt werden.",
     "power.logout": "Abmelden",
 
     // === Search Window ===

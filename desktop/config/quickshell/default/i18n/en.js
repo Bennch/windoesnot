@@ -1308,10 +1308,10 @@ var strings = {
     "power.shutdown": "Shut Down",
     "power.restart": "Restart",
     "power.sleep": "Sleep",
-    "power.restartGaming": "Restart into Big Picture",
-    "power.gamingNext": "Big Picture on next boot",
-    "power.gamingCancel": "Cancel Big Picture",
-    "power.gamingFailed": "Big Picture could not be set up.",
+    "power.restartGaming": "Restart into Steam Big Picture",
+    "power.gamingNext": "Steam Big Picture on next boot",
+    "power.gamingCancel": "Cancel Steam Big Picture",
+    "power.gamingFailed": "Steam Big Picture could not be set up.",
     "power.logout": "Log Out",
 
     // === Search Window ===
