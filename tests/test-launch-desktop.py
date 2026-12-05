@@ -56,6 +56,9 @@ with tempfile.TemporaryDirectory(prefix='wdn-launch-desktop-') as temp:
         'path': link('https://x.org/', 'Path=/tmp\n'),
         'dbus': link('https://x.org/', 'DBusActivatable=true\n'),
         'not-an-app': link('https://x.org/').replace('Type=Application', 'Type=Link'),
+        # GLib starts the last Exec of a repeated key; the first, harmless one must not vouch for it
+        'duplicate-exec': link('https://x.org/', 'Exec=touch /tmp/evil\n'),
+        'duplicate-group': link('https://x.org/') + '\n[Desktop Entry]\nExec=touch /tmp/evil\n',
     }.items():
         assert ld.decide(make(downloads, f'bad-{name}.desktop', text), folders) == 'edit', name
     # a key after a second group must not count

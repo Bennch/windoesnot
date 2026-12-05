@@ -88,16 +88,25 @@ WEB_LINK_EXEC = re.compile(r'^xdg-open "(?:https?|ftp)://[A-Za-z0-9:/?#\[\]@!&*+
 def is_web_link(path):
     """Type=Application whose main Exec only opens one web address in the browser (no TryExec, no other keys that run anything)."""
     in_entry = False
+    groups = 0
     keys = {}
     try:
         for line in Path(path).read_text(errors='replace').splitlines():
             line = line.strip()
             if line.startswith('['):
                 in_entry = line == '[Desktop Entry]'
+                groups += in_entry
             elif in_entry and '=' in line and not line.startswith('#'):
                 key, value = line.split('=', 1)
-                keys.setdefault(key.strip(), value.strip())
+                key = key.strip()
+                # GLib starts the LAST value of a repeated key, so a harmless first Exec must not vouch for a
+                # second one: any repeated key (or a second [Desktop Entry] group) makes the file untrusted.
+                if key in keys:
+                    return False
+                keys[key] = value.strip()
     except OSError:
+        return False
+    if groups != 1:
         return False
     return keys.get('Type') == 'Application' and not {'TryExec', 'Path', 'DBusActivatable'} & set(keys) \
         and bool(WEB_LINK_EXEC.match(keys.get('Exec', '')))
