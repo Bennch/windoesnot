@@ -8,6 +8,20 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">lite-mode-set</annotate>
   </action>
+  <action id="org.windoesnot.system.gaming-next-set">
+    <description>Start the gaming session at the next login</description><description xml:lang="de">Gaming-Sitzung beim nächsten Start aktivieren</description>
+    <message>Please confirm: Start the gaming session at the next boot without a password</message><message xml:lang="de">Bitte bestätigen: Beim nächsten Start ohne Passwort in die Gaming-Sitzung wechseln</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">gaming-next-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.gaming-next-clear">
+    <description>Cancel the one-time gaming session start</description><description xml:lang="de">Einmaligen Start der Gaming-Sitzung zurücknehmen</description>
+    <message>Please confirm: Cancel the one-time gaming session start</message><message xml:lang="de">Bitte bestätigen: Einmaligen Start der Gaming-Sitzung zurücknehmen</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">gaming-next-clear</annotate>
+  </action>
   <action id="org.windoesnot.system.account-delete">
     <description>Delete a user account</description><description xml:lang="de">Benutzerkonto löschen</description>
     <message>Please confirm: Delete a user account</message><message xml:lang="de">Bitte bestätigen: Benutzerkonto löschen</message>

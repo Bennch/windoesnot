@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Gaming session: gamescope as the only compositor, Steam in Big Picture. When Steam is closed
+# ("Switch to desktop" or exit), the normal desktop session continues in the same login.
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+NEXT=/etc/sddm.conf.d/zz-windoesnot-next-session.conf
+
+# The one-time start request is used up as soon as this session runs (otherwise the next boot
+# would end up here again). The action only deletes that file, so no password is asked.
+if [[ -e $NEXT ]]; then
+    /usr/bin/pkexec --disable-internal-agent /usr/lib/windoesnot/system_tools.py gaming-next-clear '{}' >/dev/null 2>&1 || true
+fi
+
+desktop() { exec windoesnot-session "$@"; }
+
+# Without Steam or gamescope there is nothing to show here: continue with the desktop.
+command -v gamescope >/dev/null 2>&1 && command -v steam >/dev/null 2>&1 || desktop "$@"
+
+export XDG_CURRENT_DESKTOP=gamescope
+export XDG_SESSION_DESKTOP=gamescope
+export XDG_SESSION_TYPE=wayland
+export STEAM_RUNTIME_PREFER_HOST_LIBRARIES=0
+export SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0
+
+# -e: Steam integration (overlay, focus), -f: fullscreen on the connected display.
+gamescope -e -f -- steam -gamepadui >/dev/null 2>&1 || true
+desktop "$@"

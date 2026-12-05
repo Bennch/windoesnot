@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=WinDoesNot Gaming (Steam)
+Name[de]=WinDoesNot Gaming (Steam)
+Comment=Steam Big Picture on gamescope, like a game console
+Comment[de]=Steam Big Picture auf gamescope, wie eine Spielkonsole
+Exec=windoesnot-gaming-session
+TryExec=/usr/bin/gamescope
+Icon=steam
+Type=Application
+DesktopNames=gamescope
+Keywords=gaming;steam;console;

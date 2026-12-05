@@ -1308,6 +1308,10 @@ var strings = {
     "power.shutdown": "Shut Down",
     "power.restart": "Restart",
     "power.sleep": "Sleep",
+    "power.restartGaming": "Restart into gaming mode",
+    "power.gamingNext": "Gaming mode at next start",
+    "power.gamingCancel": "Cancel gaming mode start",
+    "power.gamingFailed": "Gaming mode could not be set up.",
     "power.logout": "Log Out",
 
     // === Search Window ===

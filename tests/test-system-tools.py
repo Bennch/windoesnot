@@ -65,6 +65,33 @@ class SystemTools(unittest.TestCase):
             finally:
                 m.LITE_MODE_FLAG = previous
 
+    def test_gaming_session_one_time_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / 'sddm.conf.d/zz-windoesnot-next-session.conf'
+            sessions = Path(tmp) / 'sessions'; sessions.mkdir()
+            (sessions / m.GAMING_SESSION).write_text('[Desktop Entry]\n')
+            real_is_file = Path.is_file
+            def fake_is_file(path):
+                return real_is_file(sessions / m.GAMING_SESSION) if path.name == m.GAMING_SESSION else real_is_file(path)
+            m.validate('gaming-next-set', {}); m.validate('gaming-next-clear', {})
+            with self.assertRaises(ValueError):
+                m.validate('gaming-next-set', {'session': 'x'})
+            with patch.object(m, 'NEXT_SESSION_CONF', conf), patch.object(m, 'caller_account', return_value='benni'), \
+                 patch.object(m, 'available', return_value=True), patch.object(Path, 'is_file', fake_is_file), \
+                 patch.object(m.os.path, 'realpath', return_value='/usr/lib/systemd/system/sddm.service'):
+                m.apply('gaming-next-set', {})
+                text = conf.read_text()
+                self.assertIn('[Autologin]\nUser=benni\nSession=windoesnot-gaming.desktop\nRelogin=false\n', text)
+                with patch.object(m, 'available', return_value=False), self.assertRaises(ValueError):
+                    m.apply('gaming-next-set', {})
+                m.apply('gaming-next-clear', {})
+                self.assertFalse(conf.exists())
+                m.apply('gaming-next-clear', {})
+                with patch.object(m.os.path, 'realpath', return_value='/usr/lib/systemd/system/gdm.service'), \
+                     self.assertRaises(ValueError):
+                    m.apply('gaming-next-set', {})
+                self.assertFalse(conf.exists())
+
     def test_shell_allowlist_and_calling_account(self):
         m.validate('shell-set', {'shell': 'fish'})
         for value in ['/bin/sh', 'bash;id', '', 'root']:
@@ -406,9 +433,9 @@ class SystemTools(unittest.TestCase):
         policy=ET.parse(ROOT/'desktop/share/polkit-1/actions/org.windoesnot.system.policy')
         for action in policy.findall('action'):
             # The login screen theme and wallpaper only pick a shipped preset or copy an image of the caller's own account
-            # (both validated in system_tools): no password.
+            # (both validated in system_tools): no password. Cancelling the gaming session start only deletes our own file.
             expected = ('auth_admin' if action.attrib['id'].endswith(('.locale-set', '.account-delete'))
-                        else 'yes' if action.attrib['id'].endswith(('.sddm-set-wallpaper', '.sddm-set-theme')) else 'auth_admin_keep')
+                        else 'yes' if action.attrib['id'].endswith(('.sddm-set-wallpaper', '.sddm-set-theme', '.gaming-next-clear')) else 'auth_admin_keep')
             self.assertEqual(action.findtext('defaults/allow_active'), expected)
             annotations={a.attrib['key']:a.text for a in action.findall('annotate')}
             self.assertEqual(annotations['org.freedesktop.policykit.exec.path'],'/usr/lib/windoesnot/system_tools.py')

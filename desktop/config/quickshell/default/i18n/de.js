@@ -1308,6 +1308,10 @@ var strings = {
     "power.shutdown": "Herunterfahren",
     "power.restart": "Neu starten",
     "power.sleep": "Energie sparen",
+    "power.restartGaming": "Neu starten im Gaming-Modus",
+    "power.gamingNext": "Beim nächsten Start: Gaming-Modus",
+    "power.gamingCancel": "Gaming-Modus-Start abbrechen",
+    "power.gamingFailed": "Gaming-Modus konnte nicht vorgemerkt werden.",
     "power.logout": "Abmelden",
 
     // === Search Window ===

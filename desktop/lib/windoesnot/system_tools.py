@@ -59,6 +59,8 @@ REFIND_CONF =Path('/boot/EFI/refind/refind.conf')
 REFIND_MENU = Path('/boot/EFI/refind/windoesnot-linux.conf')
 SDDM_THEMES_DIR = Path('/usr/share/sddm/themes')
 SDDM_CONF = Path('/etc/sddm.conf.d/windoesnot.conf')
+NEXT_SESSION_CONF = Path('/etc/sddm.conf.d/zz-windoesnot-next-session.conf')
+GAMING_SESSION = 'windoesnot-gaming.desktop'
 SDDM_WALLPAPER_DIR = Path('/var/lib/windoesnot/sddm-wallpaper')
 SDDM_WALLPAPER_STATE = SDDM_WALLPAPER_DIR / 'state.json'
 SDDM_WALLPAPER_MAX = 20 * 1024 * 1024
@@ -1078,7 +1080,8 @@ def validate(action, payload):
     if action in ('kernel-status', 'kernel-check', 'eac-tools-install', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
                   'bootloader-theme-status',
                   'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
-                  'drivers-configure', 'printer-service-start', 'firmware-apply') + STDIN_ACTIONS:
+                  'drivers-configure', 'printer-service-start', 'firmware-apply',
+                  'gaming-next-set', 'gaming-next-clear') + STDIN_ACTIONS:
         if payload:
             raise ValueError('This action takes no arguments')
     elif action == 'taskmgr-service-control':
@@ -1160,6 +1163,28 @@ def validate(action, payload):
             raise ValueError('Unsupported scheduler settings')
     else:
         raise ValueError('Unknown action')
+
+
+def gaming_next_set():
+    """Log the calling user in once, without a password, into the gaming session at the next start.
+    SDDM reads this file at start; the gaming session removes it again (gaming-next-clear)."""
+    user = caller_account()
+    if not (available('gamescope') and available('steam')):
+        raise ValueError('Steam and gamescope must be installed')
+    if not any((Path(base) / GAMING_SESSION).is_file()
+               for base in ('/usr/share/wayland-sessions', '/usr/share/windoesnot/wayland-sessions')):
+        raise ValueError('The gaming session is not installed')
+    if not os.path.realpath('/etc/systemd/system/display-manager.service').endswith('/sddm.service'):
+        raise ValueError('Only the SDDM login screen supports this')
+    atomic_write(NEXT_SESSION_CONF, '# Written by WinDoesNot: one-time start of the gaming session. '
+                 'The session removes this file when it starts.\n[Autologin]\nUser=' + user
+                 + '\nSession=' + GAMING_SESSION + '\nRelogin=false\n')
+    return {'reboot': False}
+
+
+def gaming_next_clear():
+    NEXT_SESSION_CONF.unlink(missing_ok=True)
+    return {'reboot': False}
 
 
 def package_newer(installed, available):
@@ -1443,6 +1468,10 @@ def apply(action, payload):
         else:
             LITE_MODE_FLAG.unlink(missing_ok=True)
         return {'reboot': True}
+    if action == 'gaming-next-set':
+        return gaming_next_set()
+    if action == 'gaming-next-clear':
+        return gaming_next_clear()
     if action == 'update-channel-set':
         return update_channel.apply_channel(payload['channel'], CHANNEL_FILE, PACMAN_DROPIN)
     if action == 'locale-set':

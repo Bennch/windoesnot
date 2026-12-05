@@ -63,6 +63,8 @@ package_windoesnot-desktop() {
     install -Dm644 packaging/changelog.json "$pkgdir/usr/share/windoesnot/changelog.json"
     install -Dm644 desktop/share/wayland-sessions/windoesnot.desktop "$pkgdir/usr/share/wayland-sessions/windoesnot.desktop"
     install -Dm644 desktop/share/wayland-sessions/windoesnot.desktop "$pkgdir/usr/share/windoesnot/wayland-sessions/windoesnot.desktop"
+    install -Dm644 desktop/share/wayland-sessions/windoesnot-gaming.desktop "$pkgdir/usr/share/wayland-sessions/windoesnot-gaming.desktop"
+    install -Dm644 desktop/share/wayland-sessions/windoesnot-gaming.desktop "$pkgdir/usr/share/windoesnot/wayland-sessions/windoesnot-gaming.desktop"
     install -Dm644 desktop/share/applications/windoesnot-settings.desktop "$pkgdir/usr/share/applications/windoesnot-settings.desktop"
     install -Dm644 desktop/share/applications/windoesnot-windows-program.desktop "$pkgdir/usr/share/applications/windoesnot-windows-program.desktop"
     install -Dm644 desktop/share/applications/windoesnot-migrate.desktop "$pkgdir/usr/share/applications/windoesnot-migrate.desktop"

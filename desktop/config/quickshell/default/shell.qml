@@ -7244,7 +7244,10 @@ FloatingWindow {
     property int menuX: 0
     property int menuY: 0
 
-    onVisibleChanged: panelWindow.syncFocusGrab(powerMenuFocusGrab, visible)
+    onVisibleChanged: {
+        panelWindow.syncFocusGrab(powerMenuFocusGrab, visible)
+        if (visible) gamingProbe.running = true
+    }
 
     HyprlandFocusGrab {
         id: powerMenuFocusGrab
@@ -7586,7 +7589,7 @@ FloatingWindow {
                         var monH = primaryScreen ? primaryScreen.height : (panelWindow.screen ? panelWindow.screen.height : 800)
                         var subX = powerMenu.menuX + 220
                         if (subX + 220 > monW) subX = powerMenu.menuX - 220
-                        var subY = monH - 45 - 156
+                        var subY = monH - 45 - powerSubMenu.implicitHeight
                         var subProc = Qt.createQmlObject('import Quickshell.Io; Process { }', powerMenu)
                         subProc.command = ["windoesnot-bounded", "8", "windoesnot-hyprctl", "keyword", "windowrule[powersubmenu-config]:move", subX + " " + subY]
                         subProc.exited.connect(function() { powerSubMenu.visible = true })
@@ -7630,7 +7633,45 @@ FloatingWindow {
     id: powerSubMenu
     visible: false
     implicitWidth: 220
-    implicitHeight: 156
+    // Two more rows when the gaming session can be started (Steam + gamescope + session installed)
+    implicitHeight: 156 + (gamingReady ? 72 : 0)
+    property bool gamingReady: false
+    property bool gamingArmed: false
+    property bool gamingThenReboot: false
+
+    // Is the gaming session usable here, and is a one-time start already requested?
+    Process {
+        id: gamingProbe
+        command: ["/bin/sh", "-c",
+            "[ ! -e /etc/windoesnot-image-build ] && command -v gamescope >/dev/null && command -v steam >/dev/null " +
+            "&& readlink -f /etc/systemd/system/display-manager.service | grep -q sddm.service " +
+            "&& { [ -f /usr/share/wayland-sessions/windoesnot-gaming.desktop ] || [ -f /usr/share/windoesnot/wayland-sessions/windoesnot-gaming.desktop ]; } " +
+            "&& echo ready; [ -f /etc/sddm.conf.d/zz-windoesnot-next-session.conf ] && echo armed; exit 0"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                powerSubMenu.gamingReady = this.text.indexOf("ready") >= 0
+                powerSubMenu.gamingArmed = this.text.indexOf("armed") >= 0
+            }
+        }
+    }
+
+    // Request (or cancel) the one-time start of the gaming session; the shell has the polkit agent for the password.
+    Process {
+        id: gamingNextProc
+        property bool cancel: false
+        command: ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/windoesnot/system_tools.py",
+                  cancel ? "gaming-next-clear" : "gaming-next-set", "{}"]
+        onExited: function(exitCode) {
+            if (exitCode === 0) {
+                powerSubMenu.gamingArmed = !cancel
+                if (!cancel && powerSubMenu.gamingThenReboot)
+                    Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-bounded", "8", "systemctl", "reboot"]; running: true }', powerSubMenu)
+            } else if (exitCode !== 126) {
+                Qt.createQmlObject('import Quickshell.Io; Process { command: ["notify-send", "-a", "WinDoesNot", "' + Lang.get("power.gamingFailed", settingsMenu.uiLanguage) + '"]; running: true }', powerSubMenu)
+            }
+            powerSubMenu.gamingThenReboot = false
+        }
+    }
     color: "transparent"
     title: "quickshell-powersubmenu"
     BackgroundEffect.blurRegion: GlassRegion { window: powerSubMenu; radius: settingsMenu.borderRadius }
@@ -7739,6 +7780,51 @@ FloatingWindow {
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
                         Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-bounded", "8", "systemctl", "reboot"]; running: true }', powerSubMenu)
+                    }
+                }
+            }
+
+            // Gaming session (gamescope + Steam Big Picture), only when it can be started
+            Rectangle {
+                visible: powerSubMenu.gamingReady
+                width: parent.width; height: visible ? 36 : 0
+                radius: 6
+                property bool hovered: false
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
+                Text {
+                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: Lang.get("power.restartGaming", settingsMenu.uiLanguage)
+                    width: parent.width - 16; elide: Text.ElideRight
+                    color: settingsMenu.darkMode ? "white" : "#1a1a1a"; font.pixelSize: UiI.UiScale.px(13)
+                }
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: parent.hovered = true; onExited: parent.hovered = false
+                    onClicked: {
+                        powerMenu.visible = false; powerSubMenu.visible = false
+                        gamingNextProc.cancel = false; powerSubMenu.gamingThenReboot = true; gamingNextProc.running = true
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: powerSubMenu.gamingReady
+                width: parent.width; height: visible ? 36 : 0
+                radius: 6
+                property bool hovered: false
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
+                Text {
+                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: powerSubMenu.gamingArmed ? Lang.get("power.gamingCancel", settingsMenu.uiLanguage) : Lang.get("power.gamingNext", settingsMenu.uiLanguage)
+                    width: parent.width - 16; elide: Text.ElideRight
+                    color: settingsMenu.darkMode ? "white" : "#1a1a1a"; font.pixelSize: UiI.UiScale.px(13)
+                }
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: parent.hovered = true; onExited: parent.hovered = false
+                    onClicked: {
+                        powerMenu.visible = false; powerSubMenu.visible = false
+                        gamingNextProc.cancel = powerSubMenu.gamingArmed; powerSubMenu.gamingThenReboot = false; gamingNextProc.running = true
                     }
                 }
             }
