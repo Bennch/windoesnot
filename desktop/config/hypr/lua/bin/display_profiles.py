@@ -11,11 +11,14 @@ not mistaken for the rotated desk monitor that normally sits on HDMI-A-1.
 The profile that is currently shown lives in the normal files (state.lua, icons.json, settings.txt); a snapshot of
 those is kept in the profile folder while it is active, so nothing is lost when the setup changes.
 """
+import contextlib
 import copy
+import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -46,6 +49,16 @@ def freeze(seconds=8.0):
     """Stop snapshots for a moment: the desktop is about to react to a monitor change."""
     global frozen_until
     frozen_until = time.monotonic() + seconds
+
+
+@contextlib.contextmanager
+def file_lock():
+    """Cross-process lock: the watcher (snapshots, switching) and the Settings commands must not
+    write the live files and the profile snapshots at the same time."""
+    PROFILES.mkdir(parents=True, exist_ok=True)
+    with (PROFILES / '.lock').open('a') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
 
 
 # ---------- live monitors ----------
@@ -81,6 +94,12 @@ def profile_matches(profile, live):
     stored = {e['connector']: e['identity'] for e in profile['monitors']}
     return (set(stored) == {e['connector'] for e in live}
             and all(entry_matches(stored[e['connector']], e['identity']) for e in live))
+
+
+def best_match(profiles, live, exclude=None):
+    """Of several profiles for the same monitors the one used/edited last wins."""
+    matches = [(d, p) for d, p in profiles if profile_matches(p, live) and (exclude is None or d != exclude)]
+    return max(matches, key=lambda dp: dp[1].get('updated', 0)) if matches else None
 
 
 def is_partial_view(profile, live):
@@ -368,7 +387,7 @@ def reload_compositor():
 
 def snapshot_active():
     """Keep the active profile's snapshot current (called now and then and before a switch)."""
-    with lock:
+    with lock, file_lock():
         if time.monotonic() < frozen_until:
             return False
         identifier = active_id()
@@ -381,7 +400,7 @@ def snapshot_active():
 def reconcile(monitors=None, restart=True, startup=False):
     """Compare the connected monitors with the active profile and switch if the setup changed.
     startup=True at login. Returns 'keep', 'adopt', 'switch' or 'new'."""
-    with lock:
+    with lock, file_lock():
         monitors = hyprctl_monitors() if monitors is None else monitors
         if not monitors:
             return 'keep'
@@ -411,7 +430,7 @@ def reconcile(monitors=None, restart=True, startup=False):
         # carry the desktop's reaction to the new monitor: then only the snapshot taken before the change counts.
         if active and startup:
             snapshot(*active)
-        known = next(((d, p) for d, p in profiles if profile_matches(p, live) and (not active or d != active[0])), None)
+        known = best_match(profiles, live, active[0] if active else None)
         running = stop_layers() if restart else {}
         try:
             if known:
@@ -447,3 +466,135 @@ def poll_snapshots(stop):
                 snapshot_active()
             except Exception:
                 continue
+
+
+# ---------- by hand: Settings > Monitors > Profiles ----------
+
+class ProfileError(Exception):
+    pass
+
+
+def describe_profiles(monitors=None):
+    """What Settings lists: every profile, which one is active and which monitors are connected right now."""
+    live = live_entries(hyprctl_monitors() if monitors is None else monitors)
+    identifier = active_id()
+    result = [{'id': d.name, 'name': p.get('name') or d.name, 'monitors': [e['connector'] for e in p['monitors']],
+               'primary': p['state'].get('primary', ''), 'active': d.name == identifier,
+               'connected': profile_matches(p, live), 'updated': p.get('updated', 0)} for d, p in load_profiles()]
+    result.sort(key=lambda e: (not e['active'], not e['connected'], -e['updated']))
+    return result
+
+
+def find_profile(profile_id):
+    """Only ids that are real profile folders; never a path the caller made up."""
+    for directory, profile in load_profiles():
+        if directory.name == profile_id:
+            return directory, profile
+    raise ProfileError('unknown-profile')
+
+
+def clean_name(name):
+    name = ' '.join(str(name).split())[:80]
+    if not name:
+        raise ProfileError('empty-name')
+    return name
+
+
+def rename_profile(profile_id, name):
+    with file_lock():
+        directory, profile = find_profile(profile_id)
+        profile['name'] = clean_name(name)
+        write_json(directory / 'profile.json', profile)
+
+
+def delete_profile(profile_id):
+    with file_lock():
+        directory, _ = find_profile(profile_id)
+        if directory.name == active_id():
+            raise ProfileError('active-profile')  # its data is the live desktop; switch to another one first
+        shutil.rmtree(directory)
+
+
+def create_profile_from_current(name, monitors=None):
+    """Save what is on screen now as a new profile for the connected monitors; it becomes the active one.
+    The profile that was active keeps its own data."""
+    name = clean_name(name)
+    monitors = hyprctl_monitors() if monitors is None else monitors
+    if not monitors:
+        raise ProfileError('no-monitors')
+    with file_lock():
+        profiles = load_profiles()
+        active = next(((d, p) for d, p in profiles if d.name == active_id()), None)
+        if active:
+            snapshot(*active)
+        live = live_entries(monitors)
+        connectors = {e['connector'] for e in live}
+        layout = read_layout()
+        layout['monitors'] = [m for m in layout['monitors'] if m.get('output') in connectors]
+        if not layout['monitors']:
+            raise ProfileError('no-layout')
+        if layout['primary'] not in connectors:
+            layout['primary'] = choose_primary(monitors)
+        now = int(time.time())
+        profile = {'id': 'p-' + uuid.uuid4().hex[:10], 'name': name, 'monitors': live, 'state': layout,
+                   'created': now, 'updated': now}
+        store_new(profile, icons_for(connectors))
+        set_active(profile['id'])
+    return profile['id']
+
+
+def apply_profile(profile_id, monitors=None, restart=True):
+    """Switch to a profile by hand. Only possible for the monitors that are connected right now."""
+    monitors = hyprctl_monitors() if monitors is None else monitors
+    with lock, file_lock():
+        directory, profile = find_profile(profile_id)
+        if directory.name == active_id():
+            return False
+        if not profile_matches(profile, live_entries(monitors)):
+            raise ProfileError('not-connected')
+        active = next(((d, p) for d, p in load_profiles() if d.name == active_id()), None)
+        if active:
+            snapshot(*active)
+        freeze(12)
+        running = stop_layers() if restart else {}
+        try:
+            learn_identities(profile, live_entries(monitors))
+            write_json(directory / 'profile.json', profile)
+            restore(directory, profile)
+        finally:
+            if restart:
+                reload_compositor()
+                start_layers(running)
+    return True
+
+
+def main(argv):
+    """Used by Settings: list | rename ID NAME | delete ID | create NAME | apply ID. Prints one JSON line."""
+    try:
+        command = argv[1]
+        if command == 'list':
+            print(json.dumps({'ok': True, 'profiles': describe_profiles()}))
+            return 0
+        if command == 'rename':
+            rename_profile(argv[2], argv[3])
+        elif command == 'delete':
+            delete_profile(argv[2])
+        elif command == 'create':
+            create_profile_from_current(argv[2])
+        elif command == 'apply':
+            apply_profile(argv[2])
+        else:
+            raise ProfileError('unknown-command')
+    except ProfileError as error:
+        print(json.dumps({'ok': False, 'error': str(error)}))
+        return 1
+    except (IndexError, OSError) as error:
+        print(json.dumps({'ok': False, 'error': repr(error)}))
+        return 1
+    print(json.dumps({'ok': True}))
+    return 0
+
+
+if __name__ == '__main__':
+    import sys
+    sys.exit(main(sys.argv))

@@ -12,7 +12,7 @@ OUT = QS / 'settings/SearchIndex.js'
 # Page -> files that render it (see the Loaders in Settings.qml and nested pages).
 PAGES = {
     'desktop': ['DesktopCategory'],
-    'monitors': ['MonitorsCategory'],
+    'monitors': ['MonitorsCategory', 'MonitorProfiles'],
     'background': ['BackgroundCategory'],
     'appearance': ['AppearanceCategory', 'ColorsCategory', 'StartOrbSettings'],
     'alignment': ['AlignmentCategory'],

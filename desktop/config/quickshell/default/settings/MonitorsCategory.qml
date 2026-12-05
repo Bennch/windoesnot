@@ -1119,6 +1119,15 @@ Column {
 
     Item { width: 1; height: 28 }
 
+    // ─── Section: Profiles (saved layout per set of connected monitors) ───────────
+    SectionHeader { text: Lang.get("monitors.profiles", uiLanguage) }
+    MonitorProfiles {
+        x: 16
+        width: parent.width - 32
+        settingsMenu: monitorsCategory.settingsMenu
+    }
+    Item { width: 1; height: 28 }
+
     // ─── Apply logic ──────────────────────────────────────────────────────────
     Process {
         id: applyProc

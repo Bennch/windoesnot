@@ -18,6 +18,7 @@ InfoCategory 1.0 InfoCategory.qml
 InputCategory 1.0 InputCategory.qml
 KernelCategory 1.0 KernelCategory.qml
 MaintenanceCategory 1.0 MaintenanceCategory.qml
+MonitorProfiles 1.0 MonitorProfiles.qml
 MonitorsCategory 1.0 MonitorsCategory.qml
 NotificationSettings 1.0 NotificationSettings.qml
 FileManagerSettings 1.0 FileManagerSettings.qml

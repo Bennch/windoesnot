@@ -135,5 +135,95 @@ class DisplayProfiles(unittest.TestCase):
             talker.kill(); runner.kill(); talker.wait(); runner.wait()
 
 
+    # ---------- by hand (Settings > Monitors > Profiles) ----------
+
+    def office_and_tv(self):
+        """Office adopted, then a TV set up on the same connector: two profiles, TV active."""
+        dp.reconcile(OFFICE, startup=True)
+        dp.snapshot_active()
+        dp.reconcile(TV)
+        self.calls.clear()
+        return {p['monitors'][0] if len(p['monitors']) == 1 else 'office': p['id'] for p in dp.describe_profiles(TV)}
+
+    def test_list_shows_active_and_connected(self):
+        ids = self.office_and_tv()
+        listed = {p['id']: p for p in dp.describe_profiles(TV)}
+        self.assertTrue(listed[ids['HDMI-A-1']]['active'] and listed[ids['HDMI-A-1']]['connected'])
+        self.assertFalse(listed[ids['office']]['active'] or listed[ids['office']]['connected'])
+        self.assertEqual(dp.describe_profiles(TV)[0]['id'], ids['HDMI-A-1'])          # active first
+        self.assertTrue({p['id']: p for p in dp.describe_profiles(OFFICE)}[ids['office']]['connected'])
+
+    def test_rename_and_bad_names(self):
+        ids = self.office_and_tv()
+        dp.rename_profile(ids['office'], '  Schreibtisch \n  drei  ')
+        self.assertEqual({p['id']: p for p in dp.describe_profiles(OFFICE)}[ids['office']]['name'], 'Schreibtisch drei')
+        with self.assertRaises(dp.ProfileError):
+            dp.rename_profile(ids['office'], '   ')
+        with self.assertRaises(dp.ProfileError):
+            dp.rename_profile('../../etc', 'x')                                         # never a made-up path
+
+    def test_delete_refuses_active_profile(self):
+        ids = self.office_and_tv()
+        with self.assertRaises(dp.ProfileError):
+            dp.delete_profile(ids['HDMI-A-1'])
+        dp.delete_profile(ids['office'])
+        self.assertEqual([p['id'] for p in dp.describe_profiles(TV)], [ids['HDMI-A-1']])
+
+    def test_apply_only_for_connected_monitors(self):
+        ids = self.office_and_tv()
+        with self.assertRaises(dp.ProfileError):
+            dp.apply_profile(ids['office'], TV)                                         # office monitors are not connected
+        self.assertEqual(self.calls, [])
+
+    def test_apply_switches_layout_and_keeps_the_old_data(self):
+        ids = self.office_and_tv()
+        self.assertTrue(dp.apply_profile(ids['office'], OFFICE))
+        state, icons, primary = self.live_files()
+        self.assertEqual((state['primary_monitor'], primary), ('DP-2', 'DP-2'))
+        self.assertEqual(len(state['monitors']), 3)
+        self.assertEqual(icons, OFFICE_ICONS)
+        self.assertEqual(dp.active_id(), ids['office'])
+        self.assertEqual(self.calls, ['stop', 'reload', 'start'])
+        self.assertFalse(dp.apply_profile(ids['office'], OFFICE))                       # already active: nothing to do
+
+    def test_create_from_current_becomes_active_and_old_profile_is_kept(self):
+        dp.reconcile(OFFICE, startup=True)
+        old = dp.active_id()
+        dp.ICONS.write_text(json.dumps({'monitors': {'DP-2': {'icons': [{'name': 'moved', 'x': 1, 'y': 2}]}}}))
+        new = dp.create_profile_from_current(' Gaming ', OFFICE)
+        self.assertEqual(dp.active_id(), new)
+        listed = {p['id']: p for p in dp.describe_profiles(OFFICE)}
+        self.assertEqual(listed[new]['name'], 'Gaming')
+        self.assertEqual(len(listed), 2)
+        self.assertEqual(listed[new]['monitors'], ['DP-1', 'DP-2', 'HDMI-A-1'])
+        # the old profile got the state from before (snapshot) and is still switchable
+        self.assertEqual(json.loads((dp.PROFILES / old / 'icons.json').read_text())['monitors']['DP-2']['icons'][0]['name'], 'moved')
+        with self.assertRaises(dp.ProfileError):
+            dp.create_profile_from_current('  ', OFFICE)
+
+    def test_newest_of_two_profiles_for_the_same_monitors_wins(self):
+        dp.reconcile(OFFICE, startup=True)
+        old = dp.active_id()
+        new = dp.create_profile_from_current('Gaming', OFFICE)
+        file = dp.PROFILES / old / 'profile.json'
+        data = json.loads(file.read_text()); data['updated'] = 1; file.write_text(json.dumps(data))   # used long ago
+        dp.reconcile(TV)                                                                # leave the office
+        self.assertEqual(dp.reconcile(OFFICE), 'switch')
+        self.assertEqual(dp.active_id(), new)                                           # last used, not the first folder
+        self.assertNotEqual(old, new)
+
+    def test_command_line_prints_one_json_line(self):
+        import io, contextlib
+        self.office_and_tv()
+        out = io.StringIO()
+        with patch.object(dp, 'hyprctl_monitors', lambda: TV), contextlib.redirect_stdout(out):
+            self.assertEqual(dp.main(['x', 'list']), 0)
+        self.assertTrue(json.loads(out.getvalue())['ok'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(dp.main(['x', 'delete', 'nope']), 1)
+        self.assertEqual(json.loads(out.getvalue()), {'ok': False, 'error': 'unknown-profile'})
+
+
 if __name__ == '__main__':
     unittest.main()
