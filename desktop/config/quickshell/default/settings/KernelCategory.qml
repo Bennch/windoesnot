@@ -68,6 +68,52 @@ Item {
             not_snapshot_boot: "kernel.eacCheckSnapshot", eac_tools_installed: "kernel.eacCheckTools",
             eac_kernel_installed: "kernel.eacCheckKernel", eac_boot_active: "kernel.eacCheckBoot"}[id] || "kernel.eac"
     }
+    // The EAC checklist: the read-only checks in the order they have to be done, plus the three steps of the setup itself.
+    // ok: true (done), false (to do) or null (unknown); action names the button of the row.
+    function buildEacSteps(checks) {
+        function find(id) { return checks.find(function(item) { return item.id === id }) || null }
+        function okOf(id) { var item = find(id); return item ? item.ok : null }
+        function detailOf(id) { var item = find(id); return item ? item.detail : "" }
+        var kernelDone = okOf("eac_kernel_installed") === true
+        // Once the setup has enrolled the keys Secure Boot is on, which is the goal; before that it has to be in setup mode.
+        var secureOk = okOf("secure_boot")
+        if (secureOk !== true && kernelDone && detailOf("secure_boot") === "enabled") secureOk = true
+        var prerequisitesOk = ["uefi", "tpm2", "iommu_table", "boot_manager", "not_snapshot_boot"].every(function(id) { return okOf(id) === true })
+            && (secureOk === true)
+        var toolsOk = okOf("eac_tools_installed") === true
+        function row(id, title, ok, hint, action) { return {id: id, title: title, ok: ok, detail: detailOf(id), hint: hint, action: action} }
+        return [
+            row("uefi", tr("kernel.eacCheckUefi"), okOf("uefi"), tr("kernel.eacAdviceUefi"), "firmware"),
+            row("tpm2", tr("kernel.eacCheckTpm2"), okOf("tpm2"), tr("kernel.eacAdviceTpm"), "firmware"),
+            row("iommu_table", tr("kernel.eacCheckIommu"), okOf("iommu_table"), tr("kernel.eacAdviceIommu"), "firmware"),
+            row("secure_boot", tr("kernel.eacCheckSecureBoot"), secureOk, tr("kernel.eacAdviceSecureBoot"), "firmware"),
+            row("boot_manager", tr("kernel.eacCheckBootManager"), okOf("boot_manager"), tr("kernel.eacAdviceLoader"), ""),
+            row("not_snapshot_boot", tr("kernel.eacCheckSnapshot"), okOf("not_snapshot_boot"), tr("kernel.eacAdviceSnapshot"), ""),
+            row("eac_tools_installed", tr("kernel.eacCheckTools"), okOf("eac_tools_installed"), tr("kernel.eacAdviceTools"), "install"),
+            {id: "eac_kernel_installed", title: tr("kernel.eacStepSetup"), ok: okOf("eac_kernel_installed"), detail: "",
+             hint: prerequisitesOk && toolsOk ? tr("kernel.eacAdviceKernel") : tr("kernel.eacAdviceSetupFirst"), action: "setup", ready: prerequisitesOk && toolsOk},
+            {id: "eac_boot_active", title: tr("kernel.eacStepBoot"), ok: okOf("eac_boot_active"), detail: "",
+             hint: tr("kernel.eacAdviceBoot"), action: "boot", ready: kernelDone},
+            {id: "verify", title: tr("kernel.eacStepVerify"), ok: null, detail: "", hint: tr("kernel.eacAdviceVerify"), action: "status", ready: toolsOk}
+        ]
+    }
+    readonly property var eacSteps: buildEacSteps(eacChecks)
+    // The first row that is not done yet: the one to work on now
+    readonly property string eacNextId: {
+        for (var i = 0; i < eacSteps.length; i++)
+            if (eacSteps[i].ok !== true && eacSteps[i].id !== "verify") return eacSteps[i].id
+        return ""
+    }
+    function runEacAction(name) {
+        if (name === "firmware") requestAction("firmware-setup", {}, tr("kernel.confirmFirmware"))
+        else if (name === "install") requestAction("eac-tools-install", {}, tr("kernel.confirmEacTools"))
+        else if (name === "setup") { eacTerminal.script = "sudo eac-setup"; eacTerminal.running = true }
+        else if (name === "boot") { eacTerminal.script = "sudo eac-setup boot"; eacTerminal.running = true }
+        else if (name === "status") { eacTerminal.script = "eac-status"; eacTerminal.running = true }
+    }
+    function eacActionLabel(name) {
+        return {firmware: "kernel.eacFirmware", install: "kernel.eacInstallTools", setup: "kernel.eacSetup", boot: "kernel.eacBoot", status: "kernel.eacStatus"}[name] || "kernel.eac"
+    }
     function kernelCategory(name) {
         const base = name.replace(/-lto$/, "")
         let key = "kernel.stable"
@@ -347,44 +393,64 @@ Item {
         Heading { text: page.tr("kernel.eac") }
         Note { text: page.tr("kernel.eacHint") }
         Note { text: page.eacSummary(); color: page.foreground }
-        Note { visible: page.eacChecks.length > 0; text: page.tr("kernel.eacCheck") }
         Column {
-            width: parent.width; spacing: 4
+            id: eacList
+            width: parent.width; spacing: 6
             Repeater {
-                model: page.eacChecks
-                Text {
-                    width: parent.width
-                    text: (modelData.ok === true ? "✓ " : modelData.ok === false ? "✗ " : "? ") + page.tr(page.eacLabel(modelData.id)) + " (" + modelData.detail + ")" + (modelData.ok === true ? "" : " — " + page.eacAdvice(modelData))
-                    color: modelData.ok === false ? "#e5534b" : page.secondary
-                    font.pixelSize: UiI.UiScale.px(13); wrapMode: Text.Wrap
+                model: page.eacChecks.length > 0 ? page.eacSteps : []
+                Rectangle {
+                    id: eacRow
+                    required property var modelData
+                    readonly property bool isNext: modelData.id === page.eacNextId
+                    readonly property bool wantsButton: modelData.action !== "" && (modelData.ok !== true || modelData.action === "status")
+                    width: eacList.width
+                    height: Math.max(52, rowText.implicitHeight + 20)
+                    radius: 8
+                    color: isNext ? (page.dark ? "#2b2b2b" : "#ececec") : "transparent"
+                    border.width: isNext ? 1 : 0
+                    border.color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d"
+                    Text {
+                        id: glyph
+                        anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                        width: 20
+                        text: eacRow.modelData.ok === true ? "✓" : eacRow.modelData.ok === false ? "✗" : "•"
+                        color: eacRow.modelData.ok === true ? "#3fb950" : eacRow.modelData.ok === false ? "#e5534b" : page.secondary
+                        font.pixelSize: UiI.UiScale.px(17); font.bold: true
+                    }
+                    Column {
+                        id: rowText
+                        anchors { left: glyph.right; leftMargin: 8; right: rowButton.visible ? rowButton.left : parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        spacing: 2
+                        Text {
+                            width: parent.width; wrapMode: Text.Wrap
+                            text: eacRow.modelData.title + (eacRow.modelData.detail ? " (" + eacRow.modelData.detail + ")" : "") + (eacRow.isNext ? "  ·  " + page.tr("kernel.eacNext") : "")
+                            color: page.foreground; font.pixelSize: UiI.UiScale.px(14); font.bold: eacRow.isNext
+                        }
+                        Text {
+                            width: parent.width; wrapMode: Text.Wrap
+                            visible: eacRow.modelData.ok !== true && eacRow.modelData.hint !== ""
+                            text: eacRow.modelData.hint
+                            color: page.secondary; font.pixelSize: UiI.UiScale.px(12)
+                        }
+                    }
+                    ActionButton {
+                        id: rowButton
+                        anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        visible: eacRow.wantsButton
+                        primary: eacRow.isNext
+                        text: page.tr(page.eacActionLabel(eacRow.modelData.action))
+                        enabled: page.ready && !page.busy && !page.state.live && (eacRow.modelData.ready === undefined || eacRow.modelData.ready === true)
+                        onClicked: page.runEacAction(eacRow.modelData.action)
+                    }
                 }
             }
         }
         Row {
             width: parent.width; spacing: 12
             ActionButton { text: page.tr("kernel.eacRetry"); enabled: !page.eacBusy; onClicked: page.checkEac() }
-            ActionButton { visible: !!page.check("eac_tools_installed") && page.check("eac_tools_installed").ok !== true
-                text: page.tr("kernel.eacInstallTools"); onClicked: page.requestAction("eac-tools-install", {}, page.tr("kernel.confirmEacTools")) }
-        }
-        Row {
-            width: parent.width; spacing: 12
-            ActionButton { visible: ["uefi", "tpm2", "iommu_table", "secure_boot"].some(function(id) { return page.check(id) && page.check(id).ok !== true })
-                text: page.tr("kernel.eacFirmware"); onClicked: page.requestAction("firmware-setup", {}, page.tr("kernel.confirmFirmware")) }
-            ActionButton {
-                text: page.tr("kernel.eacSetup")
-                enabled: !page.state.live && !!page.check("eac_tools_installed") && page.check("eac_tools_installed").ok === true
-                onClicked: { eacTerminal.script = "sudo eac-setup"; eacTerminal.running = true }
-            }
-            ActionButton { text: page.tr("kernel.eacBoot"); enabled: !page.state.live && !!page.check("eac_kernel_installed") && page.check("eac_kernel_installed").ok === true
-                onClicked: { eacTerminal.script = "sudo eac-setup boot"; eacTerminal.running = true } }
-            ActionButton {
-                text: page.tr("kernel.eacStatus")
-                enabled: !page.state.live && !!page.check("eac_tools_installed") && page.check("eac_tools_installed").ok === true
-                onClicked: { eacTerminal.script = "eac-status"; eacTerminal.running = true }
-            }
+            ActionButton { text: page.tr("kernel.eacDocs"); enabled: true; onClicked: eacDocs.running = true }
         }
         Note { text: page.tr("kernel.eacNotes") }
-        ActionButton { text: page.tr("kernel.eacWiki"); onClicked: wikiOpen.running = true }
         Heading { text: page.tr("kernel.scheduler") }
         Note { text: page.tr("kernel.schedulerHint") }
         Note { visible: page.ready && !page.state.scx.supported; text: page.tr("kernel.noScx") }
@@ -440,7 +506,8 @@ Item {
     }
     Process {
         id: eacCheck
-        command: ["/usr/bin/python3", "-I", "/usr/lib/windoesnot/eac_check.py"]
+        // Installed system first; on a machine that runs the desktop from the repository the same file sits next to the sources
+        command: ["/bin/sh", "-c", 'for f in /usr/lib/windoesnot/eac_check.py "$HOME/.local/share/windoesnot/desktop/lib/windoesnot/eac_check.py"; do [ -f "$f" ] && exec /usr/bin/python3 -I "$f"; done; exit 3']
         stdout: StdioCollector { id: eacCheckOutput }
         onExited: (code) => {
             page.eacBusy = false
@@ -449,7 +516,12 @@ Item {
             page.eacFailed = !page.eacChecks.length
         }
     }
-    Process { id: wikiOpen; command: ["windoesnot-bounded", "8", "/usr/bin/xdg-open", "https://wiki.cachyos.org/configuration/easy_anti_cheat/"] }
+    // Our own guide on the website (German and English); the page explains every step of this list
+    Process {
+        id: eacDocs
+        command: ["windoesnot-bounded", "8", "/usr/bin/xdg-open",
+                  page._lang === "en" ? "https://windoesnot.me/en/help/easy-anti-cheat/" : "https://windoesnot.me/hilfe/easy-anti-cheat/"]
+    }
     Process { id: rebootProcess; command: ["windoesnot-bounded", "8", "/usr/bin/systemctl", "reboot"] }
     Process { id: firmwareProcess; command: ["windoesnot-bounded", "8", "/usr/bin/systemctl", "reboot", "--firmware-setup"] }
     Process {

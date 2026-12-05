@@ -5786,6 +5786,15 @@ FloatingWindow {
                 height: 70
                 color: settingsMenu.darkMode ? "#2a2a2a" : "#f0f0f0"
 
+                // Right click on the footer's free space (also beside the user name), but not on the avatar and the buttons,
+                // which swallow the right button: the same sidebar menu as on the sidebar itself
+                MouseArea {
+                    id: footerBarArea
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: function(mouse) { startSidebarContextMenu.openFor(footerBarArea, mouse.x, mouse.y) }
+                }
+
                 // Border oben
                 Rectangle {
                     width: parent.width
@@ -5834,6 +5843,8 @@ FloatingWindow {
                                 font.bold: true
                                 color: settingsMenu.darkMode ? "white" : "#1a1a1a"
                             }
+                            // no sidebar menu on the avatar
+                            MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton }
                         }
 
                         Text {
@@ -5884,7 +5895,9 @@ FloatingWindow {
                                 id: lockMouseArea
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: {
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: function(mouse) {
+                                    if (mouse.button !== Qt.LeftButton) return
                                     lockProc.running = true
                                     startMenu.visible = false
                                 }
@@ -5921,7 +5934,8 @@ FloatingWindow {
                                 id: rebootMouseArea
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: rebootProc.running = true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: function(mouse) { if (mouse.button === Qt.LeftButton) rebootProc.running = true }
                             }
                         }
 
@@ -5955,7 +5969,8 @@ FloatingWindow {
                                 id: powerMouseArea
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: poweroffProc.running = true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: function(mouse) { if (mouse.button === Qt.LeftButton) poweroffProc.running = true }
                             }
                         }
                     }
