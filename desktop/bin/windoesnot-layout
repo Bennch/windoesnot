@@ -16,6 +16,8 @@ sys.path.insert(0, str(root / 'bin'))
 from hypr_state import read_state, atomic_write
 from hypr_bridge import lua, dispatch, checked_run, require_ok
 from display_geometry import window_rules
+import display_profiles
+import threading
 
 
 def read_settings():
@@ -84,6 +86,14 @@ def ensure_shell():
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def profile_step(startup=False):
+    try:
+        return display_profiles.reconcile(startup=startup)
+    except Exception as error:  # a broken profile must never take the layout watcher down
+        print('display profile:', error, file=sys.stderr)
+        return 'keep'
+
+
 def refresh():
     result = subprocess.run(['/usr/bin/hyprctl', 'monitors', '-j'], capture_output=True, text=True)
     if result.returncode:
@@ -133,15 +143,22 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
+        if args.watch:
+            # Known set of monitors -> its layout and icons come back; unknown set -> a fresh setup (display_profiles).
+            profile_step(startup=True)
         refresh()
         if not args.watch:
             return
+        threading.Thread(target=display_profiles.poll_snapshots, args=(threading.Event(),), daemon=True).start()
         connection = socket.socket(socket.AF_UNIX)
         connection.connect(str(runtime / 'hypr' / signature / '.socket2.sock'))
         stream = connection.makefile('r')
         last_check = 0.0
         for event in stream:
             name = event.split('>>', 1)[0]
+            if name in {'monitoradded','monitoraddedv2','monitorremoved','monitorremovedv2'}:
+                # The desktop is about to react: no snapshots of its files from now on until the setup is judged.
+                display_profiles.freeze(12)
             if name in {'monitoradded','monitoraddedv2','monitorremoved','monitorremovedv2','configreloaded'}:
                 # The compositor may need a moment to settle output/reservation state.
                 time.sleep(0.15)
@@ -150,6 +167,12 @@ def main():
                 # Let Quickshell react first (it often recovers alone), then check once; a cable plugged in
                 # produces a burst of events, so only the first one of a burst waits and checks.
                 time.sleep(3)
+                if profile_step() in ('switch', 'new'):
+                    # The shell was restarted with the new layout.
+                    display_profiles.freeze(0)
+                    last_check = time.monotonic()
+                    continue
+                display_profiles.freeze(0)
                 ensure_shell()
                 last_check = time.monotonic()
 

@@ -18,7 +18,8 @@
         "Controller: Das Programm für Gamepads ist jetzt im Abbild (Dienst läuft ab dem ersten Start, auch ohne Verbindung); Zuordnungs-Assistent für Pads ohne Namen (Vorlage Xbox, PlayStation oder Nintendo mit den passenden Tastennamen); die App öffnet gekachelt wie die anderen Apps.",
         "Nautilus 51.1-23: Als Pfad kopieren (Strg+Umschalt+C).",
         "rEFInd-Menü: Logo im Banner, lesbare Schrift, aufgeräumte Werkzeugzeile.",
-        "Aufgeräumt: Fremde Verteiler-Logos entfernt; Audio, Grafik, Bluetooth und Netzwerk zeigen in „Über“ nur noch ihre eigenen Links, ohne fremde Spendenseiten."
+        "Aufgeräumt: Fremde Verteiler-Logos entfernt; Audio, Grafik, Bluetooth und Netzwerk zeigen in „Über“ nur noch ihre eigenen Links, ohne fremde Spendenseiten.",
+        "Monitore: Für jede Kombination angeschlossener Monitore merkt sich WinDoesNot Anordnung, Drehung, Hauptmonitor und Desktop-Symbole. Wieder angeschlossen, kommt das alte Setup zurück; bei einer neuen Kombination (zum Beispiel ein Fernseher) entsteht ein frisches Setup mit dem angeschlossenen Monitor als Hauptmonitor. Monitore werden an Anschluss und Modell erkannt, nicht nur am Anschlussnamen."
       ],
       "en": [
         "Settings > Kernel: 20 kernels to choose from like the CachyOS Kernel Manager (standard, LTS, BORE, hardened, RC, LTO, Arch linux and linux-lts with the matching NVIDIA module). Install, update and remove; the running and the last kernel are protected and the boot menu follows automatically (rEFInd).",
@@ -33,7 +34,8 @@
         "Controller: the gamepad app now ships in the image (its service runs from the first boot); mapping wizard for no-name pads (Xbox, PlayStation or Nintendo template with that maker's button names); the app opens tiled like the other apps.",
         "Nautilus 51.1-23: Copy as Path (Ctrl+Shift+C).",
         "rEFInd menu: logo in the banner, readable font, tidier tools row.",
-        "Cleanup: foreign distributor logos removed; Audio, Graphics, Bluetooth and Network show only their own links in About, no foreign donation pages."
+        "Cleanup: foreign distributor logos removed; Audio, Graphics, Bluetooth and Network show only their own links in About, no foreign donation pages.",
+        "Monitors: WinDoesNot remembers the arrangement, rotation, primary monitor and desktop icons for each combination of connected monitors. Plug the old combination back in and the old setup returns; a new combination (a TV, for example) gets a fresh setup with the connected monitor as primary. Monitors are told apart by connector and model, not just by connector name."
       ]
     },
     {
