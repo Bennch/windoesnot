@@ -1,2 +1,3 @@
 singleton UiScale 1.0 UiScale.qml
 singleton Glass 1.0 Glass.qml
+BackdropContrast 1.0 BackdropContrast.qml

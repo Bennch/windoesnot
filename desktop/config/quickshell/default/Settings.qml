@@ -2436,9 +2436,18 @@ FloatingWindow {
             }
         }
 
+        // Opacity that follows what is behind the window: bright backdrop -> a little more body, text stays readable.
+        UiI.BackdropContrast {
+            id: glassContrast
+            title: settingsMenu.title
+            active: settingsMenu.visible
+            darkMode: settingsMenu.darkMode
+            baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light
+        }
+
         Rectangle {
             anchors.fill: parent
-            color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, glassContrast.alpha) : Qt.rgba(0.95, 0.95, 0.95, glassContrast.alpha)
             border.color: darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
             topLeftRadius: settingsMenu.borderRadius
@@ -2461,7 +2470,7 @@ FloatingWindow {
                 // Main background with full radius (wird unten abgeschnitten)
                 Rectangle {
                     anchors.fill: parent
-                    color: darkMode ? Qt.rgba(0.05, 0.05, 0.05, UiI.Glass.alpha * 0.72) : Qt.rgba(0.85, 0.85, 0.85, UiI.Glass.light * 0.8)
+                    color: darkMode ? Qt.rgba(0.05, 0.05, 0.05, glassContrast.alpha * 0.72) : Qt.rgba(0.85, 0.85, 0.85, glassContrast.alpha * 0.8)
                     topLeftRadius: settingsMenu.borderRadius
                     topRightRadius: 0
                     bottomLeftRadius: 0
