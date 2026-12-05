@@ -3525,7 +3525,7 @@ FloatingWindow {
             traySettingsGuardTimer.restart()
         } else if (kind === "traySettings") {
             visible = false
-            settingsMenu.currentCategory = "apps"
+            settingsMenu.showOptionalTools()
             // Same as the settings shortcut: the menu's focus grab is still being released
             // right now and would take the new window's focus away again, so the window
             // opens a moment later through the timer.
@@ -4078,9 +4078,10 @@ FloatingWindow {
 
     HyprlandFocusGrab {
         id: startMenuGrab
-        windows: [startMenu, startAppContextMenu]
+        windows: [startMenu, startAppContextMenu, startSidebarContextMenu]
         onCleared: {
             startAppContextMenu.visible = false
+            startSidebarContextMenu.visible = false
             startMenu.visible = false
         }
     }
@@ -4392,7 +4393,7 @@ FloatingWindow {
     }
 
     onVisibleChanged: {
-        panelWindow.syncFocusGrab(startMenuGrab, visible || startAppContextMenu.visible)
+        panelWindow.syncFocusGrab(startMenuGrab, visible || startAppContextMenu.visible || startSidebarContextMenu.visible)
         if (visible) {
             if (!desktopFilesProc.running) desktopFilesProc.running = true
             console.log("=== START MENU OPENED ===")
@@ -4413,6 +4414,7 @@ FloatingWindow {
             })
         } else {
             startAppContextMenu.visible = false
+            startSidebarContextMenu.visible = false
             console.log("=== START MENU CLOSED ===")
             // Reset beim Schließen
             searchText = ""
@@ -4691,6 +4693,7 @@ FloatingWindow {
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onPressed: {
                 startAppContextMenu.visible = false
+                startSidebarContextMenu.visible = false
                 mouse.accepted = false
             }
         }
@@ -4732,6 +4735,13 @@ FloatingWindow {
                         anchors.bottom: parent.bottom
                         width: 1
                         color: settingsMenu.darkMode ? "#2a2a2a" : "#c8c8c8"
+                    }
+                    // Right click on the bar itself (not on its entries, which swallow the right button): hide or move it
+                    MouseArea {
+                        id: sidebarBarArea
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: function(mouse) { startSidebarContextMenu.openFor(sidebarBarArea, mouse.x, mouse.y) }
                     }
 
                     Column {
@@ -4791,8 +4801,9 @@ FloatingWindow {
                                     id: sideNavMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: startMenu.currentSection = sectionId
+                                    onClicked: function(mouse) { if (mouse.button === Qt.LeftButton) startMenu.currentSection = sectionId }
                                 }
                             }
                         }
@@ -4855,8 +4866,10 @@ FloatingWindow {
                                     id: folderMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
+                                    onClicked: function(mouse) {
+                                        if (mouse.button !== Qt.LeftButton) return
                                         var key = xdgKey
                                         Qt.createQmlObject(
                                             'import Quickshell.Io; Process { command: ["bash", "-c", "xdg-open \\"$(xdg-user-dir ' + key + ')\\" & disown"]; running: true }',
@@ -6092,6 +6105,95 @@ PopupWindow {
     }
 }
 
+
+// Start menu sidebar menu (right click on the bar): move it to the other side or hide it. Same look and behaviour as the
+// app menu above; the sidebar can be brought back in Settings > Taskbar & Start menu.
+PopupWindow {
+    id: startSidebarContextMenu
+    visible: false
+    implicitWidth: 230
+    implicitHeight: 92
+    color: "transparent"
+    grabFocus: false
+    onVisibleChanged: panelWindow.syncFocusGrab(startMenuGrab, startMenu.visible || visible)
+
+    anchor {
+        window: startMenu
+        edges: Edges.Top | Edges.Left
+        gravity: Edges.Bottom | Edges.Right
+        adjustment: PopupAdjustment.None
+    }
+
+    function openFor(area, x, y) {
+        visible = false
+        var pos = area.mapToItem(startMenu.contentItem, x, y)
+        anchor.rect.x = Math.max(8, Math.min(pos.x, startMenu.width - implicitWidth - 8))
+        anchor.rect.y = Math.max(8, Math.min(pos.y, startMenu.height - implicitHeight - 8))
+        anchor.rect.width = 1
+        anchor.rect.height = 1
+        // Let the right-button release finish before mapping the popup.
+        Qt.callLater(function() {
+            if (startMenu.visible)
+                startSidebarContextMenu.visible = true
+        })
+    }
+
+    Item {
+        anchors.fill: parent
+        clip: true
+        Rectangle {
+            anchors.fill: parent
+            radius: settingsMenu.borderRadius
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
+            border.width: 1
+        }
+        Column {
+            anchors { fill: parent; margins: 6 }
+            spacing: 0
+            Rectangle {
+                width: parent.width; height: 40; radius: 6
+                property bool hovered: false
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
+                Text {
+                    anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                    text: settingsMenu.startMenuSidebarPosition === "right"
+                        ? (settingsMenu.uiLanguage === "en" ? "Move to the left" : "Nach links verschieben")
+                        : (settingsMenu.uiLanguage === "en" ? "Move to the right" : "Nach rechts verschieben")
+                    color: settingsMenu.darkMode ? "white" : "#1a1a1a"
+                    font.pixelSize: UiI.UiScale.px(13)
+                }
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: parent.hovered = true; onExited: parent.hovered = false
+                    onClicked: {
+                        startSidebarContextMenu.visible = false
+                        settingsMenu.startMenuSidebarPosition = settingsMenu.startMenuSidebarPosition === "right" ? "left" : "right"
+                    }
+                }
+            }
+            Rectangle {
+                width: parent.width; height: 40; radius: 6
+                property bool hovered: false
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
+                Text {
+                    anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                    text: settingsMenu.uiLanguage === "en" ? "Hide sidebar" : "Seitenleiste ausblenden"
+                    color: settingsMenu.darkMode ? "white" : "#1a1a1a"
+                    font.pixelSize: UiI.UiScale.px(13)
+                }
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: parent.hovered = true; onExited: parent.hovered = false
+                    onClicked: {
+                        startSidebarContextMenu.visible = false
+                        settingsMenu.startMenuSidebarPosition = "hidden"
+                    }
+                }
+            }
+        }
+    }
+}
 
 SystemAuthentication {
     id: systemAuthentication

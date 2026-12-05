@@ -106,6 +106,17 @@ FloatingWindow {
         searchTargetTries = 0
         if (searchTargetText !== "") searchLocateTimer.restart()
     }
+    // Tray settings (right click on the taskbar's system area): the Apps page, scrolled to the "Optional tools" section where
+    // the taskbar symbols are switched on and off. The window may still be opening, so the search keeps trying for a while.
+    function showOptionalTools() {
+        searchTargetQuiet = true
+        searchTargetRow = null
+        currentCategory = "apps"
+        settingsQuery = ""
+        searchTargetText = Lang.get("apps.optionalTools", uiLanguage)
+        searchTargetTries = -25
+        searchLocateTimer.restart()
+    }
     function currentPageItem() {
         var loaders = { desktop: desktopLoader, monitors: monitorsLoader, background: backgroundSettingsLoader,
                         appearance: appearanceLoader, alignment: alignmentLoader, input: inputLoader, accessibility: accessibilityLoader,
