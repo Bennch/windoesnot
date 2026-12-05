@@ -34,7 +34,7 @@ class Directory(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         queries.append(self.path)
         if self.path == '/stations':
-            body = json.dumps({'stations': [{'id': 'lofi', 'name': 'Lofi', 'genre': 'Lofi', 'stream': 'https://radio.example.invalid/lofi/stream'}, {'id': 'x', 'name': 'Ohne Stream', 'genre': 'x'}]}).encode()
+            body = json.dumps({'stations': [{'id': 'lofi', 'name': 'Lofi', 'genre': 'Lofi', 'stream': 'https://radio.example.invalid/lofi/stream'}, {'id': 'x', 'name': 'Ohne Stream', 'genre': 'x'}, {'id': 'omarchy', 'name': 'Omarchy', 'genre': 'Electronic', 'stream': 'https://radio.example.invalid/omarchy/stream'}]}).encode()
             self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body); return
         body = json.dumps(stations).encode()
         self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
@@ -47,7 +47,7 @@ def helper(*args, stdin=None, e=denv):
     return json.loads(r.stdout)
 
 ch = helper('cliamp')['stations']
-check([c['name'] for c in ch] == ['Chilltrax', 'Lofi'] and ch[0]['url'].startswith('http://server1.chilltrax.com'), f'music streams: Chilltrax first, then cliamp: {ch}')
+check([c['name'] for c in ch] == ['Chilltrax', 'Lofi'] and ch[0]['url'].startswith('http://server1.chilltrax.com'), f'music streams: Chilltrax first, then cliamp, no Omarchy advertising channel: {ch}')
 found = helper('search', '--tag', 'jazz')
 names = [s['name'] for s in found['stations']]
 check(names == ['Jazz FM', 'Rock Radio'], f'dedupe / order / broken filtered: {names}')

@@ -126,13 +126,22 @@ EXTRA_STREAMS = [
 ]
 
 
+# Channels of the cliamp list that are not shown (advertising for another distribution)
+EXCLUDED_STREAMS = ("omarchy",)
+
+
+def allowed(station):
+    text = (station.get("name", "") + " " + station.get("url", "")).lower()
+    return not any(word in text for word in EXCLUDED_STREAMS)
+
+
 def cliamp():
     """The music streams: Chilltrax first, then the curated channels of the cliamp project (lofi, synthwave, chiptune,
     NoCopyrightSounds ...), a short fixed list."""
     cached = cache_dir() / "cliamp.json"
     if cached.is_file() and time.time() - cached.stat().st_mtime < CACHE_SECONDS:
         try:
-            return json.loads(cached.read_text())
+            return [s for s in json.loads(cached.read_text()) if allowed(s)]
         except (OSError, ValueError):
             pass
     try:
@@ -142,7 +151,7 @@ def cliamp():
     except (urllib.error.URLError, OSError, ValueError):
         if cached.is_file():
             try:
-                return json.loads(cached.read_text())
+                return [s for s in json.loads(cached.read_text()) if allowed(s)]
             except (OSError, ValueError):
                 pass
         raise OSError("cliamp radio not reachable")
@@ -150,7 +159,7 @@ def cliamp():
     for entry in raw:
         station = clean({"stationuuid": "cliamp-" + str(entry.get("id", "")), "name": entry.get("name"), "url_resolved": entry.get("stream"),
                          "tags": entry.get("genre"), "codec": "MP3"})
-        if station:
+        if station and allowed(station):
             stations.append(station)
     try:
         cached.parent.mkdir(parents=True, exist_ok=True)
