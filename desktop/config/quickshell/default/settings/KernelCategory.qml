@@ -35,6 +35,7 @@ Item {
     property bool eacBusy: false
     property bool checkingUpdates: false
     property var kernelUpdates: ({})
+    property var kernelAvailable: ({})
     property string checkError: ""
     readonly property int updateCount: state.kernels.filter(function(row) { return page.updateFor(row) !== null }).length
     readonly property var firstUpdate: state.kernels.find(function(row) { return page.updateFor(row) !== null })
@@ -199,6 +200,7 @@ Item {
             let data = {}
             try { data = JSON.parse(updateOutput.text) } catch (error) {}
             page.kernelUpdates = code === 0 && data.updates ? data.updates : ({})
+            page.kernelAvailable = code === 0 && data.available ? data.available : ({})
             page.checkError = data.error || (code !== 0 ? page.tr("kernel.checkFailed") : "")
         }
     }
@@ -359,7 +361,7 @@ Item {
                                 Text { width: parent.width; text: page.tr("kernel.name." + modelData.name); color: page.secondary; font.pixelSize: UiI.UiScale.px(11); leftPadding: 8; elide: Text.ElideRight }
                             }
                             Text { width: kernelTable.versionWidth; height: parent.height; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
-                                text: page.updateFor(modelData) ? page.updateFor(modelData).from + " → " + page.updateFor(modelData).to : (modelData.installed || modelData.available || "—")
+                                text: page.updateFor(modelData) ? page.updateFor(modelData).from + " → " + page.updateFor(modelData).to : (modelData.installed || page.kernelAvailable[modelData.name] || modelData.available || "—")
                                 color: page.updateFor(modelData) ? (settingsMenu ? settingsMenu.accentColor : "#fe6f2d") : page.foreground; font.pixelSize: UiI.UiScale.px(13) }
                             Text { width: kernelTable.categoryWidth; height: parent.height; text: modelData.running ? page.tr("kernel.current") : page.kernelCategory(modelData.name); color: modelData.running ? (settingsMenu ? settingsMenu.accentColor : "#fe6f2d") : page.secondary; font.pixelSize: UiI.UiScale.px(13); verticalAlignment: Text.AlignVCenter; leftPadding: 8; elide: Text.ElideRight }
                         }

@@ -209,9 +209,22 @@ class SystemTools(unittest.TestCase):
         checked = subprocess.CompletedProcess([], 0, 'linux 7.3.1 -> 7.3.5\nother 1 -> 2', '')
         with patch.object(m.subprocess, 'run', return_value=checked) as run:
             self.assertEqual(m.kernel_check()['updates'], {'linux': {'from': '7.3.1', 'to': '7.3.5'}})
-            self.assertEqual(run.call_args.args[0], ['/usr/bin/checkupdates', '--nocolor'])
-            self.assertEqual(run.call_args.kwargs['timeout'], 60)
-            self.assertIn('CHECKUPDATES_DB', run.call_args.kwargs['env'])
+            first = run.call_args_list[0]
+            self.assertEqual(first.args[0], ['/usr/bin/checkupdates', '--nocolor'])
+            self.assertEqual(first.kwargs['timeout'], 60)
+            self.assertIn('CHECKUPDATES_DB', first.kwargs['env'])
+        # the newest versions of all kernels come from the same private database, not the (possibly old) system one
+        pacman_info = 'Name : linux-cachyos\nVersion : 7.3.7-2\n\nName : linux-cachyos-lts\nVersion : 6.18.66-2\n'
+        def fake_run(command, **kwargs):
+            if command[0] == '/usr/bin/checkupdates':
+                return subprocess.CompletedProcess([], 2, '', '')
+            self.assertEqual(list(command[:2]), ['/usr/bin/pacman', '--dbpath'])
+            self.assertTrue(command[2].endswith('/db'))
+            return subprocess.CompletedProcess([], 0, pacman_info if command[-1] == 'linux-cachyos' else '', '')
+        with patch.object(m.subprocess, 'run', fake_run):
+            checked = m.kernel_check()
+        self.assertEqual(checked['available'], {'linux-cachyos': '7.3.7-2', 'linux-cachyos-lts': '6.18.66-2'})
+        self.assertEqual(checked['error'], '')
         with patch.object(m.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', 'offline')):
             self.assertIn('offline', m.kernel_check()['error'])
         with patch.object(m, 'query', return_value='-1'):

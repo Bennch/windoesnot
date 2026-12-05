@@ -135,11 +135,13 @@ def packages():
     return result
 
 
-def repository_packages(names):
-    # Local sync database only. Missing variants must not trigger a database refresh.
+def repository_packages(names, dbpath=None):
+    # Local sync database only (or the private one of kernel_check when dbpath is given). Missing variants must
+    # not trigger a database refresh.
     # pacman returns the number of missing targets, not a fixed error code.
     # Query individually so an offline install or missing variant stays usable.
-    raw = '\n'.join(query('/usr/bin/pacman', '-Si', '--', name, allowed=(0, 1))
+    base = ['/usr/bin/pacman'] + (['--dbpath', dbpath] if dbpath else [])
+    raw = '\n'.join(query(*base, '-Si', '--', name, allowed=(0, 1))
                     for name in names)
     result = {}; current = None
     for line in raw.splitlines():
@@ -261,7 +263,7 @@ def kernel_status():
 
 def kernel_check():
     """Refresh a private sync database with checkupdates, never the system database."""
-    result = {'updates': {}, 'checked': int(time.time()), 'error': ''}
+    result = {'updates': {}, 'available': {}, 'checked': int(time.time()), 'error': ''}
     try:
         with tempfile.TemporaryDirectory(prefix='windoesnot-checkupdates-') as tmp:
             checked = subprocess.run(['/usr/bin/checkupdates', '--nocolor'],
@@ -275,6 +277,12 @@ def kernel_check():
             parts = line.split()
             if len(parts) == 4 and parts[0] in KERNELS and parts[2] == '->':
                 result['updates'][parts[0]] = {'from': parts[1], 'to': parts[3]}
+        # The newest version of every kernel, also of those not installed, from the same fresh private database
+        # (the system database may be weeks old until the next system update).
+        try:
+            result['available'] = {name: version for name, version in repository_packages(KERNELS, tmp + '/db').items() if version}
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            pass
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         result['error'] = str(error)
     return result
