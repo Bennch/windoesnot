@@ -13,6 +13,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <sys/wait.h>
 #include <time.h>
 
 #define LOG(fmt, ...) fprintf(stderr, "[Hyprland] " fmt "\n", ##__VA_ARGS__)
@@ -356,17 +357,36 @@ static int parse_clients(const char *json_str, AppState *state, int target_ws,
 
     if (!json_object_object_get_ex(obj, "workspace", &ws_obj))
       continue;
-    if (!json_object_object_get_ex(ws_obj, "id", &ws_id))
-      continue;
-
-    int wid = json_object_get_int(ws_id);
+    /* Hyprland 0.57 gives special workspaces no numeric "id" (only address/type/
+     * name); they count as negative ids, like older versions did. */
+    int wid;
+    if (json_object_object_get_ex(ws_obj, "id", &ws_id)) {
+      wid = json_object_get_int(ws_id);
+    } else {
+      struct json_object *ws_type = NULL;
+      const char *type = NULL;
+      if (json_object_object_get_ex(ws_obj, "type", &ws_type))
+        type = json_object_get_string(ws_type);
+      if (!type || strcmp(type, "special") != 0)
+        continue;
+      wid = -1;
+    }
 
     /* Skip special workspaces (negative IDs) when configured.
      * Hyprland assigns id < 0 to ALL special workspaces — both the
      * default "special" (id -1) and named ones like "special:term"
      * (id -99, -1337, etc.). */
-    if (ignore_special && wid < 0)
-      continue;
+    /* WinDoesNot: windows hidden with the minimize button live on the special
+     * workspace "special:minimized". They stay in the list so Alt+Tab can bring
+     * them back (see switch_to_window). Other special workspaces stay skipped. */
+    if (ignore_special && wid < 0) {
+      struct json_object *sw_name = NULL;
+      const char *sw = NULL;
+      if (json_object_object_get_ex(ws_obj, "name", &sw_name))
+        sw = json_object_get_string(sw_name);
+      if (!sw || strcmp(sw, "special:minimized") != 0)
+        continue;
+    }
 
     /* Workspace filter: skip windows not on the target workspace */
     if (target_ws != WS_FILTER_NONE && wid != target_ws)
@@ -528,9 +548,72 @@ int update_window_list(AppState *state, Config *cfg, bool is_linear) {
   return 0;
 }
 
+/* True when the window sits on special:minimized (hidden by the minimize button). */
+static bool window_is_minimized(const char *address) {
+  char *json = hyprland_request("j/clients");
+  if (!json)
+    return false;
+  bool minimized = false;
+  struct json_object *root = json_tokener_parse(json);
+  free(json);
+  if (root && json_object_is_type(root, json_type_array)) {
+    size_t len = json_object_array_length(root);
+    for (size_t i = 0; i < len && !minimized; i++) {
+      struct json_object *obj = json_object_array_get_idx(root, i);
+      struct json_object *addr = NULL, *ws = NULL, *name = NULL;
+      if (!json_object_object_get_ex(obj, "address", &addr) ||
+          strcmp(json_object_get_string(addr), address) != 0)
+        continue;
+      if (json_object_object_get_ex(obj, "workspace", &ws) &&
+          json_object_object_get_ex(ws, "name", &name)) {
+        const char *n = json_object_get_string(name);
+        minimized = n && strcmp(n, "special:minimized") == 0;
+      }
+    }
+  }
+  if (root)
+    json_object_put(root);
+  return minimized;
+}
+
+/* Bring a minimized window back with the same script the taskbar uses (it also
+ * wakes GTK4 clients that stop drawing after leaving the special workspace). */
+static void restore_minimized(const char *address) {
+  const char *home = getenv("HOME");
+  char script[512];
+  if (home) {
+    snprintf(script, sizeof(script), "%s/.config/hypr/hide_windows.sh", home);
+    if (access(script, X_OK) == 0) {
+      pid_t pid = fork();
+      if (pid == 0) {
+        execl(script, script, "restore", "--focus", address, (char *)NULL);
+        _exit(127);
+      }
+      if (pid > 0) {
+        int status;
+        waitpid(pid, &status, 0);
+        return;
+      }
+    }
+  }
+  /* Fallback: plain dispatch to the active workspace */
+  char cmd[256];
+  if (use_lua_dispatch)
+    snprintf(cmd, sizeof(cmd),
+             "dispatch hl.dsp.window.move({ workspace = \"e+0\", window = \"address:%s\" })", address);
+  else
+    snprintf(cmd, sizeof(cmd), "dispatch movetoworkspace e+0,address:%s", address);
+  char *resp = hyprland_request(cmd);
+  if (resp)
+    free(resp);
+}
+
 void switch_to_window(const char *address) {
   if (!address)
     return;
+
+  if (window_is_minimized(address))
+    restore_minimized(address);
 
   char cmd1[256];
   char cmd2[256];
