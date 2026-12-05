@@ -539,6 +539,7 @@ PanelWindow {
                         // Map window class/title to taskbar app names
                         for (var j = 0; j < panelWindow.taskbarApps.length; j++) {
                             var app = panelWindow.taskbarApps[j]
+                            if (app.isSeparator) continue
                             var appName = app.name.toLowerCase()
                             var appCmd = app.cmd.toLowerCase()
 
@@ -792,7 +793,7 @@ PanelWindow {
 
         // Remove old temporary apps that are no longer open
         for (var i = panelWindow.taskbarApps.length - 1; i >= 0; i--) {
-            if (panelWindow.taskbarApps[i].temporary && !panelWindow.isAppOpen(panelWindow.taskbarApps[i].name)) {
+            if (!panelWindow.taskbarApps[i].isSeparator && panelWindow.taskbarApps[i].temporary && !panelWindow.isAppOpen(panelWindow.taskbarApps[i].name)) {
                 panelWindow.taskbarApps.splice(i, 1)
                 hasChanges = true
             }
@@ -803,7 +804,7 @@ PanelWindow {
             var tempApp = tempApps[j]
             var alreadyExists = false
             for (var k = 0; k < panelWindow.taskbarApps.length; k++) {
-                if (panelWindow.taskbarApps[k].name === tempApp.name) {
+                if (!panelWindow.taskbarApps[k].isSeparator && panelWindow.taskbarApps[k].name === tempApp.name) {
                     alreadyExists = true
                     break
                 }
@@ -1234,6 +1235,7 @@ PanelWindow {
 
     function applyTaskbarOverrides(apps) {
         for (var i = 0; i < apps.length; i++) {
+            if (apps[i].isSeparator) continue
             if (appReplace && appReplace.hasOverride(apps[i].name)) {
                 apps[i] = appReplace.applyOverride(apps[i])
                 console.log("Applied override to taskbar app:", apps[i].name)
@@ -1244,7 +1246,7 @@ PanelWindow {
 
     function ensureCopilotTaskbarApp() {
         for (var i = 0; i < panelWindow.taskbarApps.length; i++) {
-            if (panelWindow.taskbarApps[i].cmd === panelWindow.internalCopilotCmd) {
+            if (!panelWindow.taskbarApps[i].isSeparator && panelWindow.taskbarApps[i].cmd === panelWindow.internalCopilotCmd) {
                 // Saved before the rename: always show the current name and icon.
                 panelWindow.taskbarApps[i].name = "Does"
                 panelWindow.taskbarApps[i].icon = "img/does.svg"
@@ -1280,7 +1282,7 @@ PanelWindow {
             'var parts = lines[i].split("|"); ' +
             'if (parts.length >= 3) { ' +
             'var isCustom = parts.length > 3 && parts[3] === "true"; ' +
-            'panelWindow.taskbarApps.push({name: parts[0], cmd: parts[1], icon: parts[2], customIcon: isCustom, pinned: true, temporary: false}); ' +
+            'panelWindow.taskbarApps.push({name: parts[0], cmd: parts[1], icon: parts[2], customIcon: isCustom, pinned: true, temporary: false, isSeparator: parts[0] === "__separator__"}); ' +
             '} } } ' +
             'panelWindow.ensureCopilotTaskbarApp(); ' +
             'panelWindow.taskbarApps = panelWindow.applyTaskbarOverrides(panelWindow.taskbarApps); ' +
@@ -1315,6 +1317,7 @@ PanelWindow {
     function taskbarAppIndex(appName, appCmd) {
         for (var i = 0; i < panelWindow.taskbarApps.length; i++) {
             var app = panelWindow.taskbarApps[i]
+            if (app.isSeparator) continue
             if (app.name === appName || (appCmd && app.cmd === appCmd)) return i
         }
         return -1
@@ -1347,14 +1350,38 @@ PanelWindow {
 
     function removeFromTaskbar(appName) {
         for (var i = 0; i < panelWindow.taskbarApps.length; i++) {
-            if (panelWindow.taskbarApps[i].name === appName) {
+            if (!panelWindow.taskbarApps[i].isSeparator && panelWindow.taskbarApps[i].name === appName) {
                 panelWindow.taskbarApps.splice(i, 1)
+                if (settingsMenu.weatherTaskbarIndex > i) {
+                    settingsMenu.weatherTaskbarIndex--
+                    settingsMenu.saveSettings()
+                }
                 saveTaskbarApps()
                 rebuildTaskbarModel()
                 console.log("Removed from taskbar:", appName)
                 return
             }
         }
+    }
+
+    function addTaskbarSeparator() {
+        panelWindow.taskbarApps.push({name: "__separator__", cmd: "", icon: "", customIcon: false, pinned: true, temporary: false, isSeparator: true})
+        saveTaskbarApps()
+        rebuildTaskbarModel()
+    }
+
+    function removeTaskbarSeparator(modelIndex) {
+        var weatherInRow = settingsMenu.weatherEnabled && settingsMenu.weatherLocation === "taskbar" && settingsMenu.weatherStartAreaSlot < 0
+        var weatherIndex = settingsMenu.weatherTaskbarIndex
+        if (weatherInRow && weatherIndex >= 0 && modelIndex > weatherIndex) modelIndex--
+        if (modelIndex < 0 || modelIndex >= panelWindow.taskbarApps.length || !panelWindow.taskbarApps[modelIndex].isSeparator) return
+        panelWindow.taskbarApps.splice(modelIndex, 1)
+        if (weatherIndex > modelIndex) {
+            settingsMenu.weatherTaskbarIndex--
+            settingsMenu.saveSettings()
+        }
+        saveTaskbarApps()
+        rebuildTaskbarModel()
     }
 
     function rebuildTaskbarModel() {
@@ -2866,7 +2893,7 @@ PanelWindow {
 
                 delegate: Item {
                     id: taskbarItemDelegate
-                    width: (model.isWeather !== undefined && model.isWeather) ? panelWindow.weatherSlotWidth : (model.cmd === panelWindow.internalCopilotCmd ? 46 : 40)
+                    width: (model.isWeather !== undefined && model.isWeather) ? panelWindow.weatherSlotWidth : ((model.isSeparator !== undefined && model.isSeparator) ? UiI.UiScale.px(16) : (model.cmd === panelWindow.internalCopilotCmd ? 46 : 40))
                     height: 40
 
                     property int visualIndex: index
@@ -2886,8 +2913,9 @@ PanelWindow {
                         property bool hovered: false
                         property bool isCustomIcon: model.customIcon !== undefined ? model.customIcon : false
                         property bool isWeatherItem: model.isWeather !== undefined ? model.isWeather : false
+                        property bool isSeparatorItem: model.isSeparator !== undefined ? model.isSeparator : false
                         property bool isInternalCopilotApp: model.cmd === panelWindow.internalCopilotCmd
-                        property bool isOpen: isWeatherItem ? false : (isInternalCopilotApp ? (copilotWindow ? copilotWindow.visible : false) : panelWindow.isAppOpen(model.name))
+                        property bool isOpen: (isWeatherItem || isSeparatorItem) ? false : (isInternalCopilotApp ? (copilotWindow ? copilotWindow.visible : false) : panelWindow.isAppOpen(model.name))
 
                         scale: taskbarItemDelegate.isBeingDragged ? 0.9 : 1.0
                         opacity: taskbarItemDelegate.isBeingDragged ? 0.5 : 1.0
@@ -2903,20 +2931,36 @@ PanelWindow {
                         Rectangle {
                             anchors.fill: parent
                             radius: 8
-                            color: taskbarAppItem.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
+                            color: taskbarAppItem.hovered && !taskbarAppItem.isSeparatorItem ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
 
                             Behavior on color { ColorAnimation { duration: 150 } }
                         }
 
                         // Normal app icon
-                        AppIcon {
-                            visible: !taskbarAppItem.isWeatherItem
+                        Loader {
+                            active: !taskbarAppItem.isWeatherItem && !taskbarAppItem.isSeparatorItem
                             anchors.centerIn: parent
-                            iconName: model.icon
-                            isCustomIcon: taskbarAppItem.isCustomIcon
                             width: taskbarAppItem.isInternalCopilotApp ? 36 : 32
                             height: taskbarAppItem.isInternalCopilotApp ? 36 : 32
-                            opacity: taskbarAppItem.hovered ? 0.75 : 1.0
+                            sourceComponent: AppIcon {
+                                iconName: model.icon
+                                isCustomIcon: taskbarAppItem.isCustomIcon
+                                width: parent.width
+                                height: parent.height
+                                opacity: taskbarAppItem.hovered ? 0.75 : 1.0
+                            }
+                        }
+
+                        Rectangle {
+                            visible: taskbarAppItem.isSeparatorItem
+                            anchors.centerIn: parent
+                            width: Math.max(2, UiI.UiScale.px(1.5))
+                            height: UiI.UiScale.px(taskbarAppItem.hovered ? 21 : 18)
+                            radius: width / 2
+                            color: settingsMenu.darkMode ? "white" : "#1a1a1a"
+                            opacity: taskbarAppItem.hovered ? 0.6 : 0.35
+                            Behavior on height { NumberAnimation { duration: 120 } }
+                            Behavior on opacity { NumberAnimation { duration: 120 } }
                         }
 
                         // Weather icon with description + temperature
@@ -2998,6 +3042,7 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                            cursorShape: taskbarAppItem.isSeparatorItem ? Qt.ArrowCursor : Qt.PointingHandCursor
 
                             property bool dragActive: false
                             property bool shiftClick: false
@@ -3011,6 +3056,7 @@ PanelWindow {
 
                             onEntered: {
                                 taskbarAppItem.hovered = true
+                                if (taskbarAppItem.isSeparatorItem) return
                                 if (taskbarAppItem.isInternalCopilotApp) {
                                     taskbarPreview.iconHovering = false
                                     taskbarPreview.cancelShow()
@@ -3061,7 +3107,7 @@ PanelWindow {
                                     // "new instance" gesture; Shift remains the documented one.
                                     shiftClick = mouse.modifiers !== Qt.NoModifier
                                     newInstanceStarted = false
-                                    if (shiftClick && !taskbarAppItem.isWeatherItem
+                                    if (shiftClick && !taskbarAppItem.isSeparatorItem && !taskbarAppItem.isWeatherItem
                                             && !taskbarAppItem.isInternalCopilotApp && model.cmd !== "") {
                                         var shiftInstanceProc = Qt.createQmlObject('import Quickshell.Io; Process { }', panelWindow)
                                         shiftInstanceProc.command = ["windoesnot-open-app", "--new", "--cmd", String(model.cmd), "--name", String(model.name || "")]
@@ -3181,11 +3227,11 @@ PanelWindow {
                                     taskbarItemDelegate.isBeingDragged = false
                                     // Normal click (released before hold delay or without movement)
                                     if ((mouse.button === Qt.MiddleButton || (mouse.button === Qt.LeftButton && shiftClick))
-                                            && !taskbarAppItem.isWeatherItem && !taskbarAppItem.isInternalCopilotApp && model.cmd !== "") {
+                                            && !taskbarAppItem.isSeparatorItem && !taskbarAppItem.isWeatherItem && !taskbarAppItem.isInternalCopilotApp && model.cmd !== "") {
                                         var newInstanceProc = Qt.createQmlObject('import Quickshell.Io; Process { }', panelWindow)
                                         newInstanceProc.command = ["windoesnot-open-app", "--new", "--cmd", String(model.cmd), "--name", String(model.name || "")]
                                         newInstanceProc.running = true
-                                    } else if (mouse.button === Qt.RightButton && !taskbarAppItem.isWeatherItem && !taskbarAppItem.isInternalCopilotApp) {
+                                    } else if (mouse.button === Qt.RightButton && (taskbarAppItem.isSeparatorItem || (!taskbarAppItem.isWeatherItem && !taskbarAppItem.isInternalCopilotApp))) {
                                         // Right click: open context menu
                                         desktopShell.closeTaskbarContextMenus()
                                         startMenu.visible = false
@@ -3198,16 +3244,20 @@ PanelWindow {
                                         powerMenu.visible = false
                                         // Set context data
                                         appContextMenu.ctxAppName = model.name
+                                        appContextMenu.ctxIsSeparator = taskbarAppItem.isSeparatorItem
+                                        appContextMenu.ctxModelIndex = visualIndex
                                         appContextMenu.ctxAppCmd = model.cmd
                                         appContextMenu.ctxAppPinned = model.pinned !== undefined ? model.pinned : false
                                         appContextMenu.ctxAppTemporary = model.temporary !== undefined ? model.temporary : false
-                                        appContextMenu.ctxAppWindows = panelWindow.openWindows[model.name] || []
+                                        appContextMenu.ctxAppWindows = taskbarAppItem.isSeparatorItem ? [] : (panelWindow.openWindows[model.name] || [])
                                         // Centred above the clicked icon (placement rule, then show)
                                         appContextMenu.openAbove(taskbarDragArea)
                                     } else {
                                         // Left click: weather opens popup, others toggle/launch
                                         settingsMenu.visible = false
-                                        if (taskbarAppItem.isWeatherItem) {
+                                        if (taskbarAppItem.isSeparatorItem) {
+                                            // A separator has no click action.
+                                        } else if (taskbarAppItem.isWeatherItem) {
                                             panelWindow.openWeatherPopup(taskbarDragArea)
                                         } else if (taskbarAppItem.isInternalCopilotApp) {
                                             startMenu.visible = false
@@ -3325,7 +3375,7 @@ PanelWindow {
                         var customIcon = false
                         for (var j = 0; j < taskbarAppsModel.count; j++) {
                             var a = taskbarAppsModel.get(j)
-                            if (a.name === appName) { icon = a.icon; customIcon = a.customIcon; break }
+                            if (!a.isSeparator && !a.isWeather && a.name === appName) { icon = a.icon; customIcon = a.customIcon; break }
                         }
                         hiddenList.push({
                             appName: appName,
@@ -7852,7 +7902,7 @@ FloatingWindow {
         return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
     }
     implicitWidth: 220
-    implicitHeight: ctxIsOpen ? 165 : 84
+    implicitHeight: ctxIsSeparator ? 48 : (ctxIsOpen ? 165 : 84)
 
     // Centred above the clicked taskbar icon. The window is shown only after the
     // placement rule is set, and only if no other taskbar menu was opened meanwhile.
@@ -7895,6 +7945,8 @@ FloatingWindow {
     property string ctxAppCmd: ""
     property bool ctxAppPinned: false
     property bool ctxAppTemporary: false
+    property bool ctxIsSeparator: false
+    property int ctxModelIndex: -1
     property var ctxAppWindows: []
     property bool ctxIsOpen: ctxAppWindows.length > 0
     property bool ctxHasVisible: {
@@ -7920,10 +7972,30 @@ FloatingWindow {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 6 }
             spacing: 0
 
+            Rectangle {
+                width: parent.width; height: appContextMenu.ctxIsSeparator ? 36 : 0
+                clip: true; radius: 6
+                property bool hovered: false
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
+                Text {
+                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: Lang.get("taskbar.removeSeparator", settingsMenu.uiLanguage)
+                    color: settingsMenu.darkMode ? "white" : "#1a1a1a"; font.pixelSize: UiI.UiScale.px(13)
+                }
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: parent.hovered = true; onExited: parent.hovered = false
+                    onClicked: {
+                        panelWindow.removeTaskbarSeparator(appContextMenu.ctxModelIndex)
+                        appContextMenu.visible = false
+                    }
+                }
+            }
+
             // Open (only when app is NOT running)
             Rectangle {
                 width: parent.width
-                height: !appContextMenu.ctxIsOpen && appContextMenu.ctxAppCmd !== "" ? 36 : 0
+                height: !appContextMenu.ctxIsSeparator && !appContextMenu.ctxIsOpen && appContextMenu.ctxAppCmd !== "" ? 36 : 0
                 clip: true
                 radius: 6
                 property bool hovered: false
@@ -7949,7 +8021,7 @@ FloatingWindow {
             // New instance is available even while this app is already running.
             Rectangle {
                 width: parent.width
-                height: appContextMenu.ctxIsOpen && appContextMenu.ctxAppCmd !== "" ? 36 : 0
+                height: !appContextMenu.ctxIsSeparator && appContextMenu.ctxIsOpen && appContextMenu.ctxAppCmd !== "" ? 36 : 0
                 clip: true
                 radius: 6
                 property bool hovered: false
@@ -7975,7 +8047,7 @@ FloatingWindow {
             // Hide / Show (only when app is running)
             Rectangle {
                 width: parent.width
-                height: appContextMenu.ctxIsOpen ? 36 : 0
+                height: !appContextMenu.ctxIsSeparator && appContextMenu.ctxIsOpen ? 36 : 0
                 clip: true
                 radius: 6
                 property bool hovered: false
@@ -8010,7 +8082,7 @@ FloatingWindow {
             // Close / Beenden (only when app is running)
             Rectangle {
                 width: parent.width
-                height: appContextMenu.ctxIsOpen ? 36 : 0
+                height: !appContextMenu.ctxIsSeparator && appContextMenu.ctxIsOpen ? 36 : 0
                 clip: true
                 radius: 6
                 property bool hovered: false
@@ -8040,7 +8112,7 @@ FloatingWindow {
             // Separator (only when app is running)
             Item {
                 width: parent.width
-                height: appContextMenu.ctxIsOpen ? 9 : 0
+                height: !appContextMenu.ctxIsSeparator && appContextMenu.ctxIsOpen ? 9 : 0
                 clip: true
                 Rectangle {
                     x: 6; width: parent.width - 12; height: 1
@@ -8051,7 +8123,8 @@ FloatingWindow {
 
             // Pin / Unpin (always visible)
             Rectangle {
-                width: parent.width; height: 36
+                width: parent.width; height: appContextMenu.ctxIsSeparator ? 0 : 36
+                clip: true
                 radius: 6
                 property bool hovered: false
                 color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
@@ -8068,7 +8141,7 @@ FloatingWindow {
                     onClicked: {
                         if (appContextMenu.ctxAppTemporary) {
                             for (var i = 0; i < panelWindow.taskbarApps.length; i++) {
-                                if (panelWindow.taskbarApps[i].name === appContextMenu.ctxAppName) {
+                                if (!panelWindow.taskbarApps[i].isSeparator && panelWindow.taskbarApps[i].name === appContextMenu.ctxAppName) {
                                     panelWindow.taskbarApps[i].temporary = false
                                     panelWindow.taskbarApps[i].pinned = true
                                     break
@@ -8083,7 +8156,7 @@ FloatingWindow {
                     }
                 }
             }
-            Item { width: parent.width; height: 6 }
+            Item { width: parent.width; height: appContextMenu.ctxIsSeparator ? 0 : 6 }
         }
     }
 }
@@ -8104,9 +8177,9 @@ FloatingWindow {
 
     property var hiddenWindows: []
 
-    // 3 fixed items + 1 separator + hidden section
+    // 4 fixed items + 1 separator + hidden section
     implicitWidth:  220
-    implicitHeight: 6 + 36 + 36 + 36 + 1
+    implicitHeight: 6 + 36 + 36 + 36 + 36 + 1
                     + (hiddenWindows.length > 0 ? (22 + hiddenWindows.length * 36) : 36)
                     + 6
 
@@ -8214,6 +8287,27 @@ FloatingWindow {
                     onClicked: {
                         taskbarBgMenu.visible = false
                         tbgRestartProc.running = true
+                    }
+                }
+            }
+
+            // Add a draggable separator to the taskbar row.
+            Rectangle {
+                width: parent.width; height: 36; radius: 6
+                property bool hovered: false
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
+                Text {
+                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: Lang.get("taskbar.addSeparator", settingsMenu.uiLanguage)
+                    color: settingsMenu.darkMode ? "white" : "#1a1a1a"
+                    font.pixelSize: UiI.UiScale.px(13)
+                }
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: parent.hovered = true; onExited: parent.hovered = false
+                    onClicked: {
+                        taskbarBgMenu.visible = false
+                        panelWindow.addTaskbarSeparator()
                     }
                 }
             }

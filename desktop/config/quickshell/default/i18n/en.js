@@ -1390,6 +1390,8 @@ var strings = {
     "taskbar.unpin": "Unpin from Taskbar",
     "taskbar.open": "Open",
     "taskbar.newInstance": "Open new instance",
+    "taskbar.addSeparator": "Add separator",
+    "taskbar.removeSeparator": "Remove separator",
 
     // === Weather ===
     "weather.label":        "Weather",
