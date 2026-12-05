@@ -92,6 +92,20 @@ class SystemTools(unittest.TestCase):
                     m.apply('gaming-next-set', {})
                 self.assertFalse(conf.exists())
 
+    def test_controller_stick_correction_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            flag = Path(tmp) / 'dstx/nsw-bt-offset'
+            with patch.object(m, 'CONTROLLER_BT_OFFSET', flag):
+                m.validate('controller-bt-offset-set', {'enabled': True})
+                m.apply('controller-bt-offset-set', {'enabled': True})
+                self.assertTrue(flag.is_file())
+                m.apply('controller-bt-offset-set', {'enabled': False})
+                self.assertFalse(flag.exists())
+                m.apply('controller-bt-offset-set', {'enabled': False})
+                for bad in ({'enabled': 1}, {}, {'enabled': True, 'path': '/etc/passwd'}):
+                    with self.assertRaises(ValueError):
+                        m.validate('controller-bt-offset-set', bad)
+
     def test_shell_allowlist_and_calling_account(self):
         m.validate('shell-set', {'shell': 'fish'})
         for value in ['/bin/sh', 'bash;id', '', 'root']:

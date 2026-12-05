@@ -1049,6 +1049,108 @@ Column {
         color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
     }
 
+    // === GAMEPAD (only with the controller service) ===
+    Column {
+        id: gamepadSection
+        width: parent.width
+        spacing: 12
+        visible: dstxPresent
+        property bool dstxPresent: false
+        property bool offsetOn: false
+        property bool busy: false
+        property bool failed: false
+
+        Process {
+            id: gamepadProbe
+            command: ["/bin/sh", "-c", "[ -x /usr/bin/dstx ] && echo present; [ -f /etc/dstx/nsw-bt-offset ] && echo on; exit 0"]
+            running: true
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    gamepadSection.dstxPresent = this.text.indexOf("present") >= 0
+                    gamepadSection.offsetOn = this.text.indexOf("on") >= 0
+                }
+            }
+        }
+        Process {
+            id: gamepadSet
+            property bool target: false
+            command: ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/windoesnot/system_tools.py",
+                      "controller-bt-offset-set", JSON.stringify({enabled: target})]
+            onExited: function(code) {
+                gamepadSection.busy = false
+                gamepadSection.failed = code !== 0 && code !== 126
+                gamepadProbe.running = true
+            }
+        }
+
+        Text {
+            text: Lang.get("input.gamepad", _lang)
+            font.pixelSize: UiI.UiScale.px(18)
+            font.bold: true
+            color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+        }
+        Row {
+            width: parent.width
+            spacing: 15
+            opacity: gamepadSection.busy ? 0.5 : 1
+            Text {
+                text: Lang.get("input.btOffset", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+                width: parent.width - 65
+                wrapMode: Text.WordWrap
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                width: 50
+                height: 30
+                radius: 15
+                color: gamepadSection.offsetOn ? settingsMenu.accentColor : (settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0")
+                Behavior on color { ColorAnimation { duration: 150 } }
+                Rectangle {
+                    x: gamepadSection.offsetOn ? parent.width - width - 3 : 3
+                    y: 3
+                    width: 24
+                    height: 24
+                    radius: 12
+                    color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+                    Behavior on x { NumberAnimation { duration: 150 } }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    enabled: !gamepadSection.busy
+                    onClicked: {
+                        gamepadSection.busy = true
+                        gamepadSection.failed = false
+                        gamepadSet.target = !gamepadSection.offsetOn
+                        gamepadSet.running = true
+                    }
+                }
+            }
+        }
+        Text {
+            width: parent.width
+            text: Lang.get("input.btOffsetHint", _lang)
+            font.pixelSize: UiI.UiScale.px(11)
+            wrapMode: Text.WordWrap
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
+        }
+        Text {
+            visible: gamepadSection.failed
+            text: Lang.get("input.btOffsetFailed", _lang)
+            font.pixelSize: UiI.UiScale.px(12)
+            color: "#e05050"
+        }
+    }
+
+    Rectangle {
+        visible: gamepadSection.visible
+        width: parent.width
+        height: 1
+        color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
+    }
+
     Tools.PrinterCategory {
         width: parent.width
         settingsMenu: parent.settingsMenu
