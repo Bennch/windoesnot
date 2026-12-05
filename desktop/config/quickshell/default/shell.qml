@@ -358,12 +358,38 @@ PanelWindow {
     property var controllerDevices: []
     property string controllerInventorySignature: ""
 
+    // Slow safety poll; plugging and unplugging is noticed at once through udev (below)
     Timer {
-        interval: 3000
+        interval: 5000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: if (!controllerInventory.running) controllerInventory.running = true
+    }
+
+    // The kernel registers a joystick node when a pad is plugged in or removed: look again right away
+    Timer {
+        id: controllerHotplugDebounce
+        interval: 300
+        onTriggered: {
+            if (controllerInventory.running) controllerHotplugDebounce.restart()
+            else controllerInventory.running = true
+        }
+    }
+    Timer {
+        id: controllerHotplugRestart
+        interval: 5000
+        onTriggered: controllerHotplug.running = true
+    }
+    Process {
+        id: controllerHotplug
+        // pdeathsig: the monitor must not outlive the shell
+        command: ["setpriv", "--pdeathsig", "SIGTERM", "udevadm", "monitor", "--udev", "--subsystem-match=input"]
+        running: true
+        stdout: SplitParser {
+            onRead: line => { if (/\/js[0-9]+ /.test(line)) controllerHotplugDebounce.restart() }
+        }
+        onRunningChanged: if (!running) controllerHotplugRestart.start()
     }
 
     Process {
