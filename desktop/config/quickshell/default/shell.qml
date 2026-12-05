@@ -1438,6 +1438,35 @@ PanelWindow {
         rebuildTaskbarModel()
     }
 
+    function addTraySeparator() {
+        var order = settingsMenu.trayOrder.split(",")
+        var next = settingsMenu.traySeparatorNextId
+        // Also handle older settings files whose order already has separator tokens.
+        for (var i = 0; i < order.length; i++) {
+            var match = /^separator:([1-9][0-9]*)$/.exec(order[i].trim())
+            if (match) next = Math.max(next, Number(match[1]) + 1)
+        }
+        settingsMenu.traySeparatorNextId = next + 1
+        order.push("separator:" + next)
+        settingsMenu.trayOrder = order.join(",")
+        settingsMenu.saveSettings()
+    }
+
+    function removeTraySeparator(token) {
+        if (!/^separator:[1-9][0-9]*$/.test(token)) return
+        var order = settingsMenu.trayOrder.split(",").map(function(s) { return s.trim() })
+        var index = order.indexOf(token)
+        if (index < 0) return
+        order.splice(index, 1)
+        settingsMenu.trayOrder = order.join(",")
+        settingsMenu.saveSettings()
+    }
+
+    function appendTrayItem(iconType) {
+        // ListModel roles are fixed by the first appended item.
+        trayIconModel.append({iconType: iconType, isSeparator: /^separator:[1-9][0-9]*$/.test(iconType)})
+    }
+
     function rebuildTrayModel() {
         trayIconModel.clear()
         var order = settingsMenu.trayOrder.split(",")
@@ -1449,26 +1478,26 @@ PanelWindow {
         for (var i = 0; i < order.length; i++) {
             var t = order[i].trim()
             if (t === "controller") {
-                if (panelWindow.controllerDevices.length > 0) trayIconModel.append({iconType: "controller"})
+                if (panelWindow.controllerDevices.length > 0) appendTrayItem("controller")
             } else if (t === "weather") {
                 if (settingsMenu.weatherEnabled && settingsMenu.weatherLocation !== "taskbar") {
-                    trayIconModel.append({iconType: "weather"})
+                    appendTrayItem("weather")
                 }
             } else if (t === "docker") {
-                if (settingsMenu.showDockerTray) trayIconModel.append({iconType: "docker"})
+                if (settingsMenu.showDockerTray) appendTrayItem("docker")
             } else if (t === "ollama") {
-                if (settingsMenu.showOllamaTray) trayIconModel.append({iconType: "ollama"})
+                if (settingsMenu.showOllamaTray) appendTrayItem("ollama")
             } else if (t === "nearby") {
-                if (settingsMenu.showNearbyTray) trayIconModel.append({iconType: "nearby"})
+                if (settingsMenu.showNearbyTray) appendTrayItem("nearby")
             } else if (t === "battery") {
-                if (settingsMenu.showBatteryTray) trayIconModel.append({iconType: "battery"})
+                if (settingsMenu.showBatteryTray) appendTrayItem("battery")
             } else if (t === "graphics") {
-                if (settingsMenu.showGraphicsTray) trayIconModel.append({iconType: "graphics"})
+                if (settingsMenu.showGraphicsTray) appendTrayItem("graphics")
             } else if (t === "winmode") {
                 // Windows mode: only once the backend reports it enabled (Settings probes it)
-                if (settingsMenu.winmodeEnabled && settingsMenu.showWinmodeTray) trayIconModel.append({iconType: "winmode"})
+                if (settingsMenu.winmodeEnabled && settingsMenu.showWinmodeTray) appendTrayItem("winmode")
             } else {
-                trayIconModel.append({iconType: t})
+                if (t !== "") appendTrayItem(t)
             }
         }
     }
@@ -1479,7 +1508,7 @@ PanelWindow {
     }
 
     function reorderTrayIcons(fromIndex, toIndex) {
-        if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return
+        if (fromIndex < 0 || toIndex < 0 || fromIndex >= trayIconModel.count || toIndex >= trayIconModel.count || fromIndex === toIndex) return
         // Get currently displayed types
         var displayed = []
         for (var i = 0; i < trayIconModel.count; i++) {
@@ -1895,7 +1924,7 @@ PanelWindow {
 
                     delegate: Item {
                         id: trayIconDelegate
-                        width: 32
+                        width: model.isSeparator ? UiI.UiScale.px(10) : 32
                         height: 32
                         Component.onCompleted: if (model.iconType === "nearby") panelWindow.nearbyTrayItem = trayIconDelegate
                         Component.onDestruction: if (panelWindow.nearbyTrayItem === trayIconDelegate) panelWindow.nearbyTrayItem = null
@@ -1917,8 +1946,27 @@ PanelWindow {
                         Rectangle {
                             anchors.fill: parent
                             radius: 8
-                            color: trayDragArea.containsMouse ? Qt.rgba(1,1,1,0.15) : "transparent"
+                            color: !model.isSeparator && trayDragArea.containsMouse ? Qt.rgba(1,1,1,0.15) : "transparent"
                             Behavior on color { ColorAnimation { duration: 150 } }
+                        }
+
+                        Rectangle {
+                            id: traySeparatorLine
+                            visible: model.isSeparator
+                            anchors.centerIn: parent
+                            property real lineAlpha: trayDragArea.containsMouse ? 0.5 : 0.26
+                            property color tint: settingsMenu.darkMode ? "#ffffff" : "#000000"
+                            width: Math.max(1, UiI.UiScale.px(1))
+                            height: UiI.UiScale.px(trayDragArea.containsMouse ? 18 : 16)
+                            color: "transparent"
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: Qt.rgba(traySeparatorLine.tint.r, traySeparatorLine.tint.g, traySeparatorLine.tint.b, 0) }
+                                GradientStop { position: 0.28; color: Qt.rgba(traySeparatorLine.tint.r, traySeparatorLine.tint.g, traySeparatorLine.tint.b, traySeparatorLine.lineAlpha) }
+                                GradientStop { position: 0.72; color: Qt.rgba(traySeparatorLine.tint.r, traySeparatorLine.tint.g, traySeparatorLine.tint.b, traySeparatorLine.lineAlpha) }
+                                GradientStop { position: 1.0; color: Qt.rgba(traySeparatorLine.tint.r, traySeparatorLine.tint.g, traySeparatorLine.tint.b, 0) }
+                            }
+                            Behavior on height { NumberAnimation { duration: 120 } }
+                            Behavior on lineAlpha { NumberAnimation { duration: 120 } }
                         }
 
                         // Weather icon content
@@ -2131,7 +2179,7 @@ PanelWindow {
                             }
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            cursorShape: model.isSeparator ? Qt.ArrowCursor : Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
 
                             property bool dragActive: false
@@ -2139,6 +2187,7 @@ PanelWindow {
                             property int dragThreshold: 10
 
                             onEntered: {
+                                if (model.isSeparator) return
                                 var tipText = ""
                                 if (model.iconType === "weather") tipText = Math.round(panelWindow.weatherTemp) + "°C · " + panelWindow.wmoToDesc(panelWindow.weatherCode)
                                 else if (model.iconType === "audio") tipText = "Audio"
@@ -2158,8 +2207,11 @@ PanelWindow {
                             }
                             onExited: {
                                 unifiedTooltip.hide()
-                                dragActive = false
-                                trayIconDelegate.isBeingDragged = false
+                                // Keep the mouse grab's drag state when the narrow separator is pulled sideways.
+                                if (!pressed) {
+                                    dragActive = false
+                                    trayIconDelegate.isBeingDragged = false
+                                }
                             }
 
                             onPressed: function(mouse) {
@@ -2180,6 +2232,7 @@ PanelWindow {
                             }
 
                             onDoubleClicked: function(mouse) {
+                                if (model.isSeparator) return
                                 if (model.iconType === "graphics") {
                                     unifiedTooltip.hide()
                                     graphicsClickTimer.stop()
@@ -2192,9 +2245,11 @@ PanelWindow {
                             onReleased: function(mouse) {
                                 if (dragActive) {
                                     var dropX = trayDragArea.mapToItem(quickSettingsIconsRow, mouse.x, mouse.y).x
-                                    var targetIndex = Math.floor(dropX / 36)
-                                    if (targetIndex < 0) targetIndex = 0
-                                    if (targetIndex >= trayIconModel.count) targetIndex = trayIconModel.count - 1
+                                    var targetIndex = trayIconModel.count - 1
+                                    for (var i = 0; i < trayIconModel.count; i++) {
+                                        var target = trayIconRepeater.itemAt(i)
+                                        if (target && dropX < target.x + target.width / 2) { targetIndex = i; break }
+                                    }
                                     if (targetIndex !== visualIndex) {
                                         panelWindow.reorderTrayIcons(visualIndex, targetIndex)
                                     }
@@ -2212,6 +2267,7 @@ PanelWindow {
                                         trayIconDelegate.isBeingDragged = false
                                         return
                                     }
+                                    if (model.isSeparator) return
                                     startMenu.visible = false
                                     settingsMenu.visible = false
                                     if (model.iconType !== "controller") controllerWindow.visible = false
@@ -2289,6 +2345,7 @@ PanelWindow {
                             }
 
                             onWheel: function(wheel) {
+                                if (model.isSeparator) return
                                 if (model.iconType === "audio") {
                                     var delta = wheel.angleDelta.y / 120
                                     var changeCmd = delta > 0 ? "5%+" : "5%-"
@@ -3487,6 +3544,10 @@ FloatingWindow {
             items.push({ kind: "calendarSettings", label: en ? "Calendar settings" : "Kalendereinstellungen" })
             return items
         }
+        if (/^separator:[1-9][0-9]*$/.test(kind))
+            items.push({ kind: "removeTraySeparator", label: Lang.get("taskbar.removeSeparator", settingsMenu.uiLanguage) })
+        else
+            items.push({ kind: "addTraySeparator", label: Lang.get("taskbar.addSeparator", settingsMenu.uiLanguage) })
         items.push({ kind: "traySettings", label: en ? "Tray settings" : "Tray-Einstellungen" })
         return items
     }
@@ -3534,7 +3595,13 @@ FloatingWindow {
     }
 
     function activate(kind) {
-        if (kind === "toggleBluetooth") {
+        if (kind === "addTraySeparator") {
+            visible = false
+            panelWindow.addTraySeparator()
+        } else if (kind === "removeTraySeparator") {
+            visible = false
+            panelWindow.removeTraySeparator(contextType)
+        } else if (kind === "toggleBluetooth") {
             run("test -d /sys/class/bluetooth || exit 0; state=$(bluetoothctl show 2>/dev/null | awk '/Powered:/ {print $2}'); bluetoothctl power $([ \"$state\" = yes ] && echo off || echo on)")
         } else if (kind === "toggleWifi") {
             run("state=$(nmcli radio wifi); nmcli radio wifi $([ \"$state\" = enabled ] && echo off || echo on)")

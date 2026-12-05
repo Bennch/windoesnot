@@ -221,6 +221,7 @@ FloatingWindow {
     property int weatherTaskbarIndex: -1  // position in taskbar model (-1 = end)
     property int weatherStartAreaSlot: -1  // -1 = in app repeater, 0/1/2 = before start / after start / after settings
     property string trayOrder: "weather,audio,bluetooth,network,battery,docker,ollama"
+    property int traySeparatorNextId: 1
     property string weatherCity: ""
     property real weatherLatitude: 0.0
     property real weatherLongitude: 0.0
@@ -1222,6 +1223,7 @@ FloatingWindow {
             'else if (key === "weatherTaskbarIndex") settingsMenu.weatherTaskbarIndex = parseInt(value); ' +
             'else if (key === "weatherStartAreaSlot") settingsMenu.weatherStartAreaSlot = parseInt(value); ' +
             'else if (key === "trayOrder") settingsMenu.trayOrder = value; ' +
+            'else if (key === "traySeparatorNextId") settingsMenu.traySeparatorNextId = Math.max(1, parseInt(value) || 1); ' +
             'else if (key === "weatherCity") settingsMenu.weatherCity = value; ' +
             'else if (key === "weatherLatitude") settingsMenu.weatherLatitude = parseFloat(value); ' +
             'else if (key === "weatherLongitude") settingsMenu.weatherLongitude = parseFloat(value); ' +
@@ -1420,6 +1422,7 @@ FloatingWindow {
                       "weatherTaskbarIndex=" + weatherTaskbarIndex + "\\n" +
                       "weatherStartAreaSlot=" + weatherStartAreaSlot + "\\n" +
                       "trayOrder=" + trayOrder + "\\n" +
+                      "traySeparatorNextId=" + traySeparatorNextId + "\\n" +
                       "weatherCity=" + weatherCity + "\\n" +
                       "weatherLatitude=" + weatherLatitude + "\\n" +
                       "weatherLongitude=" + weatherLongitude

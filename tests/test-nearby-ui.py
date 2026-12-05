@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'desktop/config/quickshell/default'
 shell = (SOURCE / 'shell.qml').read_text()
 subprocess.run(['qmlformat', str(SOURCE / 'shell.qml')], stdout=subprocess.DEVNULL, check=True)
-tray = re.search(r'    function rebuildTrayModel\(\) \{.*?\n    \}', shell, re.S).group()
+tray = re.search(r'    function appendTrayItem\(iconType\) \{.*?\n    \}', shell, re.S).group() + "\n" + \
+       re.search(r'    function rebuildTrayModel\(\) \{.*?\n    \}', shell, re.S).group()
 ipc = shell[shell.index('IpcHandler {\n    target: "windoesnot-nearby"'):shell.index('FloatingWindow {\n    id: nearbyWindow')]
 ipc = ipc.replace('IpcHandler {', 'IpcHandler { id: nearbyIpc', 1)
 fixture = {'receiving': True, 'requestedReceiving': True, 'alias': 'Test PC', 'error': '',
