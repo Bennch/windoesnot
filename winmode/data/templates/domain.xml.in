@@ -122,7 +122,8 @@
       <listen type='socket'/>
     </graphics>
     <video>
-      <model type='virtio' heads='1'/>
+      <!-- Windows Setup needs firmware VGA before guest display drivers are installed. -->
+      <model type='vga' heads='1'/>
     </video>
     <memballoon model='virtio' autodeflate='on' freePageReporting='on'>
       <stats period='10'/>

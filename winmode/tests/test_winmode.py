@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ET
 
 from winmode import compat, config, firewall, ovmf, guestlink, launchers, lifecycle, paths, rdp, theme
 
@@ -18,6 +19,15 @@ DATA = os.path.join(HERE, "..", "data")
 def read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+class DomainDisplay(unittest.TestCase):
+    def test_installer_has_firmware_vga_display(self):
+        # Windows Setup runs before a VirtIO GPU driver can be installed.
+        domain = ET.fromstring(read(os.path.join(DATA, "templates", "domain.xml.in")))
+        videos = domain.findall("./devices/video/model")
+        self.assertEqual(len(videos), 1)
+        self.assertEqual(videos[0].get("type"), "vga")
 
 
 class OvmfFirmware(unittest.TestCase):
