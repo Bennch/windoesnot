@@ -6,7 +6,7 @@
 # - LD_PRELOAD wird beim Starten von Programmen entfernt
 # - Layer: BOTTOM (Wallpaper bleibt sichtbar)
 
-import json, os, sys, signal, subprocess, shutil, mimetypes, threading, time, zipfile
+import json, os, re, sys, signal, subprocess, shutil, mimetypes, tempfile, threading, time, zipfile, urllib.parse
 import cairo
 from pathlib import Path
 
@@ -111,6 +111,8 @@ _TR = {
         "transfer_failed":  "„{name}“ konnte nicht übernommen werden: {error}",
         "transfer_self":    "„{name}“ kann nicht in sich selbst eingefügt werden.",
         "transfer_missing": "„{name}“ existiert nicht mehr.",
+        "dropped_image":    "Bild",
+        "download_failed":  "Der Download von {url} ist fehlgeschlagen: {error}",
     },
     "en": {
         "trash":            "Trash",
@@ -148,6 +150,8 @@ _TR = {
         "transfer_failed":  "Could not transfer \u201c{name}\u201d: {error}",
         "transfer_self":    "\u201c{name}\u201d cannot be pasted into itself.",
         "transfer_missing": "\u201c{name}\u201d no longer exists.",
+        "dropped_image":    "Image",
+        "download_failed":  "Downloading {url} failed: {error}",
     },
 }
 
@@ -565,7 +569,7 @@ def parse_desktop_file(filepath, language=None):
             # Exec field kann %U, %F, etc. enthalten - entfernen
             import shlex
             exec_parts = shlex.split(exec_cmd)
-            exec_parts = [p for p in exec_parts if not p.startswith("%")]
+            exec_parts = [p.replace("%%", "%") for p in exec_parts if not p.startswith("%")]
 
             return {
                 "name": name,
@@ -895,6 +899,145 @@ def notify_user(title, body):
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except Exception as e:
         debug(f"notify failed: {e}")
+
+
+# ---- Drag & Drop aus dem Desktop heraus (zu Nautilus & Co.) ----
+# Die Icons werden ueber Mausbewegungen verschoben (kein Drag-Objekt). Erreicht der Zeiger waehrend des Ziehens das Fenster
+# eines anderen Programms, wird daraus ein echtes Drag & Drop mit der Dateiliste: das Programm bekommt die Dateien und
+# entscheidet selbst ueber Kopieren/Verschieben (Hyprland haelt den Zeiger waehrend des Ziehens auf der Desktop-Ebene,
+# der Drag laesst sich also genau dann starten).
+FILE_MANAGER_CLASSES = ("org.gnome.Nautilus", "nautilus")
+HANDOFF_DWELL_MS = 350     # andere Programme als Dateimanager: erst nach kurzem Verweilen (Vorbeiziehen bleibt ein Verschieben)
+
+
+def drop_windows():
+    """Fenster, die gerade auf irgendeinem Monitor sichtbar sind (ein hyprctl-Durchlauf zu Beginn des Drags), ohne die
+    Shell-Fenster: [{address, rect (x, y, w, h), floating, rank, file_manager}]."""
+    try:
+        clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=2).stdout)
+        monitors = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=2).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    visible = set()
+    for mon in monitors:
+        visible.add((mon.get("activeWorkspace") or {}).get("id"))
+        visible.add((mon.get("specialWorkspace") or {}).get("id"))
+    visible.discard(None)
+    visible.discard(0)
+    result = []
+    for client in clients:
+        cls = client.get("class") or ""
+        if (not client.get("mapped", True) or client.get("hidden") or (client.get("workspace") or {}).get("id") not in visible
+                or not cls or cls == "org.quickshell" or "hyprdesk" in cls or (client.get("title") or "").startswith("quickshell-")):
+            continue
+        x, y = client["at"]
+        w, h = client["size"]
+        result.append({"address": client.get("address"), "rect": (x, y, w, h), "floating": bool(client.get("floating")),
+                       "rank": client.get("focusHistoryID", 99), "file_manager": cls in FILE_MANAGER_CLASSES})
+    return result
+
+
+def window_at(windows, gx, gy):
+    """The window under a point: floating windows lie above tiled ones, then the most recently focused one."""
+    hits = [w for w in windows if w["rect"][0] <= gx < w["rect"][0] + w["rect"][2] and w["rect"][1] <= gy < w["rect"][1] + w["rect"][3]]
+    return min(hits, key=lambda w: (not w["floating"], w["rank"])) if hits else None
+
+
+def drag_content(paths):
+    """What a dragged file icon offers: GTK file list, plus the plain URI list for programs that only read that."""
+    fl = Gdk.FileList.new_from_list([Gio.File.new_for_path(str(p)) for p in paths])
+    value = GObject.Value()
+    value.init(Gdk.FileList)
+    value.set_boxed(fl)
+    return Gdk.ContentProvider.new_union([
+        Gdk.ContentProvider.new_for_value(value),
+        Gdk.ContentProvider.new_for_bytes(URI_LIST, GLib.Bytes.new(build_uri_list(paths).encode("utf-8"))),
+    ])
+
+
+# ---- Drops aus Browsern (Firefox & Co.): Bild = Datei speichern, Link = Verknuepfung ----
+WEB_SCHEMES = ("http", "https", "ftp")
+DROP_DOWNLOAD_LIMIT = 200 * 1024 * 1024
+DROP_CACHE = Path.home() / ".cache" / "windoesnot" / "desktop-drops"
+
+
+def web_url(text):
+    """The text as one web address (http/https/ftp, no blanks or control characters), else None."""
+    text = (text or "").strip()
+    if not text or len(text) > 2000 or any(c.isspace() or ord(c) < 32 for c in text):
+        return None
+    parts = urllib.parse.urlsplit(text)
+    return text if parts.scheme.lower() in WEB_SCHEMES and parts.hostname else None
+
+
+def safe_file_name(name, fallback="download"):
+    name = re.sub(r'[\x00-\x1f/\\]', "-", name or "").strip().strip(".")
+    return name[:120] or fallback
+
+
+def link_title(url):
+    host = urllib.parse.urlsplit(url).hostname or "link"
+    return host[4:] if host.startswith("www.") else host
+
+
+def link_entry_text(url, title):
+    """A launcher that opens the address in the default browser. The address is percent-encoded so nothing in it can
+    reach a shell, and % is doubled for the Exec field."""
+    safe = urllib.parse.quote(url, safe=":/?#[]@!&*+,;=%~-._").replace("%", "%%")
+    title = re.sub(r"[\x00-\x1f]", " ", title)
+    return f"[Desktop Entry]\nType=Application\nName={title}\nComment={urllib.parse.quote(url, safe=':/?#[]@!&*+,;=%~-._')}\nIcon=text-html\nExec=xdg-open \"{safe}\"\nTerminal=false\nCategories=Network;\n"
+
+
+def download_name(url, content_type="", disposition=""):
+    """File name for a downloaded address: Content-Disposition, else the last part of the path, with an extension from the type."""
+    name = ""
+    match = re.search(r"filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)", disposition or "")
+    if match:
+        name = urllib.parse.unquote(match.group(1) or match.group(2))
+    if not name:
+        name = urllib.parse.unquote(os.path.basename(urllib.parse.urlsplit(url).path))
+    name = safe_file_name(name, link_title(url))
+    if "." not in name and content_type:
+        extension = mimetypes.guess_extension(content_type.split(";")[0].strip()) or ""
+        name += {".jpe": ".jpg"}.get(extension, extension)
+    return name
+
+
+def download_to(url, directory):
+    """Download one web address into directory (worker thread). Returns the file path; raises on any problem."""
+    import urllib.request
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        length = int(response.headers.get("Content-Length") or 0)
+        if length > DROP_DOWNLOAD_LIMIT:
+            raise OSError("file too large")
+        name = download_name(url, response.headers.get("Content-Type", ""), response.headers.get("Content-Disposition", ""))
+        target = Path(directory) / name
+        total = 0
+        with open(target, "wb") as out:
+            while True:
+                block = response.read(1 << 16)
+                if not block:
+                    break
+                total += len(block)
+                if total > DROP_DOWNLOAD_LIMIT:
+                    raise OSError("file too large")
+                out.write(block)
+    return target
+
+
+def new_drop_dir():
+    """A private working folder for something that arrives from outside; old ones (crashes) are swept first."""
+    DROP_CACHE.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    for old in DROP_CACHE.iterdir():
+        try:
+            age = now - old.stat().st_mtime
+            if age > 86400 or (age > 120 and not any(old.iterdir())):   # a day old, or empty since its content moved to the Desktop
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
+    return Path(tempfile.mkdtemp(dir=DROP_CACHE))
 
 
 def clipboard_has_files():
@@ -1847,6 +1990,8 @@ class DesktopIcon(Gtk.Box):
         if self._being_transferred:
             return
         ds = self.manager.app.drag_session
+        if ds.handoff:
+            return
         # Wenn Cursor auf anderem Monitor (cross-monitor proxy drag), hier nichts tun
         if ds.active and ds.current_win is not self.manager:
             return
@@ -2172,7 +2317,10 @@ class MonitorWindow:
         self.setup_selection_area()
 
         # Drag & Drop Target einrichten
-        drop_target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
+        drop_target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK)
+        # Dateimanager liefern eine Dateiliste, Browser ein Bild (Dateiliste mit der Web-Adresse + Bilddaten) oder
+        # einen Link (nur Text).
+        drop_target.set_gtypes([Gdk.FileList, Gdk.Texture, str])
         drop_target.connect("drop", self.on_drop)
         self.overlay.add_controller(drop_target)
 
@@ -2780,17 +2928,139 @@ class MonitorWindow:
         self.icons = [icon for icon in self.icons if icon not in remove_set]
         self.clear_all_selection()
 
+    # ---- Drag nach aussen (echtes Drag & Drop an andere Programme) ----
+
+    def _handoff_check(self, x, y, primary):
+        """True wenn der Drag gerade nach aussen uebergeben wurde. Dateimanager sofort, andere Programme nach kurzem Verweilen."""
+        ds = self.app.drag_session
+        if ds.current_win is not self and ds.current_win is not None:
+            return False   # ein Proxy auf einem anderen Monitor ist aktiv: dort bleibt es beim Verschieben
+        if ds.windows is None:
+            ds.windows = drop_windows()
+        geo = self.monitor.get_geometry()
+        target = window_at(ds.windows, geo.x + x, geo.y + y)
+        if target is None:
+            ds.dwell_target = None
+            return False
+        if target["file_manager"]:
+            return self._start_handoff(primary)
+        if ds.dwell_target != target["address"]:
+            ds.dwell_target = target["address"]
+            GLib.timeout_add(HANDOFF_DWELL_MS, self._dwell_fire, ds, primary, target["address"])
+        return False
+
+    def _dwell_fire(self, ds, primary, address):
+        """Der Zeiger verweilt ueber einem Programmfenster: Drag uebergeben, falls noch alles stimmt."""
+        if ds is self.app.drag_session and ds.active and not ds.handoff and primary._dragging and ds.dwell_target == address:
+            ptr = getattr(self, "_last_ptr", None)
+            geo = self.monitor.get_geometry()
+            target = window_at(ds.windows or [], geo.x + ptr[0], geo.y + ptr[1]) if ptr else None
+            if target is not None and target["address"] == address:
+                self._start_handoff(primary)
+        return False
+
+    def _start_handoff(self, primary):
+        ds = self.app.drag_session
+        icons = [i for i in ds.source_icons if self._icon_path(i) is not None]
+        paths = [self._icon_path(i) for i in icons]
+        paths = [p for p in paths if os.path.lexists(p)]
+        surface = self.win.get_surface()
+        display = Gdk.Display.get_default()
+        seat = display.get_default_seat() if display else None
+        device = seat.get_pointer() if seat else None
+        if not paths or surface is None or device is None:
+            return False
+        try:
+            drag = Gdk.Drag.begin(surface, device, drag_content(paths), Gdk.DragAction.COPY | Gdk.DragAction.MOVE, 0, 0)
+        except Exception as e:
+            debug(f"handoff: drag begin failed: {e}", file=sys.stderr)
+            return False
+        if drag is None:
+            return False   # the compositor refused: the normal move goes on
+        ds.handoff = True
+        ds.handoff_paths = paths
+        drag_log(f"HANDOFF {len(paths)} file(s) to another program")
+        for icon, (ox, oy) in ds.start_positions.items():   # the icons stay where they were; the drag icon travels
+            self.overlay.move(icon, ox, oy)
+            icon.x, icon.y = ox, oy
+        try:
+            Gtk.DragIcon.set_from_paintable(drag, Gtk.WidgetPaintable.new(primary), int(primary._press_start[0]), int(primary._press_start[1]))
+        except Exception as e:
+            debug(f"handoff: drag icon failed: {e}", file=sys.stderr)
+        drag.connect("dnd-finished", lambda _d: self._end_handoff())
+        drag.connect("cancel", lambda _d, _reason: self._end_handoff())
+        return True
+
+    def _end_handoff(self):
+        """Der Drag ist zu Ende (abgelegt oder abgebrochen): Icon-Zustand zuruecksetzen."""
+        ds = self.app.drag_session
+        if not ds.handoff:
+            return
+        for icon in ds.source_icons:
+            icon._dragging = False
+            icon._was_dragging = False
+            icon._over_trash = False
+            icon.set_opacity(1.0)
+            if icon._delete_overlay:
+                icon._delete_overlay.set_visible(False)
+        self._dragged_icon = None
+        ds.reset()
+        self.selection_area.queue_draw()
+
+    def _place_handoff_icons(self, x, y):
+        """Der Drag kam zurueck auf den Desktop: die Icons dort ablegen, wie bei einem normalen Verschieben."""
+        ds = self.app.drag_session
+        primary = ds.source_icon
+        if ds.source_win is not self or primary is None or primary not in ds.start_positions:
+            return
+        geo = self.monitor.get_geometry()
+        grid = getattr(self, 'grid_size', GRID)
+        px, py = ds.start_positions[primary]
+        dx, dy = (x - ds.press_offset_x) - px, (y - ds.press_offset_y) - py
+        for icon in ds.source_icons:
+            sx, sy = ds.start_positions.get(icon, (icon.x, icon.y))
+            nx, ny = sx + dx, sy + dy
+            if grid > 0:
+                nx, ny = int(round(nx / grid) * grid), int(round(ny / grid) * grid)
+            nx, ny = max(0, min(int(nx), geo.width - 120)), max(0, min(int(ny), geo.height - 140))
+            self.overlay.move(icon, nx, ny)
+            icon.x, icon.y = nx, ny
+        primary._was_dragging = True
+        primary.on_released(None, 1, x, y)   # same ending as a normal drag: trash, free spot, save
+
     def on_drop(self, drop_target, value, x, y):
         """Dateien aus dem Dateimanager auf den Desktop ablegen (asynchron, Icons erscheinen an der Ablagestelle)."""
         debug(f"drop at ({x}, {y})")
+        if isinstance(value, Gdk.Texture):
+            return self._drop_image_data(value, x, y)
+        if isinstance(value, str):
+            url = web_url(value)
+            if url is None:
+                return False
+            self._drop_web([url], False, x, y)
+            return True
         if not isinstance(value, Gdk.FileList):
             return False
-        paths = []
+        paths, remote = [], []
         for gfile in value.get_files():
             if gfile.get_uri_scheme() == "file" and gfile.get_path():
                 paths.append(Path(gfile.get_path()))
+            elif (gfile.get_uri_scheme() or "").lower() in WEB_SCHEMES:
+                remote.append(gfile.get_uri())
+        if not paths and remote:
+            try:
+                formats = drop_target.get_current_drop().get_formats()
+                is_media = formats.contain_gtype(Gdk.Texture)
+            except Exception:
+                is_media = False
+            self._drop_web(remote, is_media, x, y)
+            return True
         if not paths:
             return False
+        ds = self.app.drag_session
+        if ds.handoff and sorted(map(str, paths)) == sorted(map(str, ds.handoff_paths)):
+            self._place_handoff_icons(x, y)   # the drag came back to the desktop: just a move after all
+            return True
         move = False
         try:
             drop = drop_target.get_current_drop()
@@ -2799,6 +3069,57 @@ class MonitorWindow:
         except Exception:
             pass
         self.start_transfer(paths, move, x - 40, y - 40)
+        return True
+
+    # ---- Drops aus Browsern ----
+
+    def _drop_web(self, urls, download, x, y):
+        """Web addresses dropped from a browser: an image (or file) is downloaded and saved, a plain link becomes a
+        launcher that opens it. Either way the result goes through start_transfer, so it lands where it was dropped."""
+        lang = getattr(self.app, 'current_language', 'de')
+        spot = (x - 40, y - 40)
+        directory = new_drop_dir()
+        if not download:
+            made = []
+            for url in urls:
+                path = directory / (safe_file_name(link_title(url), "link") + ".desktop")
+                n = 2
+                while path.exists():
+                    path = directory / f"{safe_file_name(link_title(url), 'link')} ({n}).desktop"
+                    n += 1
+                path.write_text(link_entry_text(url, link_title(url)), encoding="utf-8")
+                made.append(path)
+            self.start_transfer(made, True, *spot)
+            return
+
+        def worker():
+            done = []
+            for url in urls:
+                try:
+                    done.append(download_to(url, directory))
+                except Exception as e:
+                    GLib.idle_add(notify_user, "WinDoesNot", tr("download_failed", lang, url=url, error=str(e)))
+            if done:
+                GLib.idle_add(self._drop_downloaded, done, spot)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _drop_downloaded(self, files, spot):
+        self.start_transfer(files, True, *spot)
+        return False
+
+    def _drop_image_data(self, texture, x, y):
+        """Image data without an address (a picture dragged out of a page or an app): save it as a PNG."""
+        lang = getattr(self.app, 'current_language', 'de')
+        path = new_drop_dir() / (tr("dropped_image", lang) + ".png")
+        try:
+            ok = texture.save_to_png(str(path))
+        except Exception as e:
+            notify_user("WinDoesNot", tr("transfer_failed", lang, name=path.name, error=str(e)))
+            return False
+        if not ok or not path.exists():
+            return False
+        self.start_transfer([path], True, x - 40, y - 40)
         return True
 
     # ---- Zwischenablage / Dateiaustausch ----
@@ -3313,6 +3634,7 @@ class MonitorWindow:
             ds.proxy_widgets = []
             ds.press_offset_x = ps_x
             ds.press_offset_y = ps_y
+            ds.start_positions = {ic: (ic.x, ic.y) for ic in ds.source_icons}
             drag_log(f"PRESS on '{icon_clicked.spec['name']}' mon={self.monitor_id} ps=({ps_x},{ps_y})")
             return Gdk.EVENT_PROPAGATE
 
@@ -3415,6 +3737,9 @@ class MonitorWindow:
 
             primary._dragging = True
             primary._was_dragging = True
+
+            if ds.handoff or self._handoff_check(x, y, primary):
+                return
 
             # Globale Cursor-Position berechnen (nutzt lokale Overlay-Koordinaten)
             my_geo = self.monitor.get_geometry()
@@ -4062,6 +4387,11 @@ class DragSession:
         self.press_offset_y = 0   # Cursor-Offset vom primären Icon-Ursprung (y)
         self.proxy_x = 0          # Aktuelle primäre Proxy-Position x
         self.proxy_y = 0          # Aktuelle primäre Proxy-Position y
+        self.start_positions = {}  # Icon -> (x, y) beim Druecken (Rueckkehr nach einem Drag nach aussen)
+        self.windows = None        # Fenster fuer den Drag nach aussen (erst beim ersten Bedarf geholt)
+        self.dwell_target = None   # Fenster, ueber dem der Zeiger gerade verweilt
+        self.handoff = False       # echter Drag & Drop laeuft (Dateien gehen an ein anderes Programm)
+        self.handoff_paths = []
 
     def reset(self):
         self.__init__()
