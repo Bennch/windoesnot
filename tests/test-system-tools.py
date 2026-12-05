@@ -217,9 +217,11 @@ class SystemTools(unittest.TestCase):
         pacman_info = 'Name : linux-cachyos\nVersion : 7.3.7-2\n\nName : linux-cachyos-lts\nVersion : 6.18.66-2\n'
         def fake_run(command, **kwargs):
             if command[0] == '/usr/bin/checkupdates':
+                Path(kwargs['env']['CHECKUPDATES_DB']).mkdir(parents=True)  # checkupdates creates its private database
                 return subprocess.CompletedProcess([], 2, '', '')
             self.assertEqual(list(command[:2]), ['/usr/bin/pacman', '--dbpath'])
             self.assertTrue(command[2].endswith('/db'))
+            self.assertTrue(Path(command[2]).is_dir(), 'the private database must still exist when it is queried')
             return subprocess.CompletedProcess([], 0, pacman_info if command[-1] == 'linux-cachyos' else '', '')
         with patch.object(m.subprocess, 'run', fake_run):
             checked = m.kernel_check()

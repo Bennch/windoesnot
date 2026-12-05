@@ -8,6 +8,7 @@ service keeps answering.
 """
 
 import json
+import os
 import re
 import subprocess
 import xml.etree.ElementTree as ET
@@ -19,9 +20,16 @@ class VirshError(RuntimeError):
     pass
 
 
+# The answers are read for English words ("Active: yes", "running", "shut off"). Under a German or any other
+# system language virsh translates them, so every such check silently failed (the network was "not active"
+# although it was, the VM never "running"). The service therefore always asks in the C locale.
+ENV = {"LC_ALL": "C", "LANG": "C", "LANGUAGE": "C"}
+
+
 def run(*args, timeout=60, check=True):
     try:
-        p = subprocess.run(["virsh", "-q", "-c", URI, *args], capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(["virsh", "-q", "-c", URI, *args], capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, **ENV})
     except FileNotFoundError as e:
         raise VirshError("virsh is not installed") from e
     except subprocess.TimeoutExpired as e:

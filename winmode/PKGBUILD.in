@@ -6,7 +6,7 @@ pkgdesc='WinDoesNot Windows mode: Windows in a KVM guest, programs as native win
 arch=('x86_64')
 url='https://github.com/Bennch/WinDoesNot'
 license=('GPL-3.0-or-later')
-depends=(python python-gobject python-pillow libvirt qemu-base qemu-img qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-usb-host swtpm edk2-ovmf dnsmasq
+depends=(python python-gobject python-pillow libvirt qemu-base qemu-img qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-gpu-pci qemu-hw-usb-host swtpm edk2-ovmf virt-firmware dnsmasq
          nftables freerdp libisoburn libsecret dbus polkit)
 makedepends=(mono python)
 options=('!strip' '!debug')
