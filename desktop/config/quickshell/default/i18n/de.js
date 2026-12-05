@@ -1308,10 +1308,10 @@ var strings = {
     "power.shutdown": "Herunterfahren",
     "power.restart": "Neu starten",
     "power.sleep": "Energie sparen",
-    "power.restartGaming": "Neu starten im Gaming-Modus",
-    "power.gamingNext": "Gaming-Modus vormerken",
-    "power.gamingCancel": "Gaming-Start abbrechen",
-    "power.gamingFailed": "Gaming-Modus konnte nicht vorgemerkt werden.",
+    "power.restartGaming": "Neu starten in Big Picture",
+    "power.gamingNext": "Big Picture vormerken",
+    "power.gamingCancel": "Big Picture abbrechen",
+    "power.gamingFailed": "Big Picture konnte nicht vorgemerkt werden.",
     "power.logout": "Abmelden",
 
     // === Search Window ===
