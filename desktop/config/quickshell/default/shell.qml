@@ -2952,15 +2952,24 @@ PanelWindow {
                         }
 
                         Rectangle {
+                            id: separatorLine
                             visible: taskbarAppItem.isSeparatorItem
                             anchors.centerIn: parent
-                            width: Math.max(2, UiI.UiScale.px(2))
+                            // A hairline that fades out at both ends instead of a hard bar: it divides the taskbar
+                            // without competing with the icons. Brighter and a little longer under the pointer.
+                            property real lineAlpha: taskbarAppItem.hovered ? 0.5 : 0.26
+                            property color tint: settingsMenu.darkMode ? "#ffffff" : "#000000"
+                            width: Math.max(1, UiI.UiScale.px(1))
                             height: UiI.UiScale.px(taskbarAppItem.hovered ? 30 : 26)
-                            radius: width / 2
-                            color: settingsMenu.darkMode ? "white" : "#1a1a1a"
-                            opacity: taskbarAppItem.hovered ? 0.85 : 0.5
+                            color: "transparent"
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: Qt.rgba(separatorLine.tint.r, separatorLine.tint.g, separatorLine.tint.b, 0) }
+                                GradientStop { position: 0.28; color: Qt.rgba(separatorLine.tint.r, separatorLine.tint.g, separatorLine.tint.b, separatorLine.lineAlpha) }
+                                GradientStop { position: 0.72; color: Qt.rgba(separatorLine.tint.r, separatorLine.tint.g, separatorLine.tint.b, separatorLine.lineAlpha) }
+                                GradientStop { position: 1.0; color: Qt.rgba(separatorLine.tint.r, separatorLine.tint.g, separatorLine.tint.b, 0) }
+                            }
                             Behavior on height { NumberAnimation { duration: 120 } }
-                            Behavior on opacity { NumberAnimation { duration: 120 } }
+                            Behavior on lineAlpha { NumberAnimation { duration: 120 } }
                         }
 
                         // Weather icon with description + temperature
