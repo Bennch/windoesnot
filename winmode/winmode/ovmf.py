@@ -38,8 +38,10 @@ def load(dirs=FIRMWARE_DIRS):
                 with open(path, encoding="utf-8") as f:
                     found[name] = (path, json.load(f))
             except (OSError, ValueError):
-                continue
-    return [found[name] for name in sorted(found)]
+                # An empty file in /etc masks the packaged descriptor of the same name (QEMU's firmware.json says
+                # so); an unreadable one hides it just the same, it is not a reason to fall back to the packaged one.
+                found[name] = None
+    return [found[name] for name in sorted(found) if found[name]]
 
 
 def fits(descriptor, features):

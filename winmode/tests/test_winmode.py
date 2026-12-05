@@ -63,6 +63,14 @@ class OvmfFirmware(unittest.TestCase):
             self.assertEqual(ovmf.ensure(os.path.join(tmp, "state"), (etc, packaged), etc, never), "")
             self.assertFalse(os.path.exists(os.path.join(etc, ovmf.DESCRIPTOR_NAME)))
 
+    def test_an_empty_file_in_etc_masks_the_packaged_descriptor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            packaged, etc = os.path.join(tmp, "share"), os.path.join(tmp, "etc")
+            self.descriptor(packaged, "40-enrolled.json", ["requires-smm", "secure-boot", "enrolled-keys"])
+            os.makedirs(etc)
+            open(os.path.join(etc, "40-enrolled.json"), "w").close()
+            self.assertEqual(ovmf.load((etc, packaged)), [])
+
     def test_says_why_when_it_cannot(self):
         with tempfile.TemporaryDirectory() as tmp:
             etc, packaged = os.path.join(tmp, "etc"), os.path.join(tmp, "share")
