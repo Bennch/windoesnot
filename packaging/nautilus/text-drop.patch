@@ -1,0 +1,125 @@
+--- a/src/nautilus-files-view-dnd.c	2026-12-05 16:54:13.279722850 +0100
++++ b/src/nautilus-files-view-dnd.c	2026-12-05 16:55:21.314983159 +0100
+@@ -114,6 +114,71 @@
+     return filename;
+ }
+ 
++/* A web address dragged out of a browser becomes a launcher that opens it (like a Windows .url shortcut) instead of a
++ * text file. The address goes into the Exec line percent-encoded, so nothing in it can reach a shell. */
++static gboolean
++parse_web_address (const char  *text,
++                   char       **host_out,
++                   char       **escaped_out)
++{
++    g_autofree char *trimmed = g_strstrip (g_strdup (text));
++    g_autoptr (GUri) uri = NULL;
++    const char *scheme;
++    const char *host;
++
++    if (trimmed[0] == '\0' || strlen (trimmed) > 2000)
++    {
++        return FALSE;
++    }
++    for (const char *c = trimmed; *c != '\0'; c++)
++    {
++        if (g_ascii_isspace (*c) || g_ascii_iscntrl (*c))
++        {
++            return FALSE;
++        }
++    }
++
++    uri = g_uri_parse (trimmed, G_URI_FLAGS_PARSE_RELAXED, NULL);
++    if (uri == NULL)
++    {
++        return FALSE;
++    }
++    scheme = g_uri_get_scheme (uri);
++    host = g_uri_get_host (uri);
++    if (host == NULL || host[0] == '\0' ||
++        !(g_str_equal (scheme, "http") || g_str_equal (scheme, "https") || g_str_equal (scheme, "ftp")))
++    {
++        return FALSE;
++    }
++
++    *host_out = g_strdup (g_str_has_prefix (host, "www.") ? host + 4 : host);
++    *escaped_out = g_uri_escape_string (trimmed, ":/?#[]@!&*+,;=%", FALSE);
++    return TRUE;
++}
++
++static char *
++make_link_launcher (const char *host,
++                    const char *escaped)
++{
++    g_autoptr (GString) exec_url = g_string_new (NULL);
++
++    for (const char *c = escaped; *c != '\0'; c++)
++    {
++        if (*c == '%')
++        {
++            g_string_append (exec_url, "%%");
++        }
++        else
++        {
++            g_string_append_c (exec_url, *c);
++        }
++    }
++
++    return g_strdup_printf ("[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nIcon=text-html\n"
++                            "Exec=xdg-open \"%s\"\nTerminal=false\nCategories=Network;\n",
++                            host, escaped, exec_url->str);
++}
++
+ void
+ nautilus_files_view_handle_text_drop (NautilusFilesView *view,
+                                       const char        *text,
+@@ -129,7 +194,8 @@
+         return;
+     }
+ 
+-    g_return_if_fail (action == GDK_ACTION_COPY);
++    /* Text cannot be moved. Wayland sources offering several actions (browsers) often get MOVE negotiated;
++     * the drop still has to create the file, not silently do nothing. */
+ 
+     container_uri = NULL;
+     if (target_uri == NULL)
+@@ -138,10 +204,37 @@
+         g_assert (container_uri != NULL);
+     }
+ 
+-    length = strlen (text);
++    g_autofree char *link_host = NULL;
++    g_autofree char *link_escaped = NULL;
++    g_autofree char *link_contents = NULL;
++
++    if (parse_web_address (text, &link_host, &link_escaped))
++    {
++        link_contents = make_link_launcher (link_host, link_escaped);
++        g_autoptr (GFile) directory = g_file_new_for_uri (target_uri != NULL ? target_uri : container_uri);
+ 
+-    /* try to get text to use as a filename */
+-    filename = get_drop_filename (text);
++        /* Nautilus numbers new files without looking at the extension ("a.desktop (2)"), which would no longer be a
++         * launcher; pick a free name that keeps ".desktop" at the end. */
++        filename = g_strdup_printf ("%s.desktop", link_host);
++        for (guint n = 2; n < 1000; n++)
++        {
++            g_autoptr (GFile) child = g_file_get_child (directory, filename);
++
++            if (!g_file_query_exists (child, NULL))
++            {
++                break;
++            }
++            g_free (filename);
++            filename = g_strdup_printf ("%s (%u).desktop", link_host, n);
++        }
++        text = link_contents;
++    }
++    else
++    {
++        /* try to get text to use as a filename */
++        filename = get_drop_filename (text);
++    }
++    length = strlen (text);
+ 
+     nautilus_files_view_new_file_with_initial_contents (view,
+                                                         target_uri != NULL ? target_uri : container_uri,

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Start launcher
+Name[de]=Starter ausführen
+Comment=Opens .desktop launchers from the file manager the way a double-click should
+Comment[de]=Öffnet .desktop-Starter aus dem Dateimanager so, wie es ein Doppelklick sollte
+Exec=windoesnot-launch-desktop %f
+Icon=system-run
+Terminal=false
+NoDisplay=true
+MimeType=application/x-desktop;

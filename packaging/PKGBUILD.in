@@ -73,6 +73,7 @@ package_windoesnot-desktop() {
     install -Dm644 desktop/config/quickshell/default/img/scalable/utilities-system-monitor.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/windoesnot-taskmanager.svg"
     install -Dm644 desktop/config/quickshell/default/img/scalable/accessories-screenshot.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/windoesnot-capture.svg"
     install -Dm644 desktop/share/applications/windoesnot-finder.desktop "$pkgdir/usr/share/applications/windoesnot-finder.desktop"
+    install -Dm644 desktop/share/applications/windoesnot-launch-desktop.desktop "$pkgdir/usr/share/applications/windoesnot-launch-desktop.desktop"
     install -Dm644 desktop/share/applications/windoesnot-recovery.desktop "$pkgdir/usr/share/windoesnot/recovery/windoesnot-recovery.desktop"
     install -Dm644 desktop/share/applications/windoesnot-remove-old-os.desktop "$pkgdir/usr/share/applications/windoesnot-remove-old-os.desktop"
     install -Dm755 desktop/bin/ghostty "$pkgdir/usr/lib/windoesnot/ghostty-wrapper"
