@@ -162,6 +162,33 @@ def require_ok(result):
     return output
 
 
+def minimize_target_client(args):
+    """The window a 'movetoworkspacesilent special:minimized[,address:0x..]' dispatch is about (default: the active one)."""
+    target = ' '.join(args[2:]).partition(',')[2].strip()
+    try:
+        if target.startswith('address:'):
+            wanted = target[len('address:'):]
+            clients = json.loads(subprocess.run(['hyprctl', '-j', 'clients'], capture_output=True, text=True, timeout=3).stdout)
+            return next((c for c in clients if c.get('address') == wanted), None)
+        if target:
+            return None
+        return json.loads(subprocess.run(['hyprctl', '-j', 'activewindow'], capture_output=True, text=True, timeout=3).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def redirect_minimize(args):
+    """A window that already lives on special:minimized (shown as an overlay after it got focus, e.g. from Alt+Tab) cannot be
+    minimized by moving it there again: the click did nothing and the overlay stayed. For such a window the minimize button hides
+    the overlay instead."""
+    if len(args) < 3 or args[0] != 'dispatch' or args[1] != 'movetoworkspacesilent' or not args[2].strip().startswith('special:minimized'):
+        return args
+    client = minimize_target_client(args)
+    if client and 'special:minimized' in str((client.get('workspace') or {}).get('name', '')):
+        return ['dispatch', 'togglespecialworkspace', 'minimized']
+    return args
+
+
 def snapshot_before_hide(args):
     """Take a picture of a window right before it is minimized (special:minimized), for the taskbar preview card of the hidden
     window: a hidden window is not rendered, so this is the last chance. Every minimize path ends in this bridge. Failures are
@@ -221,6 +248,7 @@ def main(argv=None):
             main(flags + parts)
         return
     mutation = args[0] in ('dispatch', 'keyword')
+    args = redirect_minimize(args)
     if args[0] == 'dispatch':
         snapshot_before_hide(args)
     if mutation:
