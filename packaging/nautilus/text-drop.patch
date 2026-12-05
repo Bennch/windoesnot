@@ -1,6 +1,14 @@
 --- a/src/nautilus-files-view-dnd.c	2026-12-05 16:54:13.279722850 +0100
-+++ b/src/nautilus-files-view-dnd.c	2026-12-05 16:55:21.314983159 +0100
-@@ -114,6 +114,71 @@
++++ b/src/nautilus-files-view-dnd.c	2026-12-05 17:09:41.300759754 +0100
+@@ -33,6 +33,7 @@
+ 
+ #include "nautilus-clipboard.h"
+ #include "nautilus-dnd.h"
++#include "nautilus-file-operations.h"
+ #include "nautilus-ui-utilities.h"
+ 
+ #define MAX_LEN_FILENAME 64
+@@ -114,6 +115,118 @@
      return filename;
  }
  
@@ -46,10 +54,57 @@
 +    return TRUE;
 +}
 +
++/* Chromium-based browsers offer a dragged image only as its address (as text); such an address is downloaded like a
++ * file instead of becoming a launcher. */
++static gboolean
++is_image_address (const char *address)
++{
++    static const char *extensions[] = { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif", ".tif", ".tiff", ".ico", NULL };
++    g_autoptr (GUri) uri = g_uri_parse (address, G_URI_FLAGS_PARSE_RELAXED, NULL);
++    g_autofree char *path = NULL;
++
++    if (uri == NULL)
++    {
++        return FALSE;
++    }
++    path = g_ascii_strdown (g_uri_get_path (uri), -1);
++    for (int i = 0; extensions[i] != NULL; i++)
++    {
++        if (g_str_has_suffix (path, extensions[i]))
++        {
++            return TRUE;
++        }
++    }
++    return FALSE;
++}
++
++/* The icon of the default web browser, as a Windows .url shortcut shows it. */
++static char *
++browser_icon_name (void)
++{
++    g_autoptr (GAppInfo) app = g_app_info_get_default_for_uri_scheme ("https");
++    GIcon *icon = app != NULL ? g_app_info_get_icon (app) : NULL;
++
++    if (G_IS_THEMED_ICON (icon))
++    {
++        const char * const *names = g_themed_icon_get_names (G_THEMED_ICON (icon));
++
++        for (int i = 0; names != NULL && names[i] != NULL; i++)
++        {
++            if (!g_str_has_suffix (names[i], "-symbolic") && !strpbrk (names[i], "/\n\r \t"))
++            {
++                return g_strdup (names[i]);
++            }
++        }
++    }
++    return g_strdup ("text-html");
++}
++
 +static char *
 +make_link_launcher (const char *host,
 +                    const char *escaped)
 +{
++    g_autofree char *icon_name = browser_icon_name ();
 +    g_autoptr (GString) exec_url = g_string_new (NULL);
 +
 +    for (const char *c = escaped; *c != '\0'; c++)
@@ -64,15 +119,15 @@
 +        }
 +    }
 +
-+    return g_strdup_printf ("[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nIcon=text-html\n"
++    return g_strdup_printf ("[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nIcon=%s\n"
 +                            "Exec=xdg-open \"%s\"\nTerminal=false\nCategories=Network;\n",
-+                            host, escaped, exec_url->str);
++                            host, escaped, icon_name, exec_url->str);
 +}
 +
  void
  nautilus_files_view_handle_text_drop (NautilusFilesView *view,
                                        const char        *text,
-@@ -129,7 +194,8 @@
+@@ -129,7 +242,8 @@
          return;
      }
  
@@ -82,7 +137,7 @@
  
      container_uri = NULL;
      if (target_uri == NULL)
-@@ -138,10 +204,37 @@
+@@ -138,10 +252,68 @@
          g_assert (container_uri != NULL);
      }
  
@@ -91,13 +146,29 @@
 +    g_autofree char *link_escaped = NULL;
 +    g_autofree char *link_contents = NULL;
 +
-+    if (parse_web_address (text, &link_host, &link_escaped))
++    gboolean is_link = parse_web_address (text, &link_host, &link_escaped);
++
++    if (is_link && is_image_address (link_escaped))
 +    {
-+        link_contents = make_link_launcher (link_host, link_escaped);
-+        g_autoptr (GFile) directory = g_file_new_for_uri (target_uri != NULL ? target_uri : container_uri);
++        g_autoptr (GFile) source = g_file_new_for_uri (link_escaped);
++        g_autoptr (GFile) destination = g_file_new_for_uri (target_uri != NULL ? target_uri : container_uri);
++        GList *sources = g_list_prepend (NULL, source);
++
++        nautilus_file_operations_copy_async (sources, destination,
++                                             GTK_WINDOW (gtk_widget_get_root (GTK_WIDGET (view))),
++                                             NULL, NULL, NULL);
++        g_list_free (sources);
++        g_free (container_uri);
++        return;
++    }
  
 -    /* try to get text to use as a filename */
 -    filename = get_drop_filename (text);
++    if (is_link)
++    {
++        link_contents = make_link_launcher (link_host, link_escaped);
++        g_autoptr (GFile) directory = g_file_new_for_uri (target_uri != NULL ? target_uri : container_uri);
++
 +        /* Nautilus numbers new files without looking at the extension ("a.desktop (2)"), which would no longer be a
 +         * launcher; pick a free name that keeps ".desktop" at the end. */
 +        filename = g_strdup_printf ("%s.desktop", link_host);
@@ -112,7 +183,22 @@
 +            g_free (filename);
 +            filename = g_strdup_printf ("%s (%u).desktop", link_host, n);
 +        }
-+        text = link_contents;
++
++        /* Written here (not through the generic new-file job) so it can be made executable: only then the file manager
++         * shows it as a launcher with its name and icon instead of as a text file. */
++        {
++            g_autoptr (GFile) launcher = g_file_get_child (directory, filename);
++
++            if (g_file_replace_contents (launcher, link_contents, strlen (link_contents), NULL, FALSE,
++                                         G_FILE_CREATE_NONE, NULL, NULL, NULL))
++            {
++                g_file_set_attribute_uint32 (launcher, G_FILE_ATTRIBUTE_UNIX_MODE, 0755,
++                                             G_FILE_QUERY_INFO_NONE, NULL, NULL);
++            }
++        }
++        g_free (filename);
++        g_free (container_uri);
++        return;
 +    }
 +    else
 +    {

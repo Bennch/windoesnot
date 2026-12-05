@@ -95,14 +95,18 @@ calls = []
 win = SimpleNamespace(app=SimpleNamespace(drag_session=SimpleNamespace(handoff=False), current_language='de'),
                       _drop_web=lambda urls, download, x, y: calls.append(('web', urls, download, x, y)),
                       start_transfer=lambda *a: calls.append(('transfer', a)))
-def make_target(has_texture):
-    formats = SimpleNamespace(contain_gtype=lambda t: has_texture and t is hd.Gdk.Texture)
+def make_target(has_texture, mimes=()):
+    formats = SimpleNamespace(contain_gtype=lambda t: has_texture and t is hd.Gdk.Texture, get_mime_types=lambda: list(mimes))
     return SimpleNamespace(get_current_drop=lambda: SimpleNamespace(get_formats=lambda: formats, get_actions=lambda: hd.Gdk.DragAction.COPY))
 from gi.repository import Gio
 def files(*uris): return hd.Gdk.FileList.new_from_list([Gio.File.new_for_uri(u) for u in uris])
 on_drop = lambda target, value: hd.MonitorWindow.on_drop(win, target, value, 100, 200)
 assert on_drop(make_target(False), 'https://example.org/page') is True and calls[-1] == ('web', ['https://example.org/page'], False, 100, 200)
 assert on_drop(make_target(False), 'just some text') is False
+# Chromium: an image arrives as text plus the file mark -> downloaded; a link has no mark -> launcher
+assert on_drop(make_target(False, ['text/plain', 'application/octet-stream;name="pic.png"']), 'http://example.org/pic.png') is True and calls[-1][2] is True
+assert on_drop(make_target(False, ['text/plain', 'text/html']), 'http://example.org/pic.png') is True and calls[-1][2] is False
+assert hd.drop_offers_download(SimpleNamespace(get_mime_types=lambda: None)) is False and hd.drop_offers_download(object()) is False
 assert on_drop(make_target(True), files('http://example.org/p.png')) is True and calls[-1] == ('web', ['http://example.org/p.png'], True, 100, 200)
 assert on_drop(make_target(False), files('https://example.org/doc')) is True and calls[-1][2] is False
 assert on_drop(make_target(False), files('smb://server/share/x')) is False
@@ -117,6 +121,9 @@ paths, move, px, py = moved[-1]
 assert move is True and (px, py) == (260, 360)
 assert sorted(p.name for p in paths) == ['example.org (2).desktop', 'example.org.desktop'], paths
 assert all('xdg-open' in p.read_text() for p in paths)
+assert all(os.access(p, os.X_OK) for p in paths)                    # shown as launchers by the file manager
+assert 'Icon=text-html' in hd.link_entry_text('https://a.org/', 'a.org') and 'Icon=firefox' in hd.link_entry_text('https://a.org/', 'a.org', 'firefox')
+assert hd.browser_icon_name() and ' ' not in hd.browser_icon_name()
 # download branch: runs in a thread, hands the files over on the main loop; a failing address only notifies
 sent = []
 with patch.object(hd.GLib, 'idle_add', lambda fn, *a: sent.append((fn, a))), patch.object(hd.threading, 'Thread', lambda target, daemon: SimpleNamespace(start=target)), \

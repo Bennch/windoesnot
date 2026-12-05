@@ -1,0 +1,96 @@
+--- a/src/nautilus-file.c	2026-12-05 17:11:23.927619636 +0100
++++ b/src/nautilus-file.c	2026-12-05 17:11:45.221529932 +0100
+@@ -28,6 +28,7 @@
+ #include <libnautilus-extension/nautilus-extension-private.h>
+ 
+ #include <gio/gio.h>
++#include <gio/gdesktopappinfo.h>
+ #include <glib.h>
+ #include <glib/gi18n.h>
+ #include <glib/gstdio.h>
+@@ -175,6 +176,7 @@
+                                       GFileInfo    *info);
+ static const char *nautilus_file_peek_display_name (NautilusFile *file);
+ static const char *nautilus_file_peek_display_name_collation_key (NautilusFile *file);
++static gboolean update_launcher_look (NautilusFile *file);
+ static void file_mount_unmounted (GMount  *mount,
+                                   gpointer data);
+ static void metadata_hash_free (GHashTable *hash);
+@@ -2891,6 +2893,8 @@
+         }
+     }
+ 
++    changed |= update_launcher_look (file);
++
+     if (changed)
+     {
+         add_to_link_hash_table (file);
+@@ -4393,6 +4397,56 @@
+            get_custom_icon_metadata_name (file) != NULL;
+ }
+ 
++/* Launchers (executable .desktop files of Type=Application) show their Name and Icon in every folder, not only
++ * their file name with a generic program icon: a web link dropped from a browser then looks like a link. The
++ * file name stays what is edited when renaming. The icon is kept with the file and re-read whenever the file's
++ * information is updated. */
++#define WDN_LAUNCHER_ICON_KEY "wdn-launcher-icon"
++
++static gboolean
++update_launcher_look (NautilusFile *file)
++{
++    gboolean changed = FALSE;
++    g_autoptr (GFile) location = NULL;
++    g_autofree char *path = NULL;
++    g_autoptr (GDesktopAppInfo) app = NULL;
++    GIcon *icon = NULL;
++
++    g_object_set_data (G_OBJECT (file), WDN_LAUNCHER_ICON_KEY, NULL);
++
++    if (file->details->mime_type == NULL ||
++        !g_str_equal (file->details->mime_type, "application/x-desktop") ||
++        !nautilus_file_is_launchable (file))
++    {
++        return FALSE;
++    }
++
++    location = nautilus_file_get_location (file);
++    path = g_file_get_path (location);
++    if (path == NULL)
++    {
++        return FALSE;
++    }
++
++    app = g_desktop_app_info_new_from_filename (path);
++    if (app == NULL)
++    {
++        return FALSE;
++    }
++
++    if (g_app_info_get_name (G_APP_INFO (app)) != NULL && file->details->name != NULL)
++    {
++        changed = nautilus_file_set_display_name (file, g_app_info_get_name (G_APP_INFO (app)), file->details->name, FALSE);
++    }
++    icon = g_app_info_get_icon (G_APP_INFO (app));
++    if (icon != NULL)
++    {
++        g_object_set_data_full (G_OBJECT (file), WDN_LAUNCHER_ICON_KEY, g_object_ref (icon), g_object_unref);
++        changed = TRUE;
++    }
++    return changed;
++}
++
+ static GIcon *
+ get_custom_icon (NautilusFile *file)
+ {
+@@ -4402,6 +4456,11 @@
+ 
+     icon = NULL;
+ 
++    if (g_object_get_data (G_OBJECT (file), WDN_LAUNCHER_ICON_KEY) != NULL)
++    {
++        return g_object_ref (g_object_get_data (G_OBJECT (file), WDN_LAUNCHER_ICON_KEY));
++    }
++
+     /* Metadata takes precedence; first we look at the custom
+      * icon URI, then at the custom icon name.
+      */

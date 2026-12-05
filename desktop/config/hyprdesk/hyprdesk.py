@@ -980,12 +980,24 @@ def link_title(url):
     return host[4:] if host.startswith("www.") else host
 
 
-def link_entry_text(url, title):
+def browser_icon_name():
+    """Icon of the default web browser (what a Windows .url shortcut shows too), else a generic web page icon."""
+    try:
+        icon = Gio.AppInfo.get_default_for_uri_scheme("https").get_icon()
+        names = [n for n in (icon.get_names() or []) if not n.endswith("-symbolic")]
+        if names and re.fullmatch(r"[A-Za-z0-9._-]+", names[0]):
+            return names[0]
+    except Exception:
+        pass
+    return "text-html"
+
+
+def link_entry_text(url, title, icon="text-html"):
     """A launcher that opens the address in the default browser. The address is percent-encoded so nothing in it can
     reach a shell, and % is doubled for the Exec field."""
     safe = urllib.parse.quote(url, safe=":/?#[]@!&*+,;=%~-._").replace("%", "%%")
     title = re.sub(r"[\x00-\x1f]", " ", title)
-    return f"[Desktop Entry]\nType=Application\nName={title}\nComment={urllib.parse.quote(url, safe=':/?#[]@!&*+,;=%~-._')}\nIcon=text-html\nExec=xdg-open \"{safe}\"\nTerminal=false\nCategories=Network;\n"
+    return f"[Desktop Entry]\nType=Application\nName={title}\nComment={urllib.parse.quote(url, safe=':/?#[]@!&*+,;=%~-._')}\nIcon={icon}\nExec=xdg-open \"{safe}\"\nTerminal=false\nCategories=Network;\n"
 
 
 def download_name(url, content_type="", disposition=""):
@@ -1024,6 +1036,15 @@ def download_to(url, directory):
                     raise OSError("file too large")
                 out.write(block)
     return target
+
+
+def drop_offers_download(formats):
+    """Chromium-based browsers mark a dragged file (an image, a download link) with application/octet-stream;name="file.ext"
+    and offer its address only as text; a plain link lacks that mark."""
+    try:
+        return any(m.startswith("application/octet-stream;name=") for m in (formats.get_mime_types() or []))
+    except Exception:
+        return False
 
 
 def new_drop_dir():
@@ -3037,7 +3058,11 @@ class MonitorWindow:
             url = web_url(value)
             if url is None:
                 return False
-            self._drop_web([url], False, x, y)
+            try:
+                download = drop_offers_download(drop_target.get_current_drop().get_formats())
+            except Exception:
+                download = False
+            self._drop_web([url], download, x, y)
             return True
         if not isinstance(value, Gdk.FileList):
             return False
@@ -3087,7 +3112,8 @@ class MonitorWindow:
                 while path.exists():
                     path = directory / f"{safe_file_name(link_title(url), 'link')} ({n}).desktop"
                     n += 1
-                path.write_text(link_entry_text(url, link_title(url)), encoding="utf-8")
+                path.write_text(link_entry_text(url, link_title(url), browser_icon_name()), encoding="utf-8")
+                path.chmod(0o755)   # executable: the file manager then shows it as a launcher (name, icon), not as a text file
                 made.append(path)
             self.start_transfer(made, True, *spot)
             return
