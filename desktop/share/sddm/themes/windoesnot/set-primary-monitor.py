@@ -83,6 +83,55 @@ def state_data(home):
         return {}
 
 
+def connected_connectors(drm_root='/sys/class/drm'):
+    """Kernel DRM connector names (DP-1, HDMI-A-1, ...) that have a monitor attached."""
+    names = set()
+    for path in glob.glob(f'{drm_root}/card*-*/status'):
+        try:
+            if Path(path).read_text().strip() != 'connected':
+                continue
+        except OSError:
+            continue
+        names.add(Path(path).parent.name.split('-', 1)[1])
+    return names
+
+
+def profile_layout(home, connected):
+    """Layout of the saved display profile whose monitors are exactly the
+    connected connectors (newest wins), as {'monitors': [...], 'primary_monitor': name}."""
+    best = None
+    for path in sorted((home / '.config/windoesnot/monitor-profiles').glob('*/profile.json')):
+        try:
+            data = json.loads(path.read_text())
+            connectors = {m['connector'] for m in data['monitors']}
+            state = data['state']
+            monitors = state['monitors']
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if connectors != connected or not isinstance(monitors, list) or not monitors:
+            continue
+        if best is None or data.get('updated', 0) >= best[0]:
+            best = (data.get('updated', 0), {'monitors': monitors, 'primary_monitor': state.get('primary')})
+    return best[1] if best else None
+
+
+def effective_layout(home, connected):
+    """The layout the greeter should mirror. state.lua is only the *last
+    session's* layout; if the PC was moved to another monitor set since, it is
+    stale (profiles are only switched inside the session). Then use the saved
+    profile for the monitors that are connected now, or no layout at all
+    rather than a wrong one."""
+    data = state_data(home)
+    monitors = [m for m in data.get('monitors') or [] if isinstance(m, dict) and not m.get('disabled')]
+    if not connected or {m.get('output') for m in monitors} == connected:
+        return data
+    profile = profile_layout(home, connected)
+    if profile:
+        return profile
+    primary = data.get('primary_monitor')
+    return {'monitors': [], 'primary_monitor': primary if primary in connected else None}
+
+
 # Hyprland transform -> xrandr rotation (flipped variants 4-7 map to the same rotation).
 ROTATIONS = {0: 'normal', 1: 'left', 2: 'inverted', 3: 'right'}
 
@@ -200,8 +249,9 @@ def main():
     if not home:
         log(f'set-primary-monitor: unknown user {user!r}, skipping')
         return
-    name = primary_monitor_name(home)
-    if not name:
+    layout = effective_layout(home, connected_connectors())
+    name = layout.get('primary_monitor')
+    if not isinstance(name, str) or not name:
         log(f'set-primary-monitor: no primary_monitor in {home}/.config/hypr/lua/state.lua, skipping')
         return
     edid = connector_edid_hex(name)
@@ -214,7 +264,7 @@ def main():
         log(f'set-primary-monitor: xrandr --verbose failed: {exc}')
         return
     candidates = xrandr_output_edids(verbose)
-    args = layout_args(state_data(home).get('monitors'), candidates, connector_edid_hex)
+    args = layout_args(layout.get('monitors'), candidates, connector_edid_hex)
     if args:
         result = subprocess.run(['xrandr'] + args, capture_output=True, text=True)
         log(f'set-primary-monitor: xrandr {" ".join(args)} -> '

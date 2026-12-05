@@ -172,5 +172,57 @@ class LayoutArgs(unittest.TestCase):
                                 '--output', 'DP-5', '--rotate', 'normal', '--pos', '1804x614'])
 
 
+class EffectiveLayout(unittest.TestCase):
+    TV = {'primary_monitor': 'HDMI-A-1',
+          'monitors': [{'output': 'HDMI-A-1', 'position': '724x374', 'transform': 0}]}
+    OFFICE = {'id': 'p-office', 'updated': 5,
+              'monitors': [{'connector': 'DP-1'}, {'connector': 'DP-2'}, {'connector': 'HDMI-A-1'}],
+              'state': {'primary': 'DP-2', 'monitors': [
+                  {'output': 'HDMI-A-1', 'position': '724x374', 'transform': 1},
+                  {'output': 'DP-2', 'position': '1804x614', 'transform': 0},
+                  {'output': 'DP-1', 'position': '4364x54', 'transform': 3}]}}
+
+    def _home(self, home, state, profiles=()):
+        path = home / '.config/hypr/lua/state.lua'
+        path.parent.mkdir(parents=True)
+        path.write_text(state_lua(state))
+        for profile in profiles:
+            pdir = home / '.config/windoesnot/monitor-profiles' / profile['id']
+            pdir.mkdir(parents=True)
+            (pdir / 'profile.json').write_text(json.dumps(profile))
+
+    def test_state_used_when_it_matches_connected_monitors(self):
+        with _tmp_home() as home:
+            self._home(home, self.TV, [self.OFFICE])
+            self.assertEqual(mod.effective_layout(home, {'HDMI-A-1'})['primary_monitor'], 'HDMI-A-1')
+
+    def test_stale_state_replaced_by_profile_of_connected_set(self):
+        with _tmp_home() as home:
+            self._home(home, self.TV, [self.OFFICE])
+            layout = mod.effective_layout(home, {'DP-1', 'DP-2', 'HDMI-A-1'})
+            self.assertEqual(layout['primary_monitor'], 'DP-2')
+            self.assertEqual(len(layout['monitors']), 3)
+
+    def test_stale_state_without_profile_gives_no_layout(self):
+        with _tmp_home() as home:
+            self._home(home, self.TV)
+            layout = mod.effective_layout(home, {'DP-1', 'DP-2', 'HDMI-A-1'})
+            self.assertEqual(layout['monitors'], [])
+            self.assertEqual(layout['primary_monitor'], 'HDMI-A-1')
+
+    def test_primary_dropped_when_not_connected(self):
+        with _tmp_home() as home:
+            self._home(home, self.TV)
+            self.assertIsNone(mod.effective_layout(home, {'DP-1', 'DP-2'})['primary_monitor'])
+
+    def test_connected_connectors_reads_drm_status(self):
+        with _tmp_home() as root:
+            for name, status in [('card1-DP-1', 'connected'), ('card1-HDMI-A-1', 'disconnected'),
+                                 ('card1-DP-2', 'connected')]:
+                (root / name).mkdir()
+                (root / name / 'status').write_text(status + '\n')
+            self.assertEqual(mod.connected_connectors(str(root)), {'DP-1', 'DP-2'})
+
+
 if __name__ == '__main__':
     unittest.main()
