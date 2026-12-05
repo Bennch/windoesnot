@@ -6126,8 +6126,10 @@ PopupWindow {
 PopupWindow {
     id: startSidebarContextMenu
     visible: false
+    // Sidebar already hidden: no "hide" entry, the first entry brings it back instead
+    readonly property bool sidebarHidden: settingsMenu.startMenuSidebarPosition === "hidden"
     implicitWidth: 230
-    implicitHeight: 92
+    implicitHeight: sidebarHidden ? 52 : 92
     color: "transparent"
     grabFocus: false
     onVisibleChanged: panelWindow.syncFocusGrab(startMenuGrab, startMenu.visible || visible)
@@ -6172,7 +6174,9 @@ PopupWindow {
                 color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: settingsMenu.startMenuSidebarPosition === "right"
+                    text: startSidebarContextMenu.sidebarHidden
+                        ? (settingsMenu.uiLanguage === "en" ? "Show sidebar" : "Seitenleiste einblenden")
+                        : settingsMenu.startMenuSidebarPosition === "right"
                         ? (settingsMenu.uiLanguage === "en" ? "Move to the left" : "Nach links verschieben")
                         : (settingsMenu.uiLanguage === "en" ? "Move to the right" : "Nach rechts verschieben")
                     color: settingsMenu.darkMode ? "white" : "#1a1a1a"
@@ -6183,12 +6187,14 @@ PopupWindow {
                     onEntered: parent.hovered = true; onExited: parent.hovered = false
                     onClicked: {
                         startSidebarContextMenu.visible = false
-                        settingsMenu.startMenuSidebarPosition = settingsMenu.startMenuSidebarPosition === "right" ? "left" : "right"
+                        settingsMenu.startMenuSidebarPosition = startSidebarContextMenu.sidebarHidden ? "left"
+                            : settingsMenu.startMenuSidebarPosition === "right" ? "left" : "right"
                     }
                 }
             }
             Rectangle {
-                width: parent.width; height: 40; radius: 6
+                visible: !startSidebarContextMenu.sidebarHidden
+                width: parent.width; height: visible ? 40 : 0; radius: 6
                 property bool hovered: false
                 color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
                 Text {
