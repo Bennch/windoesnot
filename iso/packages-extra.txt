@@ -180,3 +180,14 @@ libgee
 json-glib
 gettext
 dbus
+python-pillow
+libvirt
+qemu-base
+qemu-img
+qemu-system-x86
+qemu-hw-display-virtio-gpu
+qemu-hw-usb-host
+swtpm
+edk2-ovmf
+freerdp
+libisoburn
