@@ -22,12 +22,12 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">gaming-next-clear</annotate>
   </action>
-  <action id="org.windoesnot.system.controller-bt-offset-set">
-    <description>Change the stick correction of Bluetooth gamepads</description><description xml:lang="de">Stick-Korrektur von Bluetooth-Gamepads ändern</description>
-    <message>Please confirm: Change the stick correction of Bluetooth gamepads</message><message xml:lang="de">Bitte bestätigen: Stick-Korrektur von Bluetooth-Gamepads ändern</message>
+  <action id="org.windoesnot.system.controller-autocenter-set">
+    <description>Change the automatic stick centre of gamepads</description><description xml:lang="de">Automatische Stick-Mitte von Gamepads ändern</description>
+    <message>Please confirm: Change the automatic stick centre of gamepads</message><message xml:lang="de">Bitte bestätigen: Automatische Stick-Mitte von Gamepads ändern</message>
     <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
-    <annotate key="org.freedesktop.policykit.exec.argv1">controller-bt-offset-set</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">controller-autocenter-set</annotate>
   </action>
   <action id="org.windoesnot.system.account-delete">
     <description>Delete a user account</description><description xml:lang="de">Benutzerkonto löschen</description>

@@ -61,7 +61,7 @@ SDDM_THEMES_DIR = Path('/usr/share/sddm/themes')
 SDDM_CONF = Path('/etc/sddm.conf.d/windoesnot.conf')
 NEXT_SESSION_CONF = Path('/etc/sddm.conf.d/zz-windoesnot-next-session.conf')
 GAMING_SESSION = 'windoesnot-gaming.desktop'
-CONTROLLER_BT_OFFSET = Path('/etc/dstx/nsw-bt-offset')
+CONTROLLER_NO_AUTOCENTER = Path('/etc/dstx/nsw-no-autocenter')
 SDDM_WALLPAPER_DIR = Path('/var/lib/windoesnot/sddm-wallpaper')
 SDDM_WALLPAPER_STATE = SDDM_WALLPAPER_DIR / 'state.json'
 SDDM_WALLPAPER_MAX = 20 * 1024 * 1024
@@ -1151,7 +1151,7 @@ def validate(action, payload):
     elif action == 'lite-mode-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid lite mode setting')
-    elif action == 'controller-bt-offset-set':
+    elif action == 'controller-autocenter-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid controller setting')
     elif action == 'update-channel-set':
@@ -1472,13 +1472,13 @@ def apply(action, payload):
         else:
             LITE_MODE_FLAG.unlink(missing_ok=True)
         return {'reboot': True}
-    if action == 'controller-bt-offset-set':
-        # The controller daemon looks at this file every two seconds (Switch Pro over Bluetooth, old kernels).
+    if action == 'controller-autocenter-set':
+        # Learned stick centre of the controller daemon: on by default, switched off by this file (the daemon looks at it every two seconds).
         if payload['enabled']:
-            CONTROLLER_BT_OFFSET.parent.mkdir(parents=True, exist_ok=True)
-            CONTROLLER_BT_OFFSET.touch()
+            CONTROLLER_NO_AUTOCENTER.unlink(missing_ok=True)
         else:
-            CONTROLLER_BT_OFFSET.unlink(missing_ok=True)
+            CONTROLLER_NO_AUTOCENTER.parent.mkdir(parents=True, exist_ok=True)
+            CONTROLLER_NO_AUTOCENTER.touch()
         return {'reboot': False}
     if action == 'gaming-next-set':
         return gaming_next_set()

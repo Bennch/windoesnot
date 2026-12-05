@@ -92,19 +92,19 @@ class SystemTools(unittest.TestCase):
                     m.apply('gaming-next-set', {})
                 self.assertFalse(conf.exists())
 
-    def test_controller_stick_correction_file(self):
+    def test_controller_stick_centre_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            flag = Path(tmp) / 'dstx/nsw-bt-offset'
-            with patch.object(m, 'CONTROLLER_BT_OFFSET', flag):
-                m.validate('controller-bt-offset-set', {'enabled': True})
-                m.apply('controller-bt-offset-set', {'enabled': True})
+            flag = Path(tmp) / 'dstx/nsw-no-autocenter'
+            with patch.object(m, 'CONTROLLER_NO_AUTOCENTER', flag):
+                m.validate('controller-autocenter-set', {'enabled': False})
+                m.apply('controller-autocenter-set', {'enabled': False})
                 self.assertTrue(flag.is_file())
-                m.apply('controller-bt-offset-set', {'enabled': False})
+                m.apply('controller-autocenter-set', {'enabled': True})
                 self.assertFalse(flag.exists())
-                m.apply('controller-bt-offset-set', {'enabled': False})
+                m.apply('controller-autocenter-set', {'enabled': True})
                 for bad in ({'enabled': 1}, {}, {'enabled': True, 'path': '/etc/passwd'}):
                     with self.assertRaises(ValueError):
-                        m.validate('controller-bt-offset-set', bad)
+                        m.validate('controller-autocenter-set', bad)
 
     def test_shell_allowlist_and_calling_account(self):
         m.validate('shell-set', {'shell': 'fish'})

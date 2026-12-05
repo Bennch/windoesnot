@@ -1056,13 +1056,13 @@ Column {
         spacing: 12
         visible: dstxPresent
         property bool dstxPresent: false
-        property bool offsetOn: false
+        property bool offsetOn: true
         property bool busy: false
         property bool failed: false
 
         Process {
             id: gamepadProbe
-            command: ["/bin/sh", "-c", "[ -x /usr/bin/dstx ] && echo present; [ -f /etc/dstx/nsw-bt-offset ] && echo on; exit 0"]
+            command: ["/bin/sh", "-c", "[ -x /usr/bin/dstx ] && echo present; [ -f /etc/dstx/nsw-no-autocenter ] || echo on; exit 0"]
             running: true
             stdout: StdioCollector {
                 onStreamFinished: {
@@ -1075,7 +1075,7 @@ Column {
             id: gamepadSet
             property bool target: false
             command: ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/windoesnot/system_tools.py",
-                      "controller-bt-offset-set", JSON.stringify({enabled: target})]
+                      "controller-autocenter-set", JSON.stringify({enabled: target})]
             onExited: function(code) {
                 gamepadSection.busy = false
                 gamepadSection.failed = code !== 0 && code !== 126
@@ -1094,7 +1094,7 @@ Column {
             spacing: 15
             opacity: gamepadSection.busy ? 0.5 : 1
             Text {
-                text: Lang.get("input.btOffset", _lang)
+                text: Lang.get("input.stickCentre", _lang)
                 font.pixelSize: UiI.UiScale.px(14)
                 color: settingsMenu.darkMode ? "#aaa" : "#555"
                 width: parent.width - 65
@@ -1131,14 +1131,14 @@ Column {
         }
         Text {
             width: parent.width
-            text: Lang.get("input.btOffsetHint", _lang)
+            text: Lang.get("input.stickCentreHint", _lang)
             font.pixelSize: UiI.UiScale.px(11)
             wrapMode: Text.WordWrap
             color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
         }
         Text {
             visible: gamepadSection.failed
-            text: Lang.get("input.btOffsetFailed", _lang)
+            text: Lang.get("input.stickCentreFailed", _lang)
             font.pixelSize: UiI.UiScale.px(12)
             color: "#e05050"
         }
