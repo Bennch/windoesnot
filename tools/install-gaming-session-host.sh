@@ -35,6 +35,7 @@ xmllint --noout "$project/desktop/share/polkit-1/actions/org.windoesnot.system.p
 bash -n "$project/desktop/bin/windoesnot-gaming-session"
 
 install -Dm755 "$project/desktop/lib/windoesnot/system_tools.py" "$helper"
+install -Dm644 "$project/desktop/lib/windoesnot/update_channel.py" "$(dirname "$helper")/update_channel.py"  # imported by system_tools.py
 install -Dm644 "$project/desktop/share/polkit-1/actions/org.windoesnot.system.policy" "$policy"
 install -Dm755 "$project/desktop/bin/windoesnot-gaming-session" "$launcher"
 install -Dm644 "$project/desktop/share/wayland-sessions/windoesnot-gaming.desktop" "$session"

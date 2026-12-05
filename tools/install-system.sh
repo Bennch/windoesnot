@@ -15,6 +15,8 @@ fi
 helper=/usr/lib/windoesnot/system_tools.py
 if ! pacman -Qo "$helper" >/dev/null 2>&1; then
     install -Dm755 "$project/desktop/lib/windoesnot/system_tools.py" "$helper"
+    # system_tools.py imports it; without it every Settings > System / Kernel call fails with ModuleNotFoundError
+    install -Dm644 "$project/desktop/lib/windoesnot/update_channel.py" /usr/lib/windoesnot/update_channel.py
     install -Dm644 "$project/desktop/share/polkit-1/actions/org.windoesnot.system.policy" /usr/share/polkit-1/actions/org.windoesnot.system.policy
 fi
 
