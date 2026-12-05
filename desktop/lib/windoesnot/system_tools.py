@@ -270,19 +270,19 @@ def kernel_check():
                                      env={**ENV, 'CHECKUPDATES_DB': tmp + '/db'},
                                      stdin=subprocess.DEVNULL, capture_output=True,
                                      text=True, timeout=60)
-        if checked.returncode not in (0, 2):
-            raise RuntimeError((checked.stderr or checked.stdout or 'checkupdates failed').strip()[-1500:])
-        raw = checked.stdout
-        for line in raw.splitlines():
-            parts = line.split()
-            if len(parts) == 4 and parts[0] in KERNELS and parts[2] == '->':
-                result['updates'][parts[0]] = {'from': parts[1], 'to': parts[3]}
-        # The newest version of every kernel, also of those not installed, from the same fresh private database
-        # (the system database may be weeks old until the next system update).
-        try:
-            result['available'] = {name: version for name, version in repository_packages(KERNELS, tmp + '/db').items() if version}
-        except (OSError, RuntimeError, subprocess.SubprocessError):
-            pass
+            if checked.returncode not in (0, 2):
+                raise RuntimeError((checked.stderr or checked.stdout or 'checkupdates failed').strip()[-1500:])
+            raw = checked.stdout
+            for line in raw.splitlines():
+                parts = line.split()
+                if len(parts) == 4 and parts[0] in KERNELS and parts[2] == '->':
+                    result['updates'][parts[0]] = {'from': parts[1], 'to': parts[3]}
+            # The newest version of every kernel, also of those not installed, from the same fresh private database
+            # (the system database may be weeks old until the next system update). It exists only inside this block.
+            try:
+                result['available'] = {name: version for name, version in repository_packages(KERNELS, tmp + '/db').items() if version}
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                pass
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         result['error'] = str(error)
     return result
