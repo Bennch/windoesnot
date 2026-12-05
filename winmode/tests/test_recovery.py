@@ -299,6 +299,9 @@ class Files(unittest.TestCase):
                 self.domain["state"] = ""
             return "00000000-0000-0000-0000-000000000000" if args[0] == "domuuid" else ""
         setup.virsh.run = run
+        # The firmware step writes to /etc/qemu/firmware on a real machine; never in a test.
+        self.saved_ovmf = setup.ovmf.ensure
+        setup.ovmf.ensure = lambda *args, **kw: ""
         self.s = setup.Setup(Svc())
         self.made = []
         self.s.network = lambda: self.made.append("network")
@@ -314,6 +317,7 @@ class Files(unittest.TestCase):
         for k, v in self.saved.items():
             setattr(setup, k, v)
         setup.virsh.state, setup.virsh.run, setup.virsh.defined_memory = self.saved_virsh
+        setup.ovmf.ensure = self.saved_ovmf
         setup.config.STATE_DIR = self.saved_state_dir
         shutil.rmtree(self.tmp, ignore_errors=True)
 

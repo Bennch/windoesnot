@@ -34,7 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config, firewall, isocheck, msdl, qga, virsh
+from . import config, firewall, isocheck, msdl, ovmf, qga, virsh
 
 CACHE = os.path.join(config.STATE_DIR, "cache")
 WINDOWS_ISO = os.path.join(CACHE, "windows.iso")
@@ -1519,6 +1519,10 @@ class Setup:
         acpi = f"<acpi><table type='msdm'>{xml_escape(msdm)}</table></acpi>" if os.path.exists(msdm) else ""
         memory_mb = 1024 * (self.rec.get("options") or {}).get("memoryGb", 4)
         os.makedirs(self.cfg["share_root"], exist_ok=True)
+        # libvirt must find UEFI firmware with Secure Boot and the keys enrolled; Arch does not ship that.
+        why = ovmf.ensure()
+        if why:
+            raise RuntimeError(f"firmware: {why}")
         xml = render("domain.xml.in", {
             "NAME": self.cfg["domain"], "MEMORY_MB": memory_mb, "CPUS": cpus, "CPU_OFF": cpu_off, "DISK": DISK,
             "WINDOWS_ISO": WINDOWS_ISO, "VIRTIO_ISO": VIRTIO, "PAYLOAD_ISO": PAYLOAD, "NET": self.cfg["network"], "GUEST_MAC": GUEST_MAC,

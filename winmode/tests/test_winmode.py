@@ -4,11 +4,12 @@ import io
 import json
 import os
 import struct
+import subprocess
 import tempfile
 import time
 import unittest
 
-from winmode import compat, firewall, guestlink, launchers, lifecycle, paths, rdp, theme
+from winmode import compat, config, firewall, ovmf, guestlink, launchers, lifecycle, paths, rdp, theme
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "data")
@@ -17,6 +18,85 @@ DATA = os.path.join(HERE, "..", "data")
 def read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+class OvmfFirmware(unittest.TestCase):
+    """libvirt needs UEFI firmware with Secure Boot and the keys enrolled; Arch ships it without the keys."""
+
+    def descriptor(self, directory, name, features, template="/usr/share/edk2/x64/OVMF_VARS.4m.fd"):
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, name), "w") as f:
+            json.dump({"description": "x", "interface-types": ["uefi"],
+                       "mapping": {"device": "flash", "mode": "split",
+                                   "executable": {"filename": "/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd", "format": "raw"},
+                                   "nvram-template": {"filename": template, "format": "raw"}},
+                       "targets": [{"architecture": "x86_64", "machines": ["pc-q35-*"]}],
+                       "features": features, "tags": []}, f)
+
+    def test_makes_the_missing_firmware_once_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            packaged, etc, state = (os.path.join(tmp, n) for n in ("share", "etc", "state"))
+            template = os.path.join(tmp, "OVMF_VARS.4m.fd")
+            open(template, "w").write("empty")
+            self.descriptor(packaged, "50-secure.json", ["requires-smm", "secure-boot"], template)
+            calls = []
+
+            def fake(cmd, **kwargs):
+                calls.append(cmd)
+                open(cmd[cmd.index("-o") + 1], "w").write("keys")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            self.assertEqual(ovmf.ensure(state, (etc, packaged), etc, fake), "")
+            self.assertEqual(len(calls), 1)
+            self.assertIn("--enroll-redhat", calls[0])
+            made = json.load(open(os.path.join(etc, ovmf.DESCRIPTOR_NAME)))
+            self.assertIn("enrolled-keys", made["features"])
+            self.assertEqual(made["mapping"]["nvram-template"]["filename"], os.path.join(state, ovmf.VARS_NAME))
+            self.assertEqual(ovmf.ensure(state, (etc, packaged), etc, fake), "")
+            self.assertEqual(len(calls), 1, "nothing is made twice")
+
+    def test_a_distribution_that_ships_it_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            packaged, etc = os.path.join(tmp, "share"), os.path.join(tmp, "etc")
+            self.descriptor(packaged, "40-enrolled.json", ["requires-smm", "secure-boot", "enrolled-keys"])
+            def never(*a, **k):
+                raise AssertionError("must not run")
+            self.assertEqual(ovmf.ensure(os.path.join(tmp, "state"), (etc, packaged), etc, never), "")
+            self.assertFalse(os.path.exists(os.path.join(etc, ovmf.DESCRIPTOR_NAME)))
+
+    def test_says_why_when_it_cannot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            etc, packaged = os.path.join(tmp, "etc"), os.path.join(tmp, "share")
+            self.assertIn("edk2-ovmf", ovmf.ensure(os.path.join(tmp, "state"), (etc, packaged), etc))
+            template = os.path.join(tmp, "OVMF_VARS.4m.fd")
+            open(template, "w").write("empty")
+            self.descriptor(packaged, "50-secure.json", ["secure-boot"], template)
+            def missing(*a, **k):
+                raise FileNotFoundError("virt-fw-vars")
+            self.assertIn("virt-firmware", ovmf.ensure(os.path.join(tmp, "state"), (etc, packaged), etc, missing))
+
+
+class VirshLanguage(unittest.TestCase):
+    def test_virsh_always_answers_in_english(self):
+        # The code looks for "Active: yes", "running" and "shut off"; a translated answer ("Aktiv: ja") made it
+        # start a network that was already running and never see the VM as running.
+        from unittest import mock
+        from winmode import virsh
+        seen = {}
+
+        def fake(cmd, **kwargs):
+            seen.update(kwargs.get("env") or {})
+            return mock.Mock(returncode=0, stdout="x", stderr="")
+        with mock.patch.dict(os.environ, {"LANG": "de_DE.UTF-8", "LC_ALL": "de_DE.UTF-8", "LANGUAGE": "de"}), \
+             mock.patch.object(virsh.subprocess, "run", fake):
+            virsh.run("net-info", "n")
+        self.assertEqual((seen["LC_ALL"], seen["LANG"], seen["LANGUAGE"]), ("C", "C", "C"))
+
+
+class InterfaceNames(unittest.TestCase):
+    def test_bridge_name_fits_a_linux_interface_name(self):
+        # IFNAMSIZ is 16 including the terminating NUL; libvirt fails with "numerical result out of range" above 15.
+        self.assertLessEqual(len(config.DEFAULTS["bridge"]), 15)
+        self.assertTrue(config.DEFAULTS["bridge"].startswith("virbr"))
 
 
 class Lifecycle(unittest.TestCase):

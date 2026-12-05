@@ -20,7 +20,7 @@ POLKIT_ACTION = "org.windoesnot.winmode.use"
 DEFAULTS = {
     "domain": "windoesnot-windows",
     "network": "windoesnot-win",
-    "bridge": "virbr-windoesnot",
+    "bridge": "virbr-wdn",  # Linux interface names hold 15 characters at most; "virbr-windoesnot" has 16 and libvirt cannot create it
     "host_address": "192.168.207.1",
     "guest_address": "192.168.207.10",
     "rdp_port": 3389,
