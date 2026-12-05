@@ -53,7 +53,7 @@
   "windoesnot-controller": {
     "url": "https://github.com/Bennch/windoesnot-controller",
     "path": "controller",
-    "commit": "552281a0d0418ee3930330481063ff20011df6dd",
+    "commit": "5a49287239963f1b7a1f3c23a6dc1ab8440275f1",
     "upstream": "https://github.com/a-lameira/DSTX"
   },
   "hyprland": {
