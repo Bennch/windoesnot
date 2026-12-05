@@ -29,6 +29,8 @@ ICONS = CONFIG / 'hyprdesk/icons.json'
 SETTINGS = CONFIG / 'quickshell/default/settings.txt'
 PROFILES = CONFIG / 'windoesnot/monitor-profiles'
 START_HYPRDESK = CONFIG / 'hypr/scripts/start-hyprdesk.sh'
+STATE_HOME = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state'))
+NEW_SETUP_FLAG = STATE_HOME / 'windoesnot/new-monitor-setup.json'
 # Rule keys hypr_state.update() derives from the primary monitor.
 RULE_KEYS = ('move', 'monitor')
 RULE_NAMES = ('topbar-config', 'mediaplayer-config', 'startmenu-config', 'settings-config', 'calendar-config',
@@ -291,6 +293,27 @@ def store_new(profile, icons):
     return directory
 
 
+# ---------- tell the user ----------
+
+def announce_new_setup(profile):
+    """Leave a note for Settings > Monitors (shown there until the user confirms) ."""
+    write_json(NEW_SETUP_FLAG, {'name': profile['name'], 'primary': profile['state']['primary'],
+                                'monitors': [e['connector'] for e in profile['monitors']], 'time': int(time.time())})
+
+
+def open_settings_when_ready(timeout=90):
+    """Show Settings > Monitors as soon as the shell answers (it may just have been restarted)."""
+    def run():
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            result = subprocess.run(['/usr/bin/qs', '-c', 'default', 'ipc', 'call', 'windoesnot-settings', 'openMonitors'],
+                                    capture_output=True, text=True)
+            if result.returncode == 0 and 'monitors' in result.stdout:
+                return
+            time.sleep(2)
+    threading.Thread(target=run, daemon=True).start()
+
+
 # ---------- the desktop layers ----------
 
 def process_ids(*scripts):
@@ -400,6 +423,7 @@ def reconcile(monitors=None, restart=True, startup=False):
                 profile = new_profile(monitors)
                 directory = store_new(profile, {'monitors': {}})
                 restore(directory, profile)
+                announce_new_setup(profile)
                 outcome = 'new'
         finally:
             if restart:

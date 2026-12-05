@@ -88,7 +88,10 @@ def ensure_shell():
 
 def profile_step(startup=False):
     try:
-        return display_profiles.reconcile(startup=startup)
+        outcome = display_profiles.reconcile(startup=startup)
+        if outcome == 'new':
+            display_profiles.open_settings_when_ready()
+        return outcome
     except Exception as error:  # a broken profile must never take the layout watcher down
         print('display profile:', error, file=sys.stderr)
         return 'keep'

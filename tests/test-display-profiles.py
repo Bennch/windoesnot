@@ -40,7 +40,7 @@ class DisplayProfiles(unittest.TestCase):
         self.calls = []
         patches = [patch.object(dp, 'LUA_ROOT', self.lua), patch.object(dp, 'ICONS', base / 'hyprdesk/icons.json'),
                    patch.object(dp, 'SETTINGS', base / 'quickshell/default/settings.txt'),
-                   patch.object(dp, 'PROFILES', base / 'profiles'),
+                   patch.object(dp, 'PROFILES', base / 'profiles'), patch.object(dp, 'NEW_SETUP_FLAG', base / 'state/new-monitor-setup.json'),
                    patch.object(dp, 'stop_layers', lambda: self.calls.append('stop') or {'desk': True, 'shell': True}),
                    patch.object(dp, 'start_layers', lambda running: self.calls.append('start')),
                    patch.object(dp, 'reload_compositor', lambda: self.calls.append('reload'))]
@@ -66,10 +66,13 @@ class DisplayProfiles(unittest.TestCase):
         self.assertEqual((state['primary_monitor'], primary), ('HDMI-A-1', 'HDMI-A-1'))
         self.assertEqual(icons, {'monitors': {}})
         self.assertEqual(self.calls, ['stop', 'reload', 'start'])
+        note = json.loads(dp.NEW_SETUP_FLAG.read_text())   # Settings shows this until the user confirms
+        self.assertEqual((note['monitors'], note['primary']), (['HDMI-A-1'], 'HDMI-A-1'))
         # The office profile kept everything.
         office = next(p for d, p in dp.load_profiles() if len(p['monitors']) == 3)
         self.assertEqual(office['state']['primary'], 'DP-2')
         self.assertEqual(office['state']['monitors'][0]['transform'], 1)
+        dp.NEW_SETUP_FLAG.unlink()
         # Back at the office: layout and icons are as before, the TV does not leak into it.
         self.assertEqual(dp.reconcile(OFFICE), 'switch')
         state, icons, primary = self.live_files()
@@ -79,6 +82,7 @@ class DisplayProfiles(unittest.TestCase):
         # And the TV once more: its profile comes back, no third profile is made.
         self.assertEqual(dp.reconcile(TV), 'switch')
         self.assertEqual(len(dp.load_profiles()), 2)
+        self.assertFalse(dp.NEW_SETUP_FLAG.exists())   # only a new setup is announced
 
     def test_switched_off_monitor_does_not_change_the_setup(self):
         dp.reconcile(OFFICE, startup=True)

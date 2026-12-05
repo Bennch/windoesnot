@@ -1277,6 +1277,12 @@ FloatingWindow {
             settingsMenu.darkMode = enabled
             return enabled ? "dark" : "light"
         }
+        // A new combination of monitors was set up: show Settings > Monitors (with the note about the new setup).
+        function openMonitors(): string {
+            settingsMenu.currentCategory = "monitors"
+            settingsMenu.visible = true
+            return "monitors"
+        }
         function setCategory(category: string): string {
             var valid = ["desktop", "monitors", "background", "appearance", "alignment", "input", "accessibility", "power", "apps", "winmode", "maintenance", "backups", "security", "updates", "info"]
             if (valid.indexOf(category) < 0) return "unsupported"

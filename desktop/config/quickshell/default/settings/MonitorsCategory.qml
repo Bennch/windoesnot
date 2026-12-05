@@ -28,6 +28,7 @@ Column {
     Component.onCompleted: {
         loadMonitors()
         wallpaperLoader.running = true
+        newSetupRead.running = true
     }
 
     // ─── Load monitors from windoesnot-hyprctl ───────────────────────────────────────────
@@ -181,6 +182,73 @@ Column {
             color: monitorsCategory.darkMode ? "#333333" : "#dddddd"
         }
     }
+
+    // ─── Note after a new monitor setup was created automatically ───────────────
+    property var newSetup: null
+    readonly property string newSetupFile: "$HOME/.local/state/windoesnot/new-monitor-setup.json"
+    Process {
+        id: newSetupRead
+        command: ["/bin/sh", "-c", "cat \"" + monitorsCategory.newSetupFile + "\" 2>/dev/null"]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { monitorsCategory.newSetup = this.text.trim().length ? JSON.parse(this.text) : null }
+                catch (e) { monitorsCategory.newSetup = null }
+            }
+        }
+    }
+    Process {
+        id: newSetupClear
+        command: ["/bin/sh", "-c", "rm -f \"" + monitorsCategory.newSetupFile + "\""]
+        running: false
+    }
+    Rectangle {
+        visible: monitorsCategory.newSetup !== null
+        width: parent.width - 32
+        x: 16
+        height: visible ? noticeColumn.implicitHeight + 28 : 0
+        radius: 8
+        color: monitorsCategory.darkMode ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.05)
+        border.width: 1
+        border.color: monitorsCategory.accentColor
+        Column {
+            id: noticeColumn
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+            spacing: 8
+            Text {
+                width: parent.width
+                text: Lang.get("monitors.newSetupTitle", monitorsCategory.uiLanguage)
+                color: monitorsCategory.darkMode ? "#ffffff" : "#1a1a1a"
+                font.pixelSize: UiI.UiScale.px(14); font.bold: true
+            }
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: monitorsCategory.newSetup
+                    ? Lang.get("monitors.newSetupBody", monitorsCategory.uiLanguage)
+                        .replace("%1", monitorsCategory.newSetup.monitors.join(", ")).replace("%2", monitorsCategory.newSetup.primary)
+                    : ""
+                color: monitorsCategory.darkMode ? "#cccccc" : "#444444"
+                font.pixelSize: UiI.UiScale.px(12)
+            }
+            Rectangle {
+                width: okText.implicitWidth + 28; height: 30; radius: 6
+                color: okArea.containsMouse ? Qt.darker(monitorsCategory.accentColor, 1.15) : monitorsCategory.accentColor
+                Text {
+                    id: okText
+                    anchors.centerIn: parent
+                    text: Lang.get("monitors.newSetupOk", monitorsCategory.uiLanguage)
+                    color: "white"; font.pixelSize: UiI.UiScale.px(12); font.bold: true
+                }
+                MouseArea {
+                    id: okArea
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: { newSetupClear.running = true; monitorsCategory.newSetup = null }
+                }
+            }
+        }
+    }
+    Item { width: 1; height: monitorsCategory.newSetup !== null ? 8 : 0 }
 
     // ─── Section: Monitor Arrange ──────────────────────────────────────────────
     SectionHeader { text: Lang.get("monitors.arrange", uiLanguage) }
