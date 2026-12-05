@@ -1392,13 +1392,13 @@ PanelWindow {
         var weatherInserted = false
         for (var i = 0; i < panelWindow.taskbarApps.length; i++) {
             if (!weatherInserted && hasWeather && i === wIdx) {
-                taskbarAppsModel.append({isWeather: true, name: "__weather__", cmd: "", icon: "", customIcon: false, pinned: false, temporary: false})
+                taskbarAppsModel.append({isWeather: true, isSeparator: false, name: "__weather__", cmd: "", icon: "", customIcon: false, pinned: false, temporary: false})
                 weatherInserted = true
             }
-            taskbarAppsModel.append(panelWindow.taskbarApps[i])
+            taskbarAppsModel.append(Object.assign({isSeparator: false}, panelWindow.taskbarApps[i]))
         }
         if (!weatherInserted && hasWeather) {
-            taskbarAppsModel.append({isWeather: true, name: "__weather__", cmd: "", icon: "", customIcon: false, pinned: false, temporary: false})
+            taskbarAppsModel.append({isWeather: true, isSeparator: false, name: "__weather__", cmd: "", icon: "", customIcon: false, pinned: false, temporary: false})
         }
     }
 
@@ -2954,11 +2954,11 @@ PanelWindow {
                         Rectangle {
                             visible: taskbarAppItem.isSeparatorItem
                             anchors.centerIn: parent
-                            width: Math.max(2, UiI.UiScale.px(1.5))
-                            height: UiI.UiScale.px(taskbarAppItem.hovered ? 21 : 18)
+                            width: Math.max(2, UiI.UiScale.px(2))
+                            height: UiI.UiScale.px(taskbarAppItem.hovered ? 30 : 26)
                             radius: width / 2
                             color: settingsMenu.darkMode ? "white" : "#1a1a1a"
-                            opacity: taskbarAppItem.hovered ? 0.6 : 0.35
+                            opacity: taskbarAppItem.hovered ? 0.85 : 0.5
                             Behavior on height { NumberAnimation { duration: 120 } }
                             Behavior on opacity { NumberAnimation { duration: 120 } }
                         }
