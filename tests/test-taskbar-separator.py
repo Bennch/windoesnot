@@ -75,4 +75,10 @@ for key, value in (("taskbar.addSeparator", "Add separator"),
                    ("taskbar.removeSeparator", "Remove separator")):
     assert f'"{key}": "{value}"' in en
 
+# A ListModel fixes its roles by its FIRST item. The weather tile is appended first and the apps after it, so every
+# appended item must carry isSeparator or the delegates read undefined and a separator shows up as a blank app.
+_shell = (Path(__file__).resolve().parent.parent / 'desktop/config/quickshell/default/shell.qml').read_text()
+assert _shell.count('isWeather: true, isSeparator: false') == 2
+assert 'Object.assign({isSeparator: false}, panelWindow.taskbarApps[i])' in _shell
+
 print("PASS: taskbar separators persist, reorder, avoid app actions, and expose translated menus")
