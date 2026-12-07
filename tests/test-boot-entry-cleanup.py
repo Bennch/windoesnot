@@ -53,3 +53,22 @@ with tempfile.TemporaryDirectory() as d:  # no valid machine id: nothing is touc
     assert installation.remove_versioned_boot_entries(base) == []
     assert (base / 'boot' / MID).is_dir()
 print('PASS boot entry cleanup')
+
+
+# Repeated kernel parameters (CachyOS Calamares reuses its list per kernel) are removed once, order kept.
+with tempfile.TemporaryDirectory() as d:
+    base = Path(d)
+    (base / 'etc/kernel').mkdir(parents=True)
+    (base / 'boot/loader/entries').mkdir(parents=True)
+    dup = 'quiet loglevel=3 splash rw rootflags=subvol=/@ root=UUID=abc splash rw rootflags=subvol=/@ root=UUID=abc'
+    once = 'quiet loglevel=3 splash rw rootflags=subvol=/@ root=UUID=abc'
+    (base / 'etc/kernel/cmdline').write_text(dup)
+    (base / 'boot/loader/entries/linux-cachyos.conf').write_text(f'title x\nlinux /vmlinuz\ninitrd /i.img\noptions {dup} nowatchdog quiet splash\n')
+    (base / 'boot/loader/entries/other.conf').write_text('title other\noptions root=/dev/sda1 rw\n')
+    changed = installation.dedupe_kernel_options(base)
+    assert sorted(changed) == ['cmdline', 'linux-cachyos.conf'], changed
+    assert (base / 'etc/kernel/cmdline').read_text() == once
+    assert (base / 'boot/loader/entries/linux-cachyos.conf').read_text() == f'title x\nlinux /vmlinuz\ninitrd /i.img\noptions {once} nowatchdog\n'
+    assert (base / 'boot/loader/entries/other.conf').read_text() == 'title other\noptions root=/dev/sda1 rw\n'
+    assert installation.dedupe_kernel_options(base) == []  # idempotent
+print('ok')

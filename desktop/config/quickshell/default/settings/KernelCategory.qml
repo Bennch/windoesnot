@@ -136,6 +136,18 @@ Item {
         mode.currentIndex = Math.max(0, ["Auto", "Gaming", "PowerSave", "LowLatency", "Server"].indexOf(data.scx.defaultMode))
         onBoot.checked = data.scx.enabled === true
     }
+    // The helper reports technical English messages; show the ones a user can reach in their language.
+    function localizedError(text) {
+        var keys = {
+            "The running and last remaining kernel cannot be removed": "kernel.errRunning",
+            "Cannot identify the running kernel. Restart before removing a kernel.": "kernel.errUnknownRunning",
+            "Kernel is not installed": "kernel.errNotInstalled",
+            "Kernel, headers or matching NVIDIA package missing from package sources": "kernel.errMissing",
+            "The EFI boot partition must be mounted at /boot": "kernel.errEfiMount"
+        }
+        return keys[text] ? page.tr(keys[text]) : text
+    }
+
     function desiredInstalled(kernel) {
         return Object.prototype.hasOwnProperty.call(selectedKernelStates, kernel.name)
             ? selectedKernelStates[kernel.name] : !!kernel.installed
@@ -234,7 +246,7 @@ Item {
             } else {
                 logPath = data.log || ""
                 resultKey = code === 126 ? "systemTools.cancelled" : (operation === "kernel-status" ? "kernel.statusFailed" : "systemTools.failed")
-                resultDetail = code === 126 ? "" : (data.error || errors.text.trim() || output.text.trim())
+                resultDetail = code === 126 ? "" : localizedError(data.error || errors.text.trim() || output.text.trim())
                     + (data.detail ? "\n" + data.detail : "")
                 queuedKernelActions = []
                 if (operation !== "kernel-status") runAction("kernel-status", {})

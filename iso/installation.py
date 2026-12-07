@@ -372,6 +372,45 @@ def apply_selected_locale(root, selected_locale):
                     greeter.write_text(re.sub(r'(?m)^GreeterEnvironment=.*$', 'GreeterEnvironment=LANG=' + values[0], greeter.read_text()))
 
 
+def unique_words(text):
+    """Keep the first occurrence of every whitespace-separated word, in order."""
+    seen = set()
+    words = []
+    for word in text.split():
+        if word not in seen:
+            seen.add(word)
+            words.append(word)
+    return ' '.join(words)
+
+
+def dedupe_kernel_options(root):
+    """Remove repeated kernel parameters from /etc/kernel/cmdline and the options of boot entries.
+
+    The CachyOS Calamares bootloader job reuses one parameter list for every kernel it configures and appends
+    the root parameters again for each one, so a two-kernel image ended up with "splash rw rootflags=... root=..."
+    twice on every entry (found 2026-12-07). Identical repeated words carry no meaning for the kernel.
+    """
+    root = Path(root)
+    changed = []
+    cmdline = root / 'etc/kernel/cmdline'
+    files = [cmdline] if cmdline.is_file() else []
+    files += sorted((root / 'boot/loader/entries').glob('*.conf'))
+    for path in files:
+        try:
+            text = path.read_text()
+        except OSError:
+            continue
+        if path == cmdline:
+            fresh = unique_words(text)
+            fresh = fresh + '\n' if text.endswith('\n') else fresh
+        else:
+            fresh = re.sub(r'(?m)^(options[ \t]+)(.*)$', lambda m: m[1] + unique_words(m[2]), text)
+        if fresh != text:
+            path.write_text(fresh)
+            changed.append(path.name)
+    return changed
+
+
 def remove_versioned_boot_entries(root):
     """Keep one boot entry per kernel: the one sdboot-manage writes (linux-*.conf).
 
@@ -431,7 +470,9 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
     validate_choice(bootloader, firmware, mode)
     apply_selected_locale(root, selected_locale)
     if bootloader == 'systemd-boot':
+        dedupe_kernel_options(root)
         subprocess.run(['sdboot-manage', 'gen'], check=True)
+        dedupe_kernel_options(root)
         removed = remove_versioned_boot_entries(root)
         if removed:
             print('Removed versioned kernel-install boot entries: ' + ', '.join(removed), file=sys.stderr)

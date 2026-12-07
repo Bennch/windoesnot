@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Restore points are found on a Btrfs top level; foreign systems and odd values are rejected."""
+import os
+# The helpers translate by LANG; these checks compare English texts.
+os.environ.update(LC_ALL='C', LANG='C', LANGUAGE='')
 import importlib.util
 from pathlib import Path
 import tempfile

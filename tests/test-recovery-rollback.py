@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Permanent rollback from the live session: planning is pure and tested on fixtures, commands are mocked."""
+import os
+# The helpers translate by LANG; these checks compare English texts.
+os.environ.update(LC_ALL='C', LANG='C', LANGUAGE='')
 import importlib.util
 from pathlib import Path
 import subprocess
