@@ -3,8 +3,7 @@
   "releases": [
     {
       "version": "0.1.0-35",
-      "date": "2026-12-04",
-      "unreleased": true,
+      "date": "2026-12-07",
       "de": [
         "Einstellungen > Kernel: 20 Kernel zur Auswahl wie im CachyOS Kernel Manager (Standard, LTS, BORE, Hardened, RC, LTO, Arch linux und linux-lts mit passendem NVIDIA-Modul). Installieren, aktualisieren und entfernen; der laufende und der letzte Kernel sind geschützt, das Bootmenü folgt automatisch (rEFInd).",
         "Klang: Der Lautstärke-Regler hat einen Reiter Klang (Equalizer, Bass, Rauschunterdrückung und mehr über WinDoesNot Audio, mit lsp-plugins und calf). Schalter und Voreinstellungen auch im Medienfenster und über das Klang-Feld in der oberen Leiste. Der Dienst läuft ohne Fenster und startet nach der Anmeldung wieder.",
@@ -24,7 +23,11 @@
         "Dateimanager und Desktop: Starter (.desktop) lassen sich in Nautilus per Doppelklick öffnen. Symbole vom Desktop lassen sich in ein Nautilus-Fenster (oder ein anderes Programm) ziehen; Bilder und Links aus dem Browser lassen sich auf den Desktop ziehen (Bild wird gespeichert, ein Link wird zur Verknüpfung). Nautilus 51.1-24: Text und Web-Adressen aus dem Browser erzeugen eine Datei, eine Adresse wird zur Verknüpfung, die sie im Browser öffnet.",
         "Windows-Modus: Die Laufzeit-Pakete (libvirt, QEMU, swtpm, OVMF, FreeRDP) sind jetzt im Abbild, das Paket windoesnot-winmode baut dort.",
         "Einstellungen > Kernel: Die Spalte Version zeigt auch bei nicht installierten Kernels die neueste Version aus der frisch geprüften Paketliste, nicht die der letzten Systemaktualisierung. Dateimanager: Starter zeigen in Nautilus ihren echten Namen und ihr Symbol (ohne „.desktop“); Text oder ein Weblink in einen Ordner gezogen erzeugt eine Datei. Neue Anleitung zu Fortnite und Easy Anti-Cheat mit den technischen Details und der Herkunft vom CachyOS-Team.",
-        "Windows-Modus: Lässt sich jetzt auf CachyOS und anderen Arch-basierten Systemen einrichten, mit virtuellem Netzwerk, Secure-Boot-Firmware mit Microsoft-Schlüsseln und einer Grafikausgabe für Windows Setup; funktioniert auch bei deutscher Systemsprache. Die Paketliste enthält jetzt virt-firmware und qemu-hw-display-virtio-gpu-pci."
+        "Windows-Modus: Lässt sich jetzt auf CachyOS und anderen Arch-basierten Systemen einrichten, mit virtuellem Netzwerk, Secure-Boot-Firmware mit Microsoft-Schlüsseln und einer Grafikausgabe für Windows Setup; funktioniert auch bei deutscher Systemsprache. Die Paketliste enthält jetzt virt-firmware und qemu-hw-display-virtio-gpu-pci.",
+        "Installer: „Parallel dazu installieren“ geht jetzt auch neben Windows und Linux mit kleiner EFI-Partition (100 bis 260 MiB, wie Windows sie anlegt). WinDoesNot legt eine eigene Boot-Partition an und lässt die vorhandene EFI-Partition unberührt; Windows startet danach weiter aus dem Startmenü. Damit klappt die Datenübernahme aus Windows auf normalen PCs.",
+        "Installer: Windows-Partitionen lassen sich wieder verkleinern (das Werkzeug ntfsresize fehlte im Abbild, „Parallel dazu installieren“ wurde bei Windows nie angeboten).",
+        "Store: Die eigenen WinDoesNot-Apps stehen als eigene Reihe auf der Startseite.",
+        "Kernel: Wiederholte Kernel-Parameter in der Startzeile werden beim Installieren entfernt; Fehlermeldungen unter Einstellungen > Kernel erscheinen in der Systemsprache."
       ],
       "en": [
         "Settings > Kernel: 20 kernels to choose from like the CachyOS Kernel Manager (standard, LTS, BORE, hardened, RC, LTO, Arch linux and linux-lts with the matching NVIDIA module). Install, update and remove; the running and the last kernel are protected and the boot menu follows automatically (rEFInd).",
@@ -45,7 +48,11 @@
         "File manager and desktop: launchers (.desktop) open with a double-click in Nautilus. Icons can be dragged from the desktop into a Nautilus window (or another program); images and links dragged from a browser land on the desktop (an image is saved, a link becomes a shortcut). Nautilus 51.1-24: text and web addresses from a browser create a file, an address becomes a shortcut that opens it in the browser.",
         "Windows mode: the runtime packages (libvirt, QEMU, swtpm, OVMF, FreeRDP) are now in the image, so the windoesnot-winmode package builds there.",
         "Settings > Kernel: the Version column also shows the newest version of kernels that are not installed, taken from the freshly checked package list rather than the last system update. File manager: launchers show their real name and icon in Nautilus (without the .desktop ending) and dropping text or a web link into a folder creates a file. The Fortnite and Easy Anti-Cheat guide now has the technical details and credits the CachyOS team.",
-        "Windows mode: now sets up on CachyOS and other Arch-based systems, with virtual networking, Secure Boot firmware with Microsoft keys and a display Windows Setup can use; it also works when the system language is German. The package list now includes virt-firmware and qemu-hw-display-virtio-gpu-pci."
+        "Windows mode: now sets up on CachyOS and other Arch-based systems, with virtual networking, Secure Boot firmware with Microsoft keys and a display Windows Setup can use; it also works when the system language is German. The package list now includes virt-firmware and qemu-hw-display-virtio-gpu-pci.",
+        "Installer: \"Install alongside\" now also works next to Windows and Linux with a small EFI partition (100 to 260 MiB, the size Windows creates). WinDoesNot creates its own boot partition and leaves the existing EFI partition untouched; Windows still starts from the boot menu. This makes moving your data from Windows work on ordinary PCs.",
+        "Installer: Windows partitions can be shrunk again (the ntfsresize tool was missing from the image, so \"Install alongside\" was never offered next to Windows).",
+        "Store: the WinDoesNot apps are shown as their own row on the home page.",
+        "Kernel: repeated kernel parameters on the boot line are removed during installation; error messages under Settings > Kernel appear in the system language."
       ]
     },
     {
