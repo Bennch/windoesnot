@@ -7,6 +7,32 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 
 
 
+## 0.1.0-35 (2026-12-07)
+
+- Settings > Kernel: 20 kernels to choose from like the CachyOS Kernel Manager (standard, LTS, BORE, hardened, RC, LTO, Arch linux and linux-lts with the matching NVIDIA module). Install, update and remove; the running and the last kernel are protected and the boot menu follows automatically (rEFInd).
+- Sound: the volume panel has a Sound tab (equalizer, bass, noise reduction and more through WinDoesNot Audio, with lsp-plugins and calf). Switch and presets also in the media window and through the Sound chip in the top bar. The service runs without a window and starts again after login.
+- Media window: Radio tab with music streams (Chilltrax and the cliamp channels first), genres, search and favourites from the free station directory radio-browser.info. The radio shows up as a normal player: top bar, volume wheel and media keys work. A second click on the station on air pauses it.
+- Does (AI chat): regenerate the last answer, edit a sent message, search and rename chats, export a chat as Markdown, own system prompt, attachments (files and images by button, drag and drop or Ctrl+V).
+- Does and the terminal look like the start menu and the other widgets (glass, thin edge, rounded top, flat bottom).
+- Marked text in an answer is copied exactly; right-click offers Copy and Copy whole message.
+- Security: the chat's API keys are no longer on command lines (environment and a private configuration file); long chats are saved and sent through stdin.
+- Desktop icons: Hide (one icon or the selection, Super+Shift+key shows them again), launchers can be renamed, Open is always the first entry.
+- Settings: the search highlights matches subtly; the installer's page 'What gets installed?' explains the base system in plain groups.
+- Controller: the gamepad app now ships in the image (its service runs from the first boot); mapping wizard for no-name pads (Xbox, PlayStation or Nintendo template with that maker's button names); the app opens tiled like the other apps.
+- Nautilus 51.1-23: Copy as Path (Ctrl+Shift+C).
+- rEFInd menu: logo in the banner, readable font, tidier tools row.
+- Cleanup: foreign distributor logos removed; Audio, Graphics, Bluetooth and Network show only their own links in About, no foreign donation pages.
+- Monitors: WinDoesNot remembers the arrangement, rotation, primary monitor and desktop icons for each combination of connected monitors. Plug the old combination back in and the old setup returns; a new combination (a TV, for example) gets a fresh setup with the connected monitor as primary. Monitors are told apart by connector and model, not just by connector name.
+- Monitors: Settings > Monitors lets you view, create, rename, delete and apply profiles by hand. The login screen (SDDM) follows the last used profile, even when the monitors are connected differently.
+- File manager and desktop: launchers (.desktop) open with a double-click in Nautilus. Icons can be dragged from the desktop into a Nautilus window (or another program); images and links dragged from a browser land on the desktop (an image is saved, a link becomes a shortcut). Nautilus 51.1-24: text and web addresses from a browser create a file, an address becomes a shortcut that opens it in the browser.
+- Windows mode: the runtime packages (libvirt, QEMU, swtpm, OVMF, FreeRDP) are now in the image, so the windoesnot-winmode package builds there.
+- Settings > Kernel: the Version column also shows the newest version of kernels that are not installed, taken from the freshly checked package list rather than the last system update. File manager: launchers show their real name and icon in Nautilus (without the .desktop ending) and dropping text or a web link into a folder creates a file. The Fortnite and Easy Anti-Cheat guide now has the technical details and credits the CachyOS team.
+- Windows mode: now sets up on CachyOS and other Arch-based systems, with virtual networking, Secure Boot firmware with Microsoft keys and a display Windows Setup can use; it also works when the system language is German. The package list now includes virt-firmware and qemu-hw-display-virtio-gpu-pci.
+- Installer: "Install alongside" now also works next to Windows and Linux with a small EFI partition (100 to 260 MiB, the size Windows creates). WinDoesNot creates its own boot partition and leaves the existing EFI partition untouched; Windows still starts from the boot menu. This makes moving your data from Windows work on ordinary PCs.
+- Installer: Windows partitions can be shrunk again (the ntfsresize tool was missing from the image, so "Install alongside" was never offered next to Windows).
+- Store: the WinDoesNot apps are shown as their own row on the home page.
+- Kernel: repeated kernel parameters on the boot line are removed during installation; error messages under Settings > Kernel appear in the system language.
+
 ## 0.1.0-34 (2026-12-01)
 
 - Task Manager: app history, startup, users, details and services; disks, network, GPU and battery in Performance, plus guarded process and service actions.
