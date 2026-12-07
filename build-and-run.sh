@@ -27,6 +27,7 @@ Usage: $0 [options]
   --language en|de      ISO language (default: en)
   --dry-run             Show actions; do not build, download or launch
   WINDOESNOT_VM_BIOS=1  Use SeaBIOS instead of UEFI firmware
+  WINDOESNOT_VM_DISK=sata  Attach the main disk as emulated SATA (default: virtio), e.g. for install-time comparisons
   --help                Show help
 Only the build subprocess uses sudo. The VM uses its own qcow2 disk.
 EOF
@@ -155,9 +156,14 @@ else
     if [[ -n $vm_res ]]; then display=(-device "virtio-vga,xres=${vm_res%x*},yres=${vm_res#*x}"); else display=(-device virtio-vga); fi
     if $headless; then display+=(-display none); else display+=(-display "$gtk_display,gl=off"); fi
 fi
+case ${WINDOESNOT_VM_DISK:-virtio} in
+    virtio) disk_args=(-drive "file=$disk,if=virtio,format=qcow2");;
+    sata) disk_args=(-device ahci,id=ahci -drive "file=$disk,if=none,id=maindisk,format=qcow2" -device ide-hd,drive=maindisk,bus=ahci.0);;
+    *) echo 'WINDOESNOT_VM_DISK must be virtio or sata' >&2; exit 2;;
+esac
 command=(qemu-system-x86_64 -name "WinDoesNot-$vm_name" -machine q35 "${accel[@]}" -m "$memory" -smp "$cpus"
     "${firmware_args[@]}"
-    -drive "file=$disk,if=virtio,format=qcow2"
+    "${disk_args[@]}"
     ${extra_disk:+-drive "file=$extra_disk,if=virtio,format=qcow2"}
     "${display[@]}" -device qemu-xhci -device usb-tablet
     -device virtio-rng-pci

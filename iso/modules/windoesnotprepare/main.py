@@ -1,7 +1,33 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Validate bootloader choices and install their exact target dependencies."""
+import json
+import subprocess
+
 import libcalamares
 from pathlib import Path
+
+XBOOTLDR = 'bc13c2ff-59e6-4262-a352-b275fd6f7172'
+
+
+def mark_separate_boot(root):
+    """Next to a small existing ESP the installer creates its own FAT /boot (kernels). Windows would give that
+    plain "basic data" partition a drive letter, so mark it as the Extended Boot Loader partition. Best effort."""
+    try:
+        if subprocess.run(['findmnt', '--mountpoint', str(root / 'boot/efi')], capture_output=True, timeout=30).returncode:
+            return
+        info = json.loads(subprocess.run(['findmnt', '--json', '--mountpoint', str(root / 'boot'), '--output', 'SOURCE,FSTYPE'],
+                                         capture_output=True, text=True, timeout=30, check=True).stdout)['filesystems'][0]
+        if info['fstype'] != 'vfat':
+            return
+        part = subprocess.run(['lsblk', '--json', '--output', 'PKNAME,PARTN,PTTYPE', info['source']], capture_output=True,
+                              text=True, timeout=30, check=True).stdout
+        entry = json.loads(part)['blockdevices'][0]
+        if entry.get('pttype') != 'gpt' or not entry.get('pkname') or not entry.get('partn'):
+            return
+        subprocess.run(['sfdisk', '--part-type', '/dev/' + entry['pkname'], str(entry['partn']), XBOOTLDR],
+                       capture_output=True, timeout=60, check=True)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError) as error:
+        libcalamares.utils.warning('Could not mark /boot as boot loader partition: ' + str(error))
 
 
 def pretty_name():
@@ -36,4 +62,7 @@ def run():
             return ('Bootloader preparation failed', 'Required packages could not be installed. See the log; online mode requires access to the ISO snapshot packages.')
     except Exception as error:
         return ('Bootloader preparation failed', str(error))
+    value = libcalamares.globalstorage.value('rootMountPoint')
+    if isinstance(value, str) and value:
+        mark_separate_boot(Path(value))
     return None

@@ -34,6 +34,29 @@ with tempfile.TemporaryDirectory() as directory:
         assert (patched.count(opening) - patched.count(closing)) == (original.count(opening) - original.count(closing)), f'{opening}{closing} unbalanced by the patch'
     # The hint stays under its original source string so the translation catalogs still match.
     assert '"<strong>Select a partition to shrink, "' in patched
+    # Boot partition beside a small ESP (second patch, needs the first one).
+    unpatched = Path(directory) / 'Unpatched.cpp'
+    shutil.copy(SOURCE, unpatched)
+    try:
+        module.patch_choicepage_boot(unpatched)
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError('the boot partition patch must require the alongside patch')
+    assert module.patch_choicepage_boot(target) is True
+    boot = target.read_text()
+    assert not module.patch_choicepage_boot(target) and target.read_text() == boot, 'second run must change nothing'
+    assert module.BOOT_MARKER in boot
+    assert boot.count('wdnEspUsable(') == 4, 'definition plus the three upstream size checks'
+    assert '!PartUtils::isEfiFilesystemRecommendedSize( efiPartition )' not in boot
+    assert 'wdnCreateBootPartition( m_core, dev, newPartitionStart, oldLastSector, candidate )' in boot
+    assert 'layoutStart,' in boot and 'newPartitionStart,\n' not in boot.split('layoutApply( dev,')[-1][:80]
+    assert 'FileSystem::Fat32' in boot and 'QStringLiteral( "/boot/efi" )' in boot and 'QStringLiteral( "/boot" )' in boot
+    assert 'PartitionTable::gpt' in boot and 'PartitionRole::Logical' in boot, 'GPT only, never inside an extended partition'
+    assert 'packagechooser_bootloader' in boot and 'QStringLiteral( "grub" )' in boot, 'only for GRUB'
+    assert 'wdnRestoreEspMount();  //' in boot, 'every choice change must restore the legacy mount point'
+    for opening, closing in ('{}', '()', '[]'):
+        assert (boot.count(opening) - boot.count(closing)) == (original.count(opening) - original.count(closing)), f'{opening}{closing} unbalanced by the boot patch'
     core = Path(directory) / 'PartitionCoreModule.cpp'
     shutil.copy(CORE, core)
     assert module.patch_partition_core(core)
@@ -56,4 +79,4 @@ with tempfile.TemporaryDirectory() as directory:
         pass
     else:
         raise AssertionError('unknown upstream source accepted')
-print('PASS: Calamares alongside patch applies once, is idempotent and balanced')
+print('PASS: Calamares alongside and boot partition patches apply once, are idempotent and balanced')

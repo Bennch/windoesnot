@@ -106,6 +106,15 @@ with patch.object(r.subprocess, 'run') as run:
     assert r.esp_ids() == ('ABCD-1234', 'ab12-34') and run.call_args.kwargs['timeout'] == 30
     run.return_value.stdout = ''
     assert r.esp_ids() == (None, None)
+# Separate /boot next to a small ESP: the ESP (mounted at /boot/efi) holds the recovery image.
+with patch.object(r.subprocess, 'run') as run, patch.object(r.os.path, 'ismount', return_value=True):
+    run.return_value.stdout = 'ABCD-1234 ab12-34\n'
+    r.esp_ids()
+    assert run.call_args.args[0][-1] == '/boot/efi'
+with patch.object(r.subprocess, 'run') as run, patch.object(r.os.path, 'ismount', return_value=False):
+    run.return_value.stdout = 'ABCD-1234 ab12-34\n'
+    r.esp_ids()
+    assert run.call_args.args[0][-1] == '/boot'
 assert r.sdboot_loader_conf('default @saved\ntimeout 5\n') == 'default linux-cachyos*\ntimeout 5\n'
 assert r.sdboot_loader_conf('timeout 5\n') == 'default linux-cachyos*\ntimeout 5\n'          # no default at all
 assert r.sdboot_loader_conf('default windoesnot-custom.conf\ntimeout 5\n') == 'default windoesnot-custom.conf\ntimeout 5\n'  # a chosen default stays

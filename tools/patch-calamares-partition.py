@@ -9,6 +9,12 @@ the page, with only a small hint. Three changes (ChoicePage.cpp):
     further behind it. Upstream starts it 2 sectors after the shrunk partition; sfdisk then refuses
     ("Startsektor ... ist ausserhalb des Bereichs") because the next logical partition needs room for its
     extended boot record, and the install aborts after the resize (seen on a 2010 laptop, 2026-11-14).
+A second patch (ChoicePage.cpp, BOOT_MARKER) makes "install alongside" possible next to a small existing EFI
+system partition. Our images keep kernels and initramfs on FAT (GRUB cannot read them reliably from Btrfs) and
+upstream therefore demands an ESP of 1 GiB at /boot. Windows creates 100 to 260 MiB, so no ordinary Windows PC
+qualified (found in the 07.12.2026 move test). With GRUB, UEFI, a GPT disk and a small (>= 64 MiB) existing ESP the
+install now creates its own 1 GiB FAT32 /boot partition in front of the new root partition and mounts the existing
+ESP at /boot/efi (GRUB EFI binary there, kernels on /boot). Every other case keeps the old layout.
 The patch is idempotent and fails loudly when upstream changes the code it hooks into.
 """
 import argparse
@@ -16,6 +22,7 @@ import hashlib
 from pathlib import Path
 
 MARKER = 'WinDoesNot: preselect the only shrinkable partition'
+BOOT_MARKER = 'WinDoesNot: boot partition beside a small EFI system partition'
 
 # PartitionCoreModule.cpp from the pinned CachyOS Calamares commit
 # 5f098957d35f5272c2519ab496f237be1de7118b. An updated upstream must be
@@ -153,6 +160,130 @@ def patch_choicepage(path: Path) -> bool:
     path.write_text(text)
     return True
 
+BOOT_HELPERS_ANCHOR = 'using SwapChoice = Config::SwapChoice;\n'
+BOOT_HELPERS = BOOT_HELPERS_ANCHOR + r"""
+// WinDoesNot: boot partition beside a small EFI system partition.
+// Kernels stay on FAT (GRUB cannot read the identical kernels reliably from Btrfs), so /boot normally is the ESP and
+// must be 1 GiB. Next to Windows the existing ESP is 100 to 260 MiB. With GRUB on UEFI and a GPT disk, "install
+// alongside" then creates an own 1 GiB FAT32 /boot partition and mounts the existing ESP at /boot/efi.
+namespace
+{
+const char* const WdnEspMountDefault = "windoesnotEfiMountDefault";
+
+bool
+wdnGrubOnEfi()
+{
+    auto* gs = Calamares::JobQueue::instance()->globalStorage();
+    return gs->value( "firmwareType" ).toString() == QStringLiteral( "efi" )
+        && gs->value( "packagechooser_bootloader" ).toString() == QStringLiteral( "grub" )
+        // Reusing an existing Linux boot menu shares that ESP at /boot (windoesnotbootreuse): keep its layout.
+        && gs->value( "windoesnotBootReuse" ).toString().isEmpty();
+}
+
+// An existing ESP is usable when it can hold the kernels, or (GRUB, alongside) the boot loader only.
+bool
+wdnEspUsable( const Partition* esp, bool alongside )
+{
+    if ( PartUtils::isEfiFilesystemRecommendedSize( esp ) )
+    {
+        return true;
+    }
+    return alongside && wdnGrubOnEfi() && esp->capacity() >= static_cast< qint64 >( Calamares::MiBtoBytes( 64ULL ) );
+}
+
+// Back to the configured ESP mount point (the legacy layout) whenever the choice changes.
+void
+wdnRestoreEspMount()
+{
+    auto* gs = Calamares::JobQueue::instance()->globalStorage();
+    if ( gs->contains( WdnEspMountDefault ) )
+    {
+        gs->insert( QStringLiteral( "efiSystemPartition" ), gs->value( WdnEspMountDefault ) );
+    }
+}
+
+// Returns the first sector for the root layout. Creates the /boot partition first when needed.
+qint64
+wdnCreateBootPartition( PartitionCoreModule* core, Device* dev, qint64 firstSector, qint64 lastSector, const Partition* shrunk )
+{
+    auto* gs = Calamares::JobQueue::instance()->globalStorage();
+    if ( !gs->contains( WdnEspMountDefault ) )
+    {
+        gs->insert( WdnEspMountDefault, gs->value( "efiSystemPartition" ) );
+    }
+    wdnRestoreEspMount();
+    if ( !wdnGrubOnEfi() || !dev->partitionTable() || dev->partitionTable()->type() != PartitionTable::gpt
+         || shrunk->roles().has( PartitionRole::Logical ) )
+    {
+        return firstSector;
+    }
+    Partition* esp = nullptr;
+    for ( Partition* candidate : core->efiSystemPartitions() )
+    {
+        if ( candidate->devicePath() == dev->deviceNode() )
+        {
+            esp = candidate;
+            break;
+        }
+    }
+    if ( !esp || PartUtils::isEfiFilesystemRecommendedSize( esp )
+         || esp->capacity() < static_cast< qint64 >( Calamares::MiBtoBytes( 64ULL ) ) )
+    {
+        return firstSector;
+    }
+    const qint64 bootSectors = Calamares::bytesToSectors( Calamares::MiBtoBytes( 1024ULL ), dev->logicalSize() );
+    if ( lastSector - firstSector < bootSectors * 2 )
+    {
+        cWarning() << "WinDoesNot: not enough room for a separate /boot partition";
+        return firstSector;
+    }
+    const qint64 bootLast = firstSector + bootSectors - 1;
+    Partition* boot = KPMHelpers::createNewPartition( dev->partitionTable(),
+                                                      *dev,
+                                                      PartitionRole( PartitionRole::Primary ),
+                                                      FileSystem::Fat32,
+                                                      QStringLiteral( "boot" ),
+                                                      firstSector,
+                                                      bootLast,
+                                                      KPM_PARTITION_FLAG( None ) );
+    PartitionInfo::setFormat( boot, true );
+    PartitionInfo::setMountPoint( boot, QStringLiteral( "/boot" ) );
+    core->createPartition( dev, boot );
+    gs->insert( QStringLiteral( "efiSystemPartition" ), QStringLiteral( "/boot/efi" ) );
+    cDebug() << "WinDoesNot: small ESP" << esp->partitionPath() << "stays at /boot/efi, new FAT /boot partition";
+    return bootLast + 1;
+}
+}  // namespace
+"""
+
+BOOT_CHECK_OLD = '!PartUtils::isEfiFilesystemRecommendedSize( efiPartition )'
+BOOT_CHECK_NEW = '!wdnEspUsable( efiPartition, m_config->installChoice() == InstallChoice::Alongside )'
+BOOT_APPLY_OLD = 'cDebug() << "InstallChoice" << choice << Config::installChoiceNames().find( choice );\n'
+BOOT_APPLY_NEW = BOOT_APPLY_OLD + '    wdnRestoreEspMount();  // ' + BOOT_MARKER + '\n'
+BOOT_LAYOUT_OLD = """            m_core->layoutApply( dev,
+                                 newPartitionStart,
+"""
+BOOT_LAYOUT_NEW = """            const qint64 layoutStart
+                = wdnCreateBootPartition( m_core, dev, newPartitionStart, oldLastSector, candidate );
+            m_core->layoutApply( dev,
+                                 layoutStart,
+"""
+
+
+def patch_choicepage_boot(path: Path) -> bool:
+    text = path.read_text()
+    if BOOT_MARKER in text:
+        return False
+    if MARKER not in text:
+        raise SystemExit('patch-calamares-partition: apply the alongside patch before the boot partition patch')
+    for old, count in ((BOOT_HELPERS_ANCHOR, 1), (BOOT_CHECK_OLD, 3), (BOOT_APPLY_OLD, 1), (BOOT_LAYOUT_OLD, 1)):
+        if text.count(old) != count:
+            raise SystemExit(f'patch-calamares-partition: upstream ChoicePage.cpp changed, cannot find {count}x:\n{old}')
+    text = (text.replace(BOOT_HELPERS_ANCHOR, BOOT_HELPERS, 1).replace(BOOT_CHECK_OLD, BOOT_CHECK_NEW)
+            .replace(BOOT_APPLY_OLD, BOOT_APPLY_NEW, 1).replace(BOOT_LAYOUT_OLD, BOOT_LAYOUT_NEW, 1))
+    path.write_text(text)
+    return True
+
 
 def patch_partition_core(path: Path) -> bool:
     text = path.read_text()
@@ -180,6 +311,7 @@ def main():
     if not target.is_file():
         raise SystemExit(f'patch-calamares-partition: missing {target}')
     print('patched' if patch_choicepage(target) else 'already patched', target)
+    print('patched' if patch_choicepage_boot(target) else 'already patched', target)
     target = args.source / 'src/modules/partition/core/PartitionCoreModule.cpp'
     if not target.is_file():
         raise SystemExit(f'patch-calamares-partition: missing {target}')

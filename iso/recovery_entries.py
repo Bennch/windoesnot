@@ -15,6 +15,7 @@ Assumptions about each loader (not verified on real hardware):
   Limine        limine-entry-tool adds its own entry; we only rename it (or add one when none exists).
   rEFInd        a manual stanza; the stanza's volume defaults to the ESP that holds refind.conf.
 """
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -140,7 +141,10 @@ def write_if_changed(path, text, mode=0o644):
     return True
 
 
-def esp_ids(target='/boot'):
+def esp_ids(target=None):
+    # With a separate /boot (small existing ESP at /boot/efi) the recovery image lives on the ESP, not on /boot.
+    if target is None:
+        target = '/boot/efi' if os.path.ismount('/boot/efi') else '/boot'
     out = subprocess.run(['findmnt', '-n', '-o', 'UUID,PARTUUID', '--target', target], capture_output=True,
                          text=True, timeout=30, check=False).stdout.split()
     return (out[0] if out else None), (out[1] if len(out) > 1 else None)
