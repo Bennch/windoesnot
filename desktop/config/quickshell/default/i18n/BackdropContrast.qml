@@ -37,7 +37,9 @@ Item {
         ? enc(Math.max(0, (lin(weakText) + 0.05) / ratio - 0.05))
         : enc(Math.min(1, ratio * (lin(weakText) + 0.05) - 0.05))
 
-    property real backdropLuma: -1                 // estimated brightness behind the tint, smoothed; -1 = unknown
+    // Estimated brightness behind the tint, smoothed; -1 = unknown. One value for every panel (Glass.backdropLuma): what any
+    // panel measures, all of them use, until a later measurement says otherwise, so they do not each have to switch on their own.
+    readonly property real backdropLuma: Glass.backdropLuma
     readonly property real needed: {
         if (backdropLuma < 0 || !active || !enabled) return 0
         var bad = darkMode ? backdropLuma > limit : backdropLuma < limit
@@ -54,24 +56,24 @@ Item {
     onNeededChanged: retarget()
     onBaseAlphaChanged: retarget()
     onTargetChanged: alpha = target
-    onEnabledChanged: if (!enabled) { instant = true; backdropLuma = -1; target = baseAlpha; alpha = baseAlpha; instant = false }
+    onEnabledChanged: if (!enabled) { instant = true; target = baseAlpha; alpha = baseAlpha; instant = false }
     onActiveChanged: {
         ticks = 0
         instant = true
         if (!active) {
-            backdropLuma = -1; target = baseAlpha; alpha = baseAlpha
+            target = baseAlpha; alpha = baseAlpha
         } else {
-            // Start from what this panel measured last time, so it opens at the right opacity instead of fading in.
+            // Open at the opacity the last measurement (of any panel) asked for: nothing changes while the panel appears.
             fresh = true
-            var known = Glass.memory[title]
-            if (enabled && known !== undefined) { backdropLuma = known; retarget(); alpha = target }
+            retarget(); alpha = target
         }
         instant = false
     }
 
     Behavior on alpha {
         enabled: !root.instant
-        NumberAnimation { duration: root.target > root.alpha ? 100 : 500; easing.type: Easing.OutCubic }
+        // Detected quickly (probe every 400 ms at first), faded in slowly so the change is gentle rather than abrupt.
+        NumberAnimation { duration: root.target > root.alpha ? 700 : 1200; easing.type: Easing.InOutCubic }
     }
 
     Timer {
@@ -96,9 +98,8 @@ Item {
                 if (applied < 0.9) {
                     var backdrop = (reply.p50 - applied * root.panelLuma) / (1 - applied)
                     backdrop = Math.max(0, Math.min(1, backdrop))
-                    root.backdropLuma = (root.backdropLuma < 0 || root.fresh) ? backdrop : 0.5 * root.backdropLuma + 0.5 * backdrop
+                    Glass.backdropLuma = (Glass.backdropLuma < 0 || root.fresh) ? backdrop : 0.5 * Glass.backdropLuma + 0.5 * backdrop
                     root.fresh = false
-                    Glass.memory[root.title] = root.backdropLuma
                 }
                 if (root.debug)
                     console.log("[backdrop] " + root.title + " observed p50=" + reply.p50 + " p75=" + reply.p75
