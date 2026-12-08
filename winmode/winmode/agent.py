@@ -1444,7 +1444,11 @@ class Agent:
             if choice == "back":
                 defer.done("")
             elif choice == "error":
-                defer.done("Windows mode couldn't check for unsaved work, so Windows was left as it is.")
+                # Nobody can be asked (no dialog service in this session): never close apps that may hold unsaved work.
+                # Saving Windows to disk keeps every window as it is and frees the memory; the next start brings it back.
+                log("the question could not be asked; saving Windows to disk instead of", action)
+                self.power(lambda message: defer.done(message or "Windows mode couldn't ask about unsaved work, so Windows was saved to disk "
+                                                      "with everything still open. Start Windows mode to continue."), "save")
             else:
                 self.power(lambda message: defer.done(message), "save" if choice == "keep" else action)
 
