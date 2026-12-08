@@ -21,6 +21,8 @@ Item {
     property real maxAlpha: 0.95
     property int ticks: 0                          // measurements since the panel opened: quick at first, then relaxed
     readonly property bool enabled: Glass.adaptive // Settings > Appearance > Adaptive glass
+    // Lite Mode (Qt Quick software renderer, old graphics): no fade, and measured less often. The change may be abrupt there.
+    readonly property bool lite: GraphicsInfo.api === GraphicsInfo.Software
     property bool instant: false                   // set alpha without the fade (panel just opened or closed)
     property bool fresh: true                      // the first measurement after opening replaces what was remembered
     property bool debug: false
@@ -71,13 +73,13 @@ Item {
     }
 
     Behavior on alpha {
-        enabled: !root.instant
+        enabled: !root.instant && !root.lite
         // Detected quickly (probe every 400 ms at first), faded in slowly so the change is gentle rather than abrupt.
         NumberAnimation { duration: root.target > root.alpha ? 700 : 1200; easing.type: Easing.InOutCubic }
     }
 
     Timer {
-        interval: root.ticks < 6 ? 400 : 1500
+        interval: (root.lite || root.ticks >= 6) ? 1500 : 400
         running: root.active && root.enabled && root.title !== ""
         repeat: true
         triggeredOnStart: true
