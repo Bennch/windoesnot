@@ -603,6 +603,56 @@ Column {
         }
     }
 
+    // Adaptive glass: panels get a little more body over a bright backdrop so weak text stays readable
+    Row {
+        width: parent.width
+        spacing: 15
+
+        Column {
+            spacing: 5
+            width: parent.width - 80
+
+            Text {
+                text: Lang.get("appearance.glassAdaptive", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+            }
+
+            Text {
+                text: Lang.get("appearance.glassAdaptiveDesc", _lang)
+                font.pixelSize: UiI.UiScale.px(12)
+                color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
+                wrapMode: Text.WordWrap
+                width: parent.width
+            }
+        }
+
+        Rectangle {
+            width: 60
+            height: 32
+            radius: 16
+            color: settingsMenu.glassAdaptive ? settingsMenu.accentColor : (settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0")
+            anchors.verticalCenter: parent.verticalCenter
+            Behavior on color { ColorAnimation { duration: 150 } }
+
+            Rectangle {
+                width: 24
+                height: 24
+                radius: 12
+                color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+                x: settingsMenu.glassAdaptive ? parent.width - width - 4 : 4
+                anchors.verticalCenter: parent.verticalCenter
+                Behavior on x { NumberAnimation { duration: 150 } }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: settingsMenu.glassAdaptive = !settingsMenu.glassAdaptive
+            }
+        }
+    }
+
     // GTK Theme
     Column {
         width: parent.width

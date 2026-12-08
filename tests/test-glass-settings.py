@@ -34,12 +34,12 @@ for path in BASE.rglob('*.qml'):
     assert not re.search(r'Qt\.rgba\(0\.125, 0\.125, 0\.125, 0\.(62|9\d)\)', text), path
 settings = (BASE / 'Settings.qml').read_text()
 for needle in ('property int glassOpacity: 62', 'property int glassBlur: 10', '"glassOpacity=" + glassOpacity', '"glassBlur=" + glassBlur',
-               'key === "glassOpacity"', 'key === "glassBlur"', 'requestHyprState("glass"', 'UiI.Glass.alpha ='):
+               'key === "glassOpacity"', 'key === "glassBlur"', 'property bool glassAdaptive: true', '"glassAdaptive="', 'key === "glassAdaptive"', 'UiI.Glass.adaptive =', 'requestHyprState("glass"', 'UiI.Glass.alpha ='):
     assert needle in settings, needle
 page = (BASE / 'settings/AppearanceCategory.qml').read_text()
-assert 'glassOpacitySlider' in page and 'glassBlurSlider' in page
+assert 'glassOpacitySlider' in page and 'glassBlurSlider' in page and 'settingsMenu.glassAdaptive = !settingsMenu.glassAdaptive' in page
 for lang in ('de', 'en'):
     table = (BASE / f'i18n/{lang}.js').read_text()
-    for key in ('appearance.glassOpacity', 'appearance.glassBlur', 'appearance.glassBlurOff'):
+    for key in ('appearance.glassOpacity', 'appearance.glassBlur', 'appearance.glassBlurOff', 'appearance.glassAdaptive', 'appearance.glassAdaptiveDesc'):
         assert f'"{key}"' in table, (lang, key)
 print('PASS: glass settings (blur state group, shared opacity, sliders, persistence, translations)')

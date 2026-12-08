@@ -19,7 +19,10 @@ Item {
     property bool darkMode: true
     property real baseAlpha: 0.62    // the user's glass setting; never goes below it
     property real maxAlpha: 0.95
-    property int interval: 1000
+    property int ticks: 0                          // measurements since the panel opened: quick at first, then relaxed
+    readonly property bool enabled: Glass.adaptive // Settings > Appearance > Adaptive glass
+    property bool instant: false                   // set alpha without the fade (panel just opened or closed)
+    property bool fresh: true                      // the first measurement after opening replaces what was remembered
     property bool debug: false
 
     // Encoded (sRGB) luma 0..1. The panel colour, and the dimmest text on it (hints, disabled rows: #888 on dark, #6e6e6e on
@@ -36,7 +39,7 @@ Item {
 
     property real backdropLuma: -1                 // estimated brightness behind the tint, smoothed; -1 = unknown
     readonly property real needed: {
-        if (backdropLuma < 0 || !active) return 0
+        if (backdropLuma < 0 || !active || !enabled) return 0
         var bad = darkMode ? backdropLuma > limit : backdropLuma < limit
         return bad ? (limit - backdropLuma) / (panelLuma - backdropLuma) : 0
     }
@@ -51,18 +54,32 @@ Item {
     onNeededChanged: retarget()
     onBaseAlphaChanged: retarget()
     onTargetChanged: alpha = target
-    onActiveChanged: if (!active) { backdropLuma = -1; target = baseAlpha }
+    onEnabledChanged: if (!enabled) { instant = true; backdropLuma = -1; target = baseAlpha; alpha = baseAlpha; instant = false }
+    onActiveChanged: {
+        ticks = 0
+        instant = true
+        if (!active) {
+            backdropLuma = -1; target = baseAlpha; alpha = baseAlpha
+        } else {
+            // Start from what this panel measured last time, so it opens at the right opacity instead of fading in.
+            fresh = true
+            var known = Glass.memory[title]
+            if (enabled && known !== undefined) { backdropLuma = known; retarget(); alpha = target }
+        }
+        instant = false
+    }
 
     Behavior on alpha {
-        NumberAnimation { duration: root.target > root.alpha ? 250 : 1200; easing.type: Easing.OutCubic }
+        enabled: !root.instant
+        NumberAnimation { duration: root.target > root.alpha ? 100 : 500; easing.type: Easing.OutCubic }
     }
 
     Timer {
-        interval: root.interval
-        running: root.active && root.title !== ""
+        interval: root.ticks < 6 ? 400 : 1500
+        running: root.active && root.enabled && root.title !== ""
         repeat: true
         triggeredOnStart: true
-        onTriggered: if (!probe.running) probe.running = true
+        onTriggered: { root.ticks++; if (!probe.running) probe.running = true }
     }
 
     Process {
@@ -79,7 +96,9 @@ Item {
                 if (applied < 0.9) {
                     var backdrop = (reply.p50 - applied * root.panelLuma) / (1 - applied)
                     backdrop = Math.max(0, Math.min(1, backdrop))
-                    root.backdropLuma = root.backdropLuma < 0 ? backdrop : 0.5 * root.backdropLuma + 0.5 * backdrop
+                    root.backdropLuma = (root.backdropLuma < 0 || root.fresh) ? backdrop : 0.5 * root.backdropLuma + 0.5 * backdrop
+                    root.fresh = false
+                    Glass.memory[root.title] = root.backdropLuma
                 }
                 if (root.debug)
                     console.log("[backdrop] " + root.title + " observed p50=" + reply.p50 + " p75=" + reply.p75

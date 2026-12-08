@@ -1047,6 +1047,8 @@ var strings = {
     "appearance.glassOpacity": "Glas-Deckkraft",
     "appearance.glassBlur": "Glas-Unschärfe",
     "appearance.glassBlurOff": "Aus",
+    "appearance.glassAdaptive": "Adaptives Glas",
+    "appearance.glassAdaptiveDesc": "Fenster und Menüs werden bei hellem Hintergrund etwas dichter, damit der Text lesbar bleibt.",
     "alignment.taskbarIcons": "Taskleisten-Icons",
     "alignment.workspaceToggle": "Arbeitsbereich-Schaltfläche",
     "alignment.workspaceToggleDesc": "Zeige den Arbeitsbereich-Toggle ganz links in der Taskleiste",

@@ -117,6 +117,8 @@ var PAGES = [
    "appearance.glassOpacity",
    "appearance.glassBlur",
    "appearance.glassBlurOff",
+   "appearance.glassAdaptive",
+   "appearance.glassAdaptiveDesc",
    "appearance.gtkTheme",
    "appearance.currentActive",
    "appearance.darkModeTheme",

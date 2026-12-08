@@ -1047,6 +1047,8 @@ var strings = {
     "appearance.glassOpacity": "Glass opacity",
     "appearance.glassBlur": "Glass blur",
     "appearance.glassBlurOff": "Off",
+    "appearance.glassAdaptive": "Adaptive glass",
+    "appearance.glassAdaptiveDesc": "Windows and menus become a little more opaque over a bright background, so the text stays readable.",
     "alignment.taskbarIcons": "Taskbar Icons",
     "alignment.workspaceToggle": "Workspace Toggle Button",
     "alignment.workspaceToggleDesc": "Show the Workspace Toggle button on the far left of the taskbar",

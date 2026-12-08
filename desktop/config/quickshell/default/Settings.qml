@@ -198,6 +198,7 @@ FloatingWindow {
     property bool browsersFollowDesktop: true
     property int glassOpacity: 62
     property int glassBlur: 10
+    property bool glassAdaptive: true
     property bool workspaceToggleEnabled: true
     property bool showSearchButton: true
     property bool showSettingsButton: true
@@ -993,6 +994,11 @@ FloatingWindow {
         }
     }
 
+    onGlassAdaptiveChanged: {
+        UiI.Glass.adaptive = glassAdaptive
+        if (!isLoadingSettings) saveSettings()
+    }
+
     onGlassOpacityChanged: {
         UiI.Glass.alpha = Math.max(0.3, Math.min(1.0, glassOpacity / 100))
         if (!isLoadingSettings) saveSettings()
@@ -1139,6 +1145,7 @@ FloatingWindow {
             'else if (key === "browsersFollowDesktop") settingsMenu.browsersFollowDesktop = (value === "true"); ' +
             'else if (key === "glassOpacity") settingsMenu.glassOpacity = parseInt(value); ' +
             'else if (key === "glassBlur") settingsMenu.glassBlur = parseInt(value); ' +
+            'else if (key === "glassAdaptive") settingsMenu.glassAdaptive = (value !== "false"); ' +
             'else if (key === "workspaceToggle") { ' +
             'settingsMenu.workspaceToggleEnabled = (value === "true"); ' +
             'workspaceContainer.visible = settingsMenu.workspaceToggleEnabled; ' +
@@ -1335,6 +1342,7 @@ FloatingWindow {
                       "browsersFollowDesktop=" + (browsersFollowDesktop ? "true" : "false") + "\\n" +
                       "glassOpacity=" + glassOpacity + "\\n" +
                       "glassBlur=" + glassBlur + "\\n" +
+                      "glassAdaptive=" + (glassAdaptive ? "true" : "false") + "\\n" +
                       "workspaceToggle=" + (workspaceToggleEnabled ? "true" : "false") + "\\n" +
                       "showSearchButton=" + (showSearchButton ? "true" : "false") + "\\n" +
                       "showSettingsButton=" + (showSettingsButton ? "true" : "false") + "\\n" +
