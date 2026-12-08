@@ -43,7 +43,7 @@ Item {
     // panel measures, all of them use, until a later measurement says otherwise, so they do not each have to switch on their own.
     readonly property real backdropLuma: Glass.backdropLuma
     readonly property real needed: {
-        if (backdropLuma < 0 || !active || !enabled) return 0
+        if (backdropLuma < 0 || !enabled) return 0   // not tied to `active`: opening must not wait for a binding to catch up
         var bad = darkMode ? backdropLuma > limit : backdropLuma < limit
         return bad ? (limit - backdropLuma) / (panelLuma - backdropLuma) : 0
     }
@@ -52,7 +52,7 @@ Item {
     property real alpha: baseAlpha
 
     function retarget() {
-        var wanted = Math.min(maxAlpha, Math.max(baseAlpha, needed))
+        var wanted = active ? Math.min(maxAlpha, Math.max(baseAlpha, needed)) : baseAlpha
         if (Math.abs(wanted - target) > 0.04 || wanted === baseAlpha) target = wanted
     }
     onNeededChanged: retarget()
@@ -68,6 +68,7 @@ Item {
             // Open at the opacity the last measurement (of any panel) asked for: nothing changes while the panel appears.
             fresh = true
             retarget(); alpha = target
+            if (debug) console.log("[backdrop] open " + title + " shared=" + Glass.backdropLuma.toFixed(2) + " alpha=" + alpha.toFixed(2))
         }
         instant = false
     }
@@ -79,10 +80,12 @@ Item {
     }
 
     Timer {
-        interval: (root.lite || root.ticks >= 6) ? 1500 : 400
+        // The first reading waits 200 ms: right after opening the panel is not drawn yet, so the window region still shows the
+        // bare backdrop (p50 0.9 where the panel itself reads 0.24) and would be mistaken for a bright backdrop under the tint.
+        interval: root.ticks === 0 ? 200 : ((root.lite || root.ticks >= 7) ? 1500 : 400)
         running: root.active && root.enabled && root.title !== ""
         repeat: true
-        triggeredOnStart: true
+        triggeredOnStart: false
         onTriggered: { root.ticks++; if (!probe.running) probe.running = true }
     }
 
@@ -100,7 +103,11 @@ Item {
                 if (applied < 0.9) {
                     var backdrop = (reply.p50 - applied * root.panelLuma) / (1 - applied)
                     backdrop = Math.max(0, Math.min(1, backdrop))
-                    Glass.backdropLuma = (Glass.backdropLuma < 0 || root.fresh) ? backdrop : 0.5 * Glass.backdropLuma + 0.5 * backdrop
+                    // A dead band: a new reading that is close to what is known changes nothing (measuring noise, the same
+                    // backdrop seen again), so reopening a panel never shifts its opacity. Only a real difference moves the shared value.
+                    var known = Glass.backdropLuma
+                    if (known < 0) Glass.backdropLuma = backdrop
+                    else if (Math.abs(backdrop - known) > 0.06) Glass.backdropLuma = root.fresh ? backdrop : 0.5 * known + 0.5 * backdrop
                     root.fresh = false
                 }
                 if (root.debug)
