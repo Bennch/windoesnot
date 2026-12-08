@@ -24,7 +24,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: controllerPanel.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+        // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+        UiI.BackdropContrast { id: bdController; title: "quickshell-controller"; active: Window.window ? Window.window.visible : false; darkMode: controllerPanel.darkMode; baseAlpha: controllerPanel.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+        color: controllerPanel.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdController.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdController.alpha)
         border.color: controllerPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
         topLeftRadius: controllerPanel.borderRadius

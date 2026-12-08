@@ -28,7 +28,9 @@ FloatingWindow {
     property string uiLanguage:   "de"
 
     // Colors
-    readonly property color bg:       darkMode ? Qt.rgba(0.09, 0.09, 0.10, UiI.Glass.alpha) : Qt.rgba(0.97, 0.97, 0.98, UiI.Glass.light)
+    // Opacity follows what is behind the window so weak text stays readable (BackdropContrast, as in Settings).
+    UiI.BackdropContrast { id: bdSearch; title: "quickshell-search"; active: root.visible; darkMode: root.darkMode; baseAlpha: root.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+    readonly property color bg:       darkMode ? Qt.rgba(0.09, 0.09, 0.10, bdSearch.alpha) : Qt.rgba(0.97, 0.97, 0.98, bdSearch.alpha)
     readonly property color fg:       darkMode ? "#f0f0f0" : "#1a1a1a"
     readonly property color fgSub:    darkMode ? "#888888" : "#777777"
     readonly property color hover:    darkMode ? "#2e2e32" : "#e4e4e8"

@@ -262,14 +262,16 @@ FloatingWindow {
         border.color: Qt.rgba(1, 1, 1, 0.2)
         z: 1
 
+        // Opacity follows what is behind the window so weak text stays readable (BackdropContrast, as in Settings).
+        UiI.BackdropContrast { id: bdMedia; title: "quickshell-mediaplayer"; active: mediaPlayerWindow.visible; darkMode: mediaPlayerWindow.darkMode; baseAlpha: mediaPlayerWindow.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
         // Gradient Background
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
             gradient: Gradient {
-                GradientStop { position: 0.0; color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light) }
+                GradientStop { position: 0.0; color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdMedia.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdMedia.alpha) }
                 GradientStop { position: 0.3; color: Qt.darker(mediaPlayerWindow.accentColor, darkMode ? 3.5 : 1.8) }
-                GradientStop { position: 1.0; color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light) }
+                GradientStop { position: 1.0; color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdMedia.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdMedia.alpha) }
             }
             opacity: 0.8
         }
@@ -282,9 +284,9 @@ FloatingWindow {
             anchors.topMargin: -1
             height: 2
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) }
+                GradientStop { position: 0.0; color: Qt.rgba(0.125, 0.125, 0.125, bdMedia.alpha) }
                 GradientStop { position: 0.5; color: Qt.darker(mediaPlayerWindow.accentColor, 3.5) }
-                GradientStop { position: 1.0; color: Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) }
+                GradientStop { position: 1.0; color: Qt.rgba(0.125, 0.125, 0.125, bdMedia.alpha) }
             }
             z: 1
         }

@@ -332,9 +332,11 @@ Item {
         topLeftRadius: ollamaPanel.borderRadius
         topRightRadius: ollamaPanel.borderRadius
         bottomLeftRadius: 0; bottomRightRadius: 0
+        // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+        UiI.BackdropContrast { id: bdOllama; title: "quickshell-ollama"; active: windowVisible; darkMode: ollamaPanel.darkMode; baseAlpha: ollamaPanel.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
         color: ollamaPanel.darkMode
-            ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha)
-            : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            ? Qt.rgba(0.125, 0.125, 0.125, bdOllama.alpha)
+            : Qt.rgba(0.95, 0.95, 0.95, bdOllama.alpha)
         border.color: ollamaPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
     }

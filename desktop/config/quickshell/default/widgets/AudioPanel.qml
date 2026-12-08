@@ -258,7 +258,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+        // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+        UiI.BackdropContrast { id: bdAudio; title: "quickshell-audio"; active: windowVisible; darkMode: audioPanel.darkMode; baseAlpha: audioPanel.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+        color: darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdAudio.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdAudio.alpha)
         border.color: darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
         topLeftRadius: borderRadius

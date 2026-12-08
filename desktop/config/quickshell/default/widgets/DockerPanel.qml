@@ -101,9 +101,11 @@ Item {
         topRightRadius: dockerPanel.borderRadius
         bottomLeftRadius: 0
         bottomRightRadius: 0
+        // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+        UiI.BackdropContrast { id: bdDocker; title: "quickshell-docker"; active: windowVisible; darkMode: dockerPanel.darkMode; baseAlpha: dockerPanel.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
         color: dockerPanel.darkMode
-            ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha)
-            : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            ? Qt.rgba(0.125, 0.125, 0.125, bdDocker.alpha)
+            : Qt.rgba(0.95, 0.95, 0.95, bdDocker.alpha)
         border.color: dockerPanel.darkMode ? "#3a3a3f" : "#c0c0c0"
         border.width: 1
     }

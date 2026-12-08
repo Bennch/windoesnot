@@ -187,10 +187,12 @@ FloatingWindow {
         topRightRadius:    taskbarPreview.settingsMenu ? taskbarPreview.settingsMenu.borderRadius + 2 : 8
         bottomLeftRadius:  0
         bottomRightRadius: 0
+        // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+        UiI.BackdropContrast { id: bdPreview; title: "quickshell-taskpreview"; active: taskbarPreview.visible; darkMode: taskbarPreview.settingsMenu.darkMode; baseAlpha: taskbarPreview.settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
         color: taskbarPreview.settingsMenu
             ? (taskbarPreview.settingsMenu.darkMode
-                ? Qt.rgba(0.10, 0.10, 0.10, UiI.Glass.alpha)
-                : Qt.rgba(0.97, 0.97, 0.97, UiI.Glass.light))
+                ? Qt.rgba(0.10, 0.10, 0.10, bdPreview.alpha)
+                : Qt.rgba(0.97, 0.97, 0.97, bdPreview.alpha))
             : "#1a1a1a"
         border.color: taskbarPreview.settingsMenu
             ? (taskbarPreview.settingsMenu.darkMode ? "#3a3a3a" : "#cccccc")

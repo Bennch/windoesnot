@@ -3674,7 +3674,9 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdQuickMenu; title: "quickshell-tbgmenu"; active: quickSettingsContextMenu.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdQuickMenu.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdQuickMenu.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -3872,7 +3874,9 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdTrayMenu; title: "quickshell-tbgmenu"; active: trayMenuWindow.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdTrayMenu.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdTrayMenu.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -4047,7 +4051,9 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdTrayFlyout; title: "quickshell-powersubmenu"; active: trayMenuFlyout.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdTrayFlyout.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdTrayFlyout.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -4826,7 +4832,9 @@ FloatingWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdStartMenu; title: "quickshell-startmenu"; active: startMenu.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdStartMenu.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdStartMenu.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
             topLeftRadius: settingsMenu.borderRadius
@@ -6380,7 +6388,9 @@ FloatingWindow {
         Rectangle {
             anchors.fill: parent
             radius: settingsMenu.borderRadius
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdColorPalette; title: "quickshell-colorpalette"; active: colorPaletteDialog.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdColorPalette.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdColorPalette.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0"
             border.width: 1
         }
@@ -7393,7 +7403,9 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdPowerMenu; title: "quickshell-powermenu"; active: powerMenu.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdPowerMenu.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdPowerMenu.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -7819,7 +7831,9 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdPowerSub; title: "quickshell-powersubmenu"; active: powerSubMenu.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdPowerSub.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdPowerSub.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -8040,7 +8054,9 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdAppMenu; title: "quickshell-tbgmenu"; active: appContextMenu.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdAppMenu.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdAppMenu.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -8284,7 +8300,9 @@ FloatingWindow {
             topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdTaskbarMenu; title: "quickshell-tbgmenu"; active: taskbarBgMenu.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdTaskbarMenu.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdTaskbarMenu.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
@@ -8503,7 +8521,9 @@ FloatingWindow {
             height: weatherPopupCol.height + 30
             topLeftRadius: settingsMenu.borderRadius; topRightRadius: settingsMenu.borderRadius
             bottomLeftRadius: 0; bottomRightRadius: 0
-            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.95, 0.95, 0.95, UiI.Glass.light)
+            // Opacity follows what is behind the panel so weak text stays readable (BackdropContrast, as in Settings).
+            UiI.BackdropContrast { id: bdWeather; title: "quickshell-weather"; active: weatherPopup.visible; darkMode: settingsMenu.darkMode; baseAlpha: settingsMenu.darkMode ? UiI.Glass.alpha : UiI.Glass.light }
+            color: settingsMenu.darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdWeather.alpha) : Qt.rgba(0.95, 0.95, 0.95, bdWeather.alpha)
             border.color: settingsMenu.darkMode ? "#3a3a3f" : "#c0c0c0"
             border.width: 1
         }
