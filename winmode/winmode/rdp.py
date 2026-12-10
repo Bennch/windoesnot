@@ -18,6 +18,7 @@ from . import config
 
 NATIVE_CLIENT = "sdl-freerdp3"
 GUEST_EXE = r"C:\Program Files\WinDoesNot\windoesnot-guest.exe"
+RAIL_LOG_FILTERS = "com.freerdp.channels.rail.client:DEBUG,com.freerdp.client.sdl.rail:DEBUG"
 AUTH_FAILED = ("LOGON_FAILURE", "AUTHENTICATION_FAILED", "ERRCONNECT_LOGON_FAILURE", "STATUS_LOGON_FAILURE",
                "ERRCONNECT_PASSWORD")
 
@@ -80,6 +81,9 @@ def arguments(host, port, account, domain, name, path, args, cwd=None, drive=Non
         f"/wm-class:{safe_class(app_id)}",
         *scale_arguments(display_scale()),
         "/log-level:WARN",
+        # Only the RemoteApp channel talks at debug level: Connection.rail()
+        # reads from it whether Windows is answering (see there).
+        f"/log-filters:{RAIL_LOG_FILTERS}",
     ]
     return out
 
@@ -223,6 +227,20 @@ class Connection:
         self.proc.stdin.close()
         self.started = GLib.get_monotonic_time()
         self.on_change(True)
+
+    def rail(self):
+        """How far the RemoteApp conversation has got, from the client's log:
+        (the server said hello, the client has asked for its program). A
+        connection to a session Windows has just taken over sometimes gets
+        the hello and then nothing: the client waits for the server's
+        desktop notice before it asks for the program or shows a window,
+        and that notice never comes. The two together say it is stuck."""
+        try:
+            with open(self.log_path, "rb") as f:
+                text = f.read(400000).decode("utf-8", "replace")
+        except OSError:
+            return False, False
+        return "Received TS_RAIL_ORDER_HANDSHAKE_EX" in text, "Sending TS_RAIL_ORDER_EXEC" in text
 
     def _ended(self, pid, status, proc):
         if proc is not self.proc:

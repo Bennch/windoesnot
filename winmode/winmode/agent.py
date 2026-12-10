@@ -851,6 +851,72 @@ class Agent:
         self.session.call("org.windoesnot.SystemDialogs", "/Dialogs", "org.windoesnot.SystemDialogs", method, args, None,
                           Gio.DBusCallFlags.NO_AUTO_START, 2000, None, None, None)
 
+    def watch_rail(self, program, tries=0):
+        """A connection to a session Windows still had open gets, about
+        every second time, the server's hello and then nothing: the client
+        waits for a notice that never comes, asks for no program and
+        shows no window, so the person sees an empty Windows desktop and
+        the app never opens. Measured in the test VM: asking Windows to
+        show its windows again, or disconnecting the session first, does
+        not help, but the next connection usually works and then shows
+        everything that is open. So three seconds after the hello without
+        the client's request for its program, the program is started
+        through windoesnot-guest (it opens in the session whatever the
+        client does) and the connection is made again, up to four times.
+        Nothing is signed out: the apps stay open."""
+        proc = self.conn.proc
+        state = {"hello": None, "tries": tries}
+
+        def check():
+            if self.conn.proc is not proc or not self.conn.running:
+                return False
+            hello, asked = self.conn.rail()
+            if asked:
+                return False
+            now = time.monotonic()
+            if hello and state["hello"] is None:
+                state["hello"] = now
+            if state["hello"] is None:
+                return now - started < 120
+            if now - state["hello"] < 3:
+                return True
+            self.recover_rail(program, state)
+            return False
+
+        started = time.monotonic()
+        GLib.timeout_add(1000, check)
+
+    def recover_rail(self, program, state):
+        state["tries"] += 1
+        if state["tries"] > 4:
+            log("the connection to Windows still shows no windows after", state["tries"] - 1, "new tries")
+            return
+        log("the connection got Windows' hello and no more; connecting again (try", state["tries"], ")")
+        if program and state["tries"] == 1:
+            path, args, name = program
+
+            def launched(reply):
+                if reply.get("type") != "launched":
+                    log("the program couldn't be started:", name, reply)
+            self.call_json("Launch", (path, args, ""), "(sass)", launched, timeout=110)
+
+        def again():
+            self.conn.stop_now()
+
+            def go(creds):
+                if not creds.get("password") or self.conn.running:
+                    return
+                args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
+                                            creds.get("domain", ""), drive=self.drive_folder())
+                try:
+                    self.conn.start(args, creds["password"])
+                    self.watch_rail(None, state["tries"])
+                except OSError as e:
+                    log("couldn't connect to Windows again:", e)
+            self.credentials(go)
+            return False
+        GLib.timeout_add(2500, again)
+
     def launch_in_session(self, path, args, name, app_id, started, done, wake):
         self.start_timing(app_id, started, {"from": wake.get("from"), "wake_seconds": wake.get("seconds"), "via": "session"})
 
@@ -1195,6 +1261,7 @@ class Agent:
         except OSError as e:
             done(f"Windows mode couldn't open {name}. ({e.strerror})")
             return
+        self.watch_rail((path, args, name))
         done("")
         for item in pending[1:]:
             self.launch_in_session(*item, wake=wake)
@@ -1516,6 +1583,7 @@ class Agent:
                                         creds.get("domain", ""), drive=self.drive_folder())
             try:
                 self.conn.start(args, creds["password"])
+                self.watch_rail(None)
                 log("Windows apps open in Windows are back on the desktop")
             except OSError as e:
                 log("couldn't bring Windows apps back:", e)
