@@ -80,6 +80,13 @@ else
 fi
 echo "Primary monitor for the shell: $WINDOESNOT_PRIMARY_MONITOR" >> "$LOGFILE"
 
+# The first-start step (resolution, zoom) restarts the interface through windoesnot-restart-shell, which runs a bare
+# "quickshell"; if that one is already up, a second shell would put a second taskbar on the screen.
+if pgrep -u "$(id -u)" -fx quickshell >/dev/null 2>&1; then
+    echo "A shell is already running (started by the restart helper); not starting another" >> "$LOGFILE"
+    exit 0
+fi
+
 echo "Starting quickshell..." >> "$LOGFILE"
 
 # Start quickshell. A crash in the first seconds (seen once on a fresh first login) is retried
