@@ -877,7 +877,12 @@ class Agent:
             if hello and state["hello"] is None:
                 state["hello"] = now
             if state["hello"] is None:
-                return now - started < 120
+                # No hello at all: the sign-in is stuck (about the same cure, a new connection). A slow sign-in
+                # is normal for a while, so this waits longer than for the hello that comes without the rest.
+                if now - started < 45:
+                    return True
+                self.recover_rail(program, state)
+                return False
             if now - state["hello"] < 3:
                 return True
             self.recover_rail(program, state)
