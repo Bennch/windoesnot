@@ -2541,8 +2541,10 @@ PanelWindow {
                     // Left-aligned: start from the left (workspace toggle will be after start button)
                     return 10
                 } else {
-                    // Centered: leave space for workspace toggle on the left
-                    return (parent.width - width) / 2
+                    // Centered, but on a narrow screen it moves left so that it keeps a gap to the tray
+                    var centered = (parent.width - width) / 2
+                    var limit = systemTrayArea.x - 16 - width
+                    return Math.max(10, Math.min(centered, limit))
                 }
             }
             anchors.verticalCenter: parent.verticalCenter
