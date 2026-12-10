@@ -1311,7 +1311,8 @@ class Agent:
             "memoryPending": bool(h.get("memory_pending")),
             "vm": h.get("vm"),
             "connection": self.conn.open,
-            "windows": len(self.windows),
+            # Windows of apps only: Windows' own shell and helper windows are not something the person has open.
+            "windows": sum(1 for w in self.windows if self.app_for(w) != ""),
             "openFiles": bool(self.options.get("open_files")),
             "idleIn": h.get("idle_in"),
             "lastLaunch": self.last_launch,
