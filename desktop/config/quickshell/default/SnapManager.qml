@@ -65,9 +65,17 @@ Item {
     // their snap rectangles must not reserve room for it. Keep this list in sync with those rules
     // (tests/test-snap-own-bar-list.py checks it).
     readonly property var ownBarClasses: ["steam", "discord", "vesktop", "legcord", "webcord", "armcord", "zoom"]
+    // Windows apps (RemoteApp windows, see the "windows-app-no-bar" rule) are matched by pattern, as Hyprland does it.
+    readonly property var ownBarPatterns: ["windows\\..*", ".+!App"]
     function hasOurBar(windowInfo) {
-        var cls = windowInfo && windowInfo.class ? ("" + windowInfo.class).toLowerCase() : ""
-        return ownBarClasses.indexOf(cls) < 0
+        var raw = windowInfo && windowInfo.class ? ("" + windowInfo.class) : ""
+        if (ownBarClasses.indexOf(raw.toLowerCase()) >= 0)
+            return false
+        for (var i = 0; i < ownBarPatterns.length; i++) {
+            if (new RegExp("^(?:" + ownBarPatterns[i] + ")$").test(raw))
+                return false
+        }
+        return true
     }
 
     // Cached data for processing

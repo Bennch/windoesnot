@@ -12,5 +12,11 @@ lua_classes = set()
 for match in re.finditer(r'\["class"\]="\^\(([^)]*)\)\$"\},\["name"\]="[^"]*",\["hyprbars:no_bar"\]=true', lua):
     lua_classes.update(match.group(1).split('|'))
 assert lua_classes, 'no hyprbars:no_bar rules found'
+# Entries that are patterns (Windows apps: "windows\\..*", ".+!App") live in ownBarPatterns, plain names in ownBarClasses.
+is_pattern = lambda name: any(c in name for c in '\\.+*?[')
+lua_patterns = {c for c in lua_classes if is_pattern(c)}
+lua_classes = lua_classes - lua_patterns
+qml_patterns = set(re.search(r'ownBarPatterns:\s*\[([^\]]*)\]', qml).group(1).replace('"', '').replace(' ', '').split(','))
 assert qml_list == lua_classes, (sorted(qml_list), sorted(lua_classes))
+assert qml_patterns == lua_patterns, (sorted(qml_patterns), sorted(lua_patterns))
 print('PASS: snap manager own-bar list matches the hyprbars:no_bar rules (%s)' % ', '.join(sorted(lua_classes)))
