@@ -211,7 +211,7 @@ Rectangle {
         }
 
         Rectangle {
-            visible: page.bridge && !!page.bridge.error && !/hibernation|Fast Startup|Schnellstart/i.test(page.bridge.error)
+            visible: page.bridge && !!page.bridge.error && !/Windows Fast Startup or hibernation may be active/i.test(page.bridge.error)
             color: "#432a22"
             border.color: "#fe6f2d"
             radius: 8
@@ -238,7 +238,7 @@ Rectangle {
                 text: page.tr("Windows-Vorauswahl konnte nicht gelesen werden. Ordner bitte selbst auswählen.", "Windows selection could not be read. Choose folders manually.") }
         }
         Rectangle {
-            visible: page.hasWarning("hibernation_possible") || (page.bridge && page.bridge.error && /hibernation|Fast Startup|Schnellstart/i.test(page.bridge.error))
+            visible: page.hasWarning("hibernation_possible") || (page.bridge && page.bridge.error && /Windows Fast Startup or hibernation may be active/i.test(page.bridge.error))
             color: "#382d22"
             border.color: "#b8804b"
             radius: 8

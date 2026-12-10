@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot menu entries for the recovery image (UEFI), branded for WinDoesNot, in all four bootloaders.
 
-CachyOS ships the recovery image as a unified kernel image, <ESP>/EFI/Linux/cachyos-recovery.efi, whose own
+CachyOS ships the recovery image as a unified kernel image, <boot filesystem>/EFI/Linux/cachyos-recovery.efi, whose own
 name is CachyOS-branded and which we cannot rebuild. Every function here is pure (inputs -> file contents);
 `configure()` is the only one that touches files, and it never raises: an entry is an extra and must never abort an
 installation. Nothing happens on BIOS or when the image is missing.
@@ -13,7 +13,7 @@ Assumptions about each loader (not verified on real hardware):
                 loader.conf therefore gets `default linux-cachyos*` (see sdboot_loader_conf).
   GRUB          chainloads the UKI; the firmware then finds the root.addon.efi in cachyos-recovery.efi.extra.d itself.
   Limine        limine-entry-tool adds its own entry; we only rename it (or add one when none exists).
-  rEFInd        a manual stanza; the stanza's volume defaults to the ESP that holds refind.conf.
+  rEFInd        a manual stanza; its volume is set to the filesystem that holds the UKI.
 """
 import os
 from pathlib import Path
@@ -57,20 +57,19 @@ def sdboot_counting_ready(root):
     return True
 
 
-def grub_script(name, esp_uuid):
-    """/etc/grub.d drop-in. Emits the entry only while the image exists on a mounted ESP (self-healing)."""
-    if not re.fullmatch(r'[0-9A-Za-z-]+', esp_uuid or ''):
-        raise ValueError('Invalid ESP UUID')
+def grub_script(name, boot_uuid, mountpoint='/boot'):
+    """/etc/grub.d drop-in, searching the filesystem that actually holds the UKI."""
+    if not re.fullmatch(r'[0-9A-Za-z-]+', boot_uuid or ''):
+        raise ValueError('Invalid recovery filesystem UUID')
+    if mountpoint not in ('/boot', '/boot/efi'):
+        raise ValueError('Invalid recovery mountpoint')
     quoted = "'" + name.replace("'", "'\\''") + "'"
-    return ('#!/bin/sh\n# WinDoesNot: recovery image on the EFI system partition. Written by installation.py.\n'
-            'for d in /boot /efi /boot/efi; do\n'
-            '    if [ -f "$d' + UKI + '" ]; then found=1; break; fi\n'
-            'done\n'
-            '[ -n "$found" ] || exit 0\n'
+    return ('#!/bin/sh\n# WinDoesNot: recovery image on ' + mountpoint + '. Written by installation.py.\n'
+            '[ -f ' + mountpoint + UKI + ' ] || exit 0\n'
             "cat <<'EOF'\n"
             'menuentry ' + quoted + ' --class windoesnot --class recovery --id windoesnot-recovery {\n'
             '    insmod part_gpt\n    insmod fat\n    insmod chain\n'
-            '    search --no-floppy --fs-uuid --set=root ' + esp_uuid + '\n'
+            '    search --no-floppy --fs-uuid --set=root ' + boot_uuid + '\n'
             '    chainloader ' + UKI + '\n'
             '}\nEOF\n')
 
@@ -142,18 +141,26 @@ def write_if_changed(path, text, mode=0o644):
 
 
 def esp_ids(target=None):
-    # With a separate /boot (small existing ESP at /boot/efi) the recovery image lives on the ESP, not on /boot.
     if target is None:
-        target = '/boot/efi' if os.path.ismount('/boot/efi') else '/boot'
+        target = '/boot'
     out = subprocess.run(['findmnt', '-n', '-o', 'UUID,PARTUUID', '--target', target], capture_output=True,
                          text=True, timeout=30, check=False).stdout.split()
     return (out[0] if out else None), (out[1] if len(out) > 1 else None)
 
 
+def installed_image_mount(root):
+    """Find the deployed image, never infer its location from the source package."""
+    for mount in ('/boot', '/boot/efi'):
+        if (root / mount.lstrip('/') / UKI.lstrip('/')).is_file() and (root / mount.lstrip('/') / 'EFI/Linux/cachyos-recovery.efi.extra.d/root.addon.efi').is_file():
+            return mount
+    return None
+
+
 def configure(bootloader, firmware, root=Path('/'), locale=None, ids=esp_ids):
     """Returns the changed paths (strings); [] when nothing applies or anything failed."""
     root = Path(root)
-    if firmware != 'efi' or not (root / IMAGE).is_file():
+    mount = installed_image_mount(root)
+    if firmware != 'efi' or not mount:
         return []
     name = title(language(locale))
     changed = []
@@ -168,11 +175,11 @@ def configure(bootloader, firmware, root=Path('/'), locale=None, ids=esp_ids):
             if conf.is_file() and write_if_changed(conf, sdboot_loader_conf(conf.read_text())):
                 changed.append(str(conf))
         elif bootloader == 'grub':
-            uuid = ids()[0]
+            uuid = ids(mount)[0]
             if not uuid:
-                raise RuntimeError('ESP UUID unknown')
+                raise RuntimeError('Recovery filesystem UUID unknown')
             path = root / GRUB_SCRIPT
-            if write_if_changed(path, grub_script(name, uuid), 0o755):
+            if write_if_changed(path, grub_script(name, uuid, mount), 0o755):
                 changed.append(str(path))
         elif bootloader == 'limine':
             path = root / 'boot/limine.conf'
@@ -184,7 +191,7 @@ def configure(bootloader, firmware, root=Path('/'), locale=None, ids=esp_ids):
         elif bootloader == 'refind':
             directory = root / 'boot/EFI/refind'
             path = directory / REFIND_FILE
-            if write_if_changed(path, refind_stanza(name, ids()[1])):
+            if write_if_changed(path, refind_stanza(name, ids(mount)[1])):
                 changed.append(str(path))
             main = directory / 'refind.conf'
             text = main.read_text()

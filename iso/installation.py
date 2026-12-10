@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 BASE = Path('/usr/share/windoesnot')
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'software'))
@@ -451,17 +452,51 @@ def remove_versioned_boot_entries(root):
 
 RECOVERY_INSTALLER = 'usr/share/libalpm/scripts/cachyos-recovery-installer'
 RECOVERY_IMAGE = 'usr/lib/cachyos-recovery/cachyos-recovery.efi'
+RECOVERY_UKI = 'EFI/Linux/cachyos-recovery.efi'
+RECOVERY_ADDON = 'EFI/Linux/cachyos-recovery.efi.extra.d/root.addon.efi'
+RECOVERY_ESP_LINE = 'esp="$(SYSTEMD_RELAX_ESP_CHECKS=1 bootctl --print-esp-path 2>/dev/null)"'
+
+
+def recovery_destination(root):
+    """Use our FAT /boot, including the XBOOTLDR layout with a foreign ESP at /boot/efi."""
+    boot = root / 'boot'
+    if not os.path.ismount(boot):
+        return None
+    return boot, os.path.ismount(boot / 'efi')
 
 
 def install_recovery(firmware, root=Path('/')):
-    """Place the CachyOS recovery image on the ESP; the pacman hook does not run for a copied image."""
+    """Install the UKI on mounted /boot after a space check, leaving a small foreign ESP untouched."""
     installer = root / RECOVERY_INSTALLER
-    if firmware != 'efi' or not installer.is_file() or not (root / RECOVERY_IMAGE).is_file():
+    image = root / RECOVERY_IMAGE
+    if firmware != 'efi' or not installer.is_file() or not image.is_file():
         return False
     try:
-        # A recovery entry is an extra; a full ESP or odd firmware must never abort an installation.
-        return subprocess.run([str(installer), 'install'], check=False, timeout=300).returncode == 0
-    except (OSError, subprocess.SubprocessError) as error:
+        destination = recovery_destination(root)
+        if destination is None:
+            raise RuntimeError('/boot is not a mounted partition')
+        boot, separate_esp = destination
+        # The addon and FAT metadata need room too. Never start a large write on a full ESP.
+        if shutil.disk_usage(boot).free < image.stat().st_size + 2 * 1024 * 1024:
+            raise RuntimeError('not enough free space for the recovery image on /boot')
+        command = [str(installer), 'install']
+        if separate_esp:
+            # This pinned upstream script asks bootctl for the ESP. Override that one
+            # assignment so it generates both UKI and root.addon.efi on our XBOOTLDR
+            # partition. If the package changes, skip safely until reviewed.
+            script = installer.read_text()
+            if script.count(RECOVERY_ESP_LINE) != 1:
+                raise RuntimeError('recovery installer ESP selection changed')
+            with tempfile.TemporaryDirectory(prefix='windoesnot-recovery-') as temporary:
+                patched = Path(temporary) / 'installer'
+                patched.write_text(script.replace(RECOVERY_ESP_LINE, 'esp=/boot'))
+                command = ['/bin/bash', str(patched), 'install']
+                result = subprocess.run(command, check=False, timeout=300)
+        else:
+            result = subprocess.run(command, check=False, timeout=300)
+        return (result.returncode == 0 and (boot / RECOVERY_UKI).is_file()
+                and (boot / RECOVERY_ADDON).is_file())
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         print('Recovery image not installed:', error, file=sys.stderr)
         return False
 

@@ -134,6 +134,8 @@ with tempfile.TemporaryDirectory(prefix='wdn-install-modes-') as temporary:
     # Branded recovery entry: written for UEFI when the image exists, GRUB regenerated with timeouts, never fatal.
     import recovery_entries
     image=root/recovery_entries.IMAGE;image.parent.mkdir(parents=True);image.touch()
+    deployed=root/'boot'/recovery_entries.UKI.lstrip('/');deployed.parent.mkdir(parents=True,exist_ok=True);deployed.touch()
+    addon=root/'boot/EFI/Linux/cachyos-recovery.efi.extra.d/root.addon.efi';addon.parent.mkdir(parents=True,exist_ok=True);addon.touch()
     seen=[]
     def recovery_run(command,**kwargs):
         seen.append((command,kwargs.get('timeout')));return SimpleNamespace(returncode=0,stdout='ABCD-1234 ab12\n')

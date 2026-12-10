@@ -28,7 +28,7 @@ BOOT_MARKER = 'WinDoesNot: boot partition beside a small EFI system partition'
 # 5f098957d35f5272c2519ab496f237be1de7118b. An updated upstream must be
 # re-reviewed, not silently matched by a short textual anchor.
 CORE_SHA256 = 'b3c9c78baab417cbdfd6e431219e06bbe9f5496864b5c4eda611a3bedfbe59c0'
-CORE_PATCHED_SHA256 = 'dbca310ef90af316f82944f115ff10eba101fd56202cfce6f1aec240fdf09968'
+CORE_PATCHED_SHA256 = 'da9639b97f455c2c12f92b09626c4d3c289d8efdd3024c6ce50db8ebdd61e93b'
 CORE_INCLUDE_OLD = '#include "core/PartitionCoreModule.h"\n'
 CORE_INCLUDE_NEW = '#include "core/PartitionCoreModule.h"\n#include "GlobalStorage.h"\n#include "JobQueue.h"\n'
 CORE_ANCHOR = '''    for ( const auto* info : m_deviceInfos )
@@ -36,10 +36,10 @@ CORE_ANCHOR = '''    for ( const auto* info : m_deviceInfos )
 #ifdef DEBUG_PARTITION_SKIP
         cWarning() << Logger::SubEntry << "Skipping jobs for" << info->device.data()->deviceNode();
 '''
-CORE_INSERT = '''    // WinDoesNot: publish the exact device dirty state when this job list is
-    // queued, before any partition job runs. This is diagnostic information,
-    // not proof that the migration source survives all installation steps.
+CORE_INSERT = '''    // WinDoesNot: publish disk writes, mounts and bootloader targets when
+    // this job list is queued, before any partition job runs.
     QVariantList windoesnotDevices;
+    QStringList windoesnotTargets;
     for ( const auto* info : m_deviceInfos )
     {
         QVariantMap entry;
@@ -47,10 +47,39 @@ CORE_INSERT = '''    // WinDoesNot: publish the exact device dirty state when th
         entry.insert( QStringLiteral( "dirty" ), info->isDirty() );
         entry.insert( QStringLiteral( "jobCount" ), info->jobs().size() );
         windoesnotDevices.append( entry );
+        if ( info->isDirty() || !info->jobs().isEmpty() )
+            windoesnotTargets << info->device.data()->deviceNode();
+        for ( auto it = PartitionIterator::begin( info->device.data() );
+              it != PartitionIterator::end( info->device.data() ); ++it )
+        {
+            if ( !PartitionInfo::mountPoint( *it ).isEmpty() )
+                windoesnotTargets << info->device.data()->deviceNode();
+        }
     }
     QVariantMap windoesnotPlan;
     windoesnotPlan.insert( QStringLiteral( "schema" ), 1 );
     windoesnotPlan.insert( QStringLiteral( "devices" ), windoesnotDevices );
+    // EFI and BIOS bootloader writes must also be on one of these disks.
+    bool bootTargetKnown = m_bootLoaderInstallPath.isEmpty();
+    if ( m_bootLoaderInstallPath.startsWith( QStringLiteral( "/dev/" ) ) )
+    {
+        windoesnotTargets << m_bootLoaderInstallPath;
+        bootTargetKnown = true;
+    }
+    else for ( const auto* info : m_deviceInfos )
+    {
+        for ( auto it = PartitionIterator::begin( info->device.data() );
+              it != PartitionIterator::end( info->device.data() ); ++it )
+        {
+            if ( PartitionInfo::mountPoint( *it ) == m_bootLoaderInstallPath )
+            {
+                windoesnotTargets << info->device.data()->deviceNode();
+                bootTargetKnown = true;
+            }
+        }
+    }
+    windoesnotPlan.insert( QStringLiteral( "bootTargetKnown" ), bootTargetKnown );
+    windoesnotPlan.insert( QStringLiteral( "writableTargets" ), windoesnotTargets );
     if ( auto* storage = Calamares::JobQueue::instanceGlobalStorage() )
         storage->insert( QStringLiteral( "windoesnotPartitionDevicePlan" ), windoesnotPlan );
 

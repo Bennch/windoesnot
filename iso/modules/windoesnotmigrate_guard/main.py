@@ -70,8 +70,8 @@ def run():
         libcalamares.utils.warning('windoesnotmigrate guard: invalid migration plan')
         invalid = True
     # The import reads the Windows partition after partitioning. "Alongside" only shrinks an existing
-    # partition and never deletes or formats one, so the source survives. Erase, replace and manual
-    # partitioning can destroy it before it is read: stop before anything is written.
+    # partition and never deletes or formats one, so the source survives. For erase,
+    # replace and manual, require proof that every writable disk is separate.
     # A transfer package is a copy on another disk or share; the old system itself is not touched by this
     # installer. Calamares offers no erase action for a disk with mounted partitions, so the mounted package
     # disk cannot be wiped by "erase" either. Package plans therefore work with every install choice.
@@ -79,27 +79,41 @@ def run():
         return None
     choices = storage.value('partitionChoices') or {}
     if not invalid and isinstance(choices, dict) and choices.get('install') == 'alongside':
-        # Same rule for Linux sources: "alongside" only shrinks a partition (its data stays) and Calamares
-        # offers no earlier proof about other targets. Erase, replace and manual stay blocked below.
+        # Same rule for Linux sources: "alongside" only shrinks a partition (its data stays).
         return None
+    # Calamares publishes this plan while building the partition job queue, before
+    # the guard runs. It includes dirty disks, every mount target and the bootloader
+    # target. Missing or unresolved targets never prove a second-disk install safe.
+    if not invalid and isinstance(candidate, dict) and isinstance(choices, dict) and choices.get('install') in ('erase', 'replace', 'manual'):
+        plan = storage.value('windoesnotPartitionDevicePlan')
+        if (isinstance(plan, dict) and plan.get('schema') == 1
+                and plan.get('bootTargetKnown') is True
+                and isinstance(plan.get('writableTargets'), list)
+                and all(isinstance(x, str) and x.startswith('/dev/') for x in plan['writableTargets'])
+                and isinstance(candidate.get('device'), str) and candidate['device'].startswith('/dev/')):
+            try:
+                if block_identity.disjoint_backing(candidate['device'], plan['writableTargets']):
+                    return None
+            except block_identity.UnknownBlockIdentity as error:
+                libcalamares.utils.warning('windoesnotmigrate guard: block identity unknown: ' + str(error))
     if linux:
         if str(storage.value('locale')).startswith('de'):
             return ('Linux-Datenquelle schützen',
                     'Die Linux-Quelle oder die Installationsziele konnten nicht sicher geprüft werden. '
                     'Die Installation wurde vor der Partitionierung angehalten, um die Quelle zu schützen. '
-                    'Ein Linux-Umzug geht derzeit nur mit „Parallel installieren“. Schalte den Datenumzug aus, '
+                    'Wähle „Parallel installieren“ oder eine andere, sicher getrennte Zielplatte. Schalte den Datenumzug aus, '
                     'wenn du die Platte stattdessen löschen willst. Nach dem Umzug kann das alte System später entfernt werden.')
         return ('Protect Linux migration source',
                 'The Linux source or installation targets could not be verified safely. '
                 'Installation stopped before partitioning to protect the source. '
-                'A Linux move currently works only with "Install alongside". Switch the data move off '
+                'Choose "Install alongside" or a verified separate target disk. Switch the data move off '
                 'if you want to erase the disk instead. After migration the old system can be removed later.')
     if str(storage.value('locale')).startswith('de'):
-        return ('Windows-Datenumzug nur bei „Parallel installieren“',
-                'Der Datenumzug ist nur möglich, wenn Windows bestehen bleibt: Wähle „Parallel installieren“ '
+        return ('Windows-Datenquelle schützen',
+                'Der Datenumzug ist nur möglich, wenn Windows bestehen bleibt: Wähle „Parallel installieren“ oder eine sicher getrennte Zielplatte '
                 'oder schalte den Datenumzug aus. Die Installation wurde vor der Partitionierung angehalten, '
                 'damit keine Daten verloren gehen. Nach dem Umzug kann das alte System später entfernt werden.')
-    return ('Windows data migration needs "Install alongside"',
-            'Data migration only works while Windows stays on the disk: choose "Install alongside" or switch '
+    return ('Protect Windows migration source',
+            'Data migration only works while Windows stays on the disk: choose "Install alongside" or a verified separate target disk, or switch '
             'the migration off. Installation stopped before partitioning so that no data is lost. '
             'After migration the old system can be removed later.')

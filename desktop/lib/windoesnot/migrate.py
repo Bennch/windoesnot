@@ -72,7 +72,18 @@ def mount_readonly(device, mountpoint):
         if result.returncode == 0:
             return
         errors.append(result.stderr.strip())
-    raise RuntimeError('NTFS read-only mount failed; Windows Fast Startup or hibernation may be active. ' + ' | '.join(errors))
+    reason = ('Windows Fast Startup or hibernation may be active. '
+              if ntfs_needs_recovery(device) else 'Check the NTFS device and mount error. ')
+    raise RuntimeError('NTFS read-only mount failed; ' + reason + ' | '.join(errors))
+
+
+def ntfs_needs_recovery(device):
+    """Probe the volume before mounting; 14 is hibernated, 15 is unclean."""
+    try:
+        result = command(['ntfs-3g.probe', '--readwrite', device])
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode in (14, 15)
 
 
 def is_legacy_junction(path):
@@ -137,7 +148,7 @@ def plain_path(root, relative):
     return True
 
 
-def scan_tree(root, device='fixture', filesystem='ntfs', locale='en'):
+def scan_tree(root, device='fixture', filesystem='ntfs', locale='en', ntfs_unclean=False):
     root = Path(root)
     profiles = []
     root_warnings = []
@@ -207,7 +218,7 @@ def scan_tree(root, device='fixture', filesystem='ntfs', locale='en'):
                 if browsers:
                     warnings.append('chromium_passwords_windows_export_only')
                 profiles.append({'name': profile.name, 'items': items, 'warnings': sorted(set(warnings)), 'browsers': browsers})
-    if hibernation_pending(root / 'hiberfil.sys'):
+    if ntfs_unclean:
         root_warnings.append('hibernation_possible')
     return {'schema': SCHEMA, 'device': device, 'filesystem': filesystem, 'locale': locale, 'profiles': profiles,
             'handoff': {'windows_version': handoff['windows_version'], 'locale': handoff['locale'], 'wlan_exports': handoff['wlan_exports'],
@@ -229,9 +240,10 @@ def scan_device(device, locale='en', secret=None):
             if candidate['filesystem'] == 'bitlocker':
                 mapper = 'windoesnot_migrate_' + str(os.getpid())
                 source = unlock_bitlocker(device, secret, mapper)
+            ntfs_unclean = ntfs_needs_recovery(source)
             mount_readonly(source, temp)
             mounted = True
-            return scan_tree(temp, device, candidate['filesystem'], locale)
+            return scan_tree(temp, device, candidate['filesystem'], locale, ntfs_unclean=ntfs_unclean)
         finally:
             if mounted:
                 command(['umount', temp])
@@ -507,22 +519,6 @@ def _valid_item(root, profile, item):
         if warning_flags(current):
             raise ValueError('Source path has a link or reparse point')
     return path
-
-
-def hibernation_pending(hiberfil):
-    """True if hiberfil.sys holds a saved session (hibernation or Fast Startup), so Windows files may be stale.
-
-    Windows 7 keeps a hiberfil.sys on most PCs; its header is 'wake' or zeroes after a normal start, 'hibr'/'HIBR'/'RSTR'
-    while a session is saved. An empty or unreadable file counts as pending (be careful rather than wrong).
-    """
-    try:
-        if not hiberfil.exists():
-            return False
-        with hiberfil.open('rb') as stream:
-            magic = stream.read(4)
-    except OSError:
-        return True
-    return magic.lower() in (b'', b'hibr', b'rstr') or (len(magic) < 4)
 
 
 def profile_folder_name(name):

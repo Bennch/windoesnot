@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -281,7 +282,7 @@ def scan_home(root, home, user, progress=None):
     for entry in top:
         name = entry.name
         full = Path(entry.path)
-        if name.startswith('.') or under(full, claimed) or entry.is_symlink() and not entry.is_dir():
+        if name.startswith('.') or under(full, claimed) or entry.is_symlink():
             continue
         if not entry.is_dir(follow_symlinks=False):
             # Loose files in the home: collected below.
@@ -300,7 +301,7 @@ def scan_home(root, home, user, progress=None):
         claimed.append(str(full))
     loose = []
     for entry in top:
-        if entry.is_file(follow_symlinks=False) and not entry.name.startswith('.') and not under(entry.path, claimed):
+        if (entry.is_file(follow_symlinks=False) or entry.is_symlink()) and not entry.name.startswith('.') and not under(entry.path, claimed):
             loose.append(entry.name)
     if loose:
         size = sum(os.lstat(base / n).st_size for n in loose)
@@ -398,6 +399,56 @@ def selected_bytes(manifest):
     return sum(f['bytes'] for f in manifest['findings'] if f.get('selected'))
 
 
+def safe_home_parent(home, rel):
+    """Reject destination ancestors that would redirect a home-relative write."""
+    if Path(rel).is_absolute() or '..' in Path(rel).parts:
+        raise ValueError('Unsafe home path: ' + str(rel))
+    if home.is_symlink() or not home.is_dir() or home.resolve() != home.absolute():
+        raise ValueError('Unsafe target home')
+    current = home
+    for part in Path(rel).parts[:-1]:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError('Symlink in target directory: ' + str(current))
+    return home / rel
+
+
+def backup_shell_settings(home, paths, source_user):
+    """Keep the new system's existing shell files in the installer's archive layout."""
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', source_user) or source_user in ('.', '..'):
+        raise ValueError('Invalid source user')
+    archive = 'Umzug-' + source_user + '/original'
+    safe_home_parent(home, archive + '/placeholder')
+    owner = home.stat()
+    def own(path):
+        info = path.lstat()
+        if (info.st_uid, info.st_gid) != (owner.st_uid, owner.st_gid):
+            os.lchown(path, owner.st_uid, owner.st_gid)
+    for rel in paths:
+        target = safe_home_parent(home, rel)
+        if not (target.exists() or target.is_symlink()):
+            continue
+        saved = safe_home_parent(home, archive + '/' + rel)
+        if saved.exists() or saved.is_symlink():
+            continue  # Preserve the first original across retries.
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        parent = saved.parent
+        while parent != home:
+            own(parent)
+            parent = parent.parent
+        if target.is_symlink():
+            os.symlink(os.readlink(target), saved)
+        elif target.is_dir():
+            shutil.copytree(target, saved, symlinks=True)
+            for base, dirs, files in os.walk(saved, followlinks=False):
+                for name in dirs + files:
+                    own(Path(base) / name)
+                own(Path(base))
+        else:
+            shutil.copy2(target, saved)
+        own(saved)
+
+
 def copy(manifest, target_home, target_root='/', progress=None):
     """Copy every selected finding. Home findings go to target_home, absolute ones to the same path below target_root."""
     root = Path(manifest['source_root'])
@@ -426,6 +477,10 @@ def copy(manifest, target_home, target_root='/', progress=None):
                 destination.mkdir(parents=True, exist_ok=True)
                 calls.append((['rsync', '-aHAXS', '--numeric-ids', '--no-specials', '--no-devices', '--', str(source) + '/', str(destination) + '/'], None))
         else:
+            for rel in item['paths']:
+                safe_home_parent(target_home, rel)
+            if item['id'] == 'shell':
+                backup_shell_settings(target_home, item['paths'], user['name'])
             # One call for every path of the finding: only inside one rsync run are hard links kept together.
             nested = [p for p in unselected_paths if any(p.startswith(rel + '/') for rel in item['paths'])]
             args = ['rsync', '-aHAXS', '--numeric-ids', '--no-specials', '--no-devices', '--relative']
@@ -564,6 +619,11 @@ def import_package(package, target_home, target_root='/', uid=None, gid=None, on
             progress({'event': 'finding', 'id': item['id'], 'bytes': item['bytes']})
         target = Path(target_root) if item['kind'] == 'absolute' else Path(target_home)
         target.mkdir(parents=True, exist_ok=True)
+        if item['kind'] == 'home':
+            for rel in item['paths']:
+                safe_home_parent(target, rel)
+            if item['id'] == 'shell':
+                backup_shell_settings(target, item['paths'], old['name'])
         result = subprocess.run(tar_base(['--extract', '--preserve-permissions', '--file', str(package / item['archive']), '-C', str(target)]), capture_output=True)
         if result.returncode:
             problems.append({'id': item['id'], 'error': result.stderr.decode(errors='replace')[-300:]})

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Importer fixes from the Windows 7 VM run: several accounts never collide, hibernation hint only for a saved session."""
+"""Importer fixes from the Windows 7 VM run: several accounts never collide."""
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -38,9 +38,4 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (home / 'Dokumente' / name / 'hello.txt').read_bytes() == (root / 'Users' / name / 'Documents/hello.txt').read_bytes()
     # A retry reuses identical data and reports no error.
     assert not m.copy_manifest(manifest, home, source_root=root)['errors']
-    for name, data, pending in (('hibr', b'hibr', True), ('HIBR', b'HIBR' + bytes(100), True), ('wake', b'wake' + bytes(100), False),
-                                ('zero', bytes(100), False), ('empty', b'', True), ('RSTR', b'RSTR', True)):
-        f = Path(tmp) / ('hiberfil-' + name); f.write_bytes(data)
-        assert m.hibernation_pending(f) == pending, name
-    assert m.hibernation_pending(Path(tmp) / 'missing') is False
 print('multi-profile migration OK')

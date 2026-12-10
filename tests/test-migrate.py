@@ -30,7 +30,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert manifest['profiles'][0]['items'][0]['bytes'] == 5
     assert any(item['kind'] == 'Firefox' for item in manifest['profiles'][0]['items'])
     assert 'onedrive_files_may_be_online_only' in manifest['profiles'][0]['warnings']
-    assert 'hibernation_possible' in manifest['warnings']
+    assert 'hibernation_possible' not in manifest['warnings']  # hiberfil alone is no NTFS state proof
+    assert 'hibernation_possible' in m.scan_tree(root, '/dev/test', ntfs_unclean=True)['warnings']
+    for code, pending in ((0, False), (14, True), (15, True), (13, False), (16, False)):
+        with patch.object(m, 'command', return_value=Mock(returncode=code)) as probe:
+            assert m.ntfs_needs_recovery('/dev/test') is pending
+            probe.assert_called_once_with(['ntfs-3g.probe', '--readwrite', '/dev/test'])
+    with patch.object(m, 'partitions', return_value=[{'device': '/dev/test', 'filesystem': 'ntfs'}]), patch.object(m, 'mount_readonly'), patch.object(m, 'command', return_value=Mock(returncode=15, stderr='')) as commands, patch.object(m, 'scan_tree', return_value={'warnings': []}) as scan:
+        m.scan_device('/dev/test')
+        assert scan.call_args.kwargs['ntfs_unclean'] is True
+        assert commands.call_args_list[0].args[0] == ['ntfs-3g.probe', '--readwrite', '/dev/test']
     assert m.copy_manifest(manifest, home, source_root=root, dry_run=True)['bytes'] == 5
     m.copy_manifest(manifest, home, source_root=root)
     assert (home / 'Bilder/photo.txt').read_bytes() == b'photo'
@@ -101,6 +110,12 @@ with tempfile.TemporaryDirectory() as tmp:
             assert crypt.call_args.kwargs['input'] == recovery + '\n'
             assert mounted_ok.call_args.args[0].startswith('/dev/mapper/')
     with patch.object(m, 'command', return_value=Mock(returncode=1, stderr='Windows is hibernated')):
+        try: m.mount_readonly('/dev/test', Path(tmp) / 'mount')
+        except RuntimeError as error: assert 'Fast Startup' not in str(error)
+        else: raise AssertionError('hibernation mount failure accepted')
+    def hibernated_mount(argv, **kwargs):
+        return Mock(returncode=14 if argv[0] == 'ntfs-3g.probe' else 1, stderr='hibernated')
+    with patch.object(m, 'command', side_effect=hibernated_mount):
         try: m.mount_readonly('/dev/test', Path(tmp) / 'mount')
         except RuntimeError as error: assert 'Fast Startup or hibernation' in str(error)
         else: raise AssertionError('hibernation mount failure accepted')

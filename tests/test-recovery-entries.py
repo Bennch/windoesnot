@@ -43,7 +43,8 @@ assert added.endswith('/WinDoesNot Recovery\n    protocol: efi\n    path: boot()
 assert r.limine_apply(added, EN) == added
 assert r.limine_apply(added, DE).count('cachyos-recovery.efi') == 1  # language change renames, no duplicate
 
-def ids():
+def ids(mount):
+    assert mount == '/boot'
     return 'ABCD-1234', 'ab12-34'
 
 def tree(directory, image=True):
@@ -51,6 +52,12 @@ def tree(directory, image=True):
     if image:
         (root / r.IMAGE).parent.mkdir(parents=True)
         (root / r.IMAGE).touch()
+        deployed = root / 'boot' / r.UKI.lstrip('/')
+        deployed.parent.mkdir(parents=True, exist_ok=True)
+        deployed.touch()
+        addon = root / 'boot/EFI/Linux/cachyos-recovery.efi.extra.d/root.addon.efi'
+        addon.parent.mkdir(parents=True, exist_ok=True)
+        addon.touch()
     (root / 'boot/EFI/refind').mkdir(parents=True)
     (root / 'boot/EFI/refind/refind.conf').write_text('timeout 20\n')
     (root / 'boot/limine.conf').write_text('timeout: 5\n/+WinDoesNot\n')
@@ -84,7 +91,7 @@ with tempfile.TemporaryDirectory(prefix='wdn-recovery-entries-') as tmp:
     assert 'volume ab12-34' in (root / 'boot/EFI/refind' / r.REFIND_FILE).read_text()
     # Failures never raise: unknown ESP UUID, unreadable config.
     (root / r.GRUB_SCRIPT).unlink()
-    assert r.configure('grub', 'efi', root, None, lambda: (None, None)) == []
+    assert r.configure('grub', 'efi', root, None, lambda mount: (None, None)) == []
     (root / 'boot/limine.conf').unlink()
     assert r.configure('limine', 'efi', root, None, ids) == []
 
@@ -106,15 +113,24 @@ with patch.object(r.subprocess, 'run') as run:
     assert r.esp_ids() == ('ABCD-1234', 'ab12-34') and run.call_args.kwargs['timeout'] == 30
     run.return_value.stdout = ''
     assert r.esp_ids() == (None, None)
-# Separate /boot next to a small ESP: the ESP (mounted at /boot/efi) holds the recovery image.
-with patch.object(r.subprocess, 'run') as run, patch.object(r.os.path, 'ismount', return_value=True):
-    run.return_value.stdout = 'ABCD-1234 ab12-34\n'
-    r.esp_ids()
-    assert run.call_args.args[0][-1] == '/boot/efi'
-with patch.object(r.subprocess, 'run') as run, patch.object(r.os.path, 'ismount', return_value=False):
+# The image is on /boot even when an existing ESP is mounted at /boot/efi.
+with patch.object(r.subprocess, 'run') as run:
     run.return_value.stdout = 'ABCD-1234 ab12-34\n'
     r.esp_ids()
     assert run.call_args.args[0][-1] == '/boot'
+with tempfile.TemporaryDirectory(prefix='wdn-recovery-split-') as tmp:
+    root = tree(tmp)
+    foreign = root / 'boot/efi/EFI/Linux'; foreign.mkdir(parents=True)
+    (foreign / 'foreign.efi').write_text('keep')
+    called = []
+    def split_ids(mount):
+        called.append(mount)
+        return 'BOOT-1234', 'boot-partuuid'
+    assert r.configure('grub', 'efi', root, 'de', split_ids)
+    assert called == ['/boot']
+    script = (root / r.GRUB_SCRIPT).read_text()
+    assert 'BOOT-1234' in script and '[ -f /boot/EFI/Linux/cachyos-recovery.efi ]' in script
+    assert (foreign / 'foreign.efi').read_text() == 'keep'
 assert r.sdboot_loader_conf('default @saved\ntimeout 5\n') == 'default linux-cachyos*\ntimeout 5\n'
 assert r.sdboot_loader_conf('timeout 5\n') == 'default linux-cachyos*\ntimeout 5\n'          # no default at all
 assert r.sdboot_loader_conf('default windoesnot-custom.conf\ntimeout 5\n') == 'default windoesnot-custom.conf\ntimeout 5\n'  # a chosen default stays

@@ -227,6 +227,7 @@ def main():
     stage_controller(pins['windoesnot-controller'], payload / 'windoesnot-controller-build')
     stage_winmode(payload / 'windoesnot-winmode-build')
     shutil.copytree(args.sources_root/'cachyos-calamares',payload/'vendor/calamares',ignore=shutil.ignore_patterns('.git','__pycache__','build'))
+    subprocess.run([sys.executable, str(ROOT/'tools/patch-calamares-bootloader.py'), str(payload/'vendor/calamares')], check=True)
     # Keep the upstream checkout untouched; add our modules only to the generated build copy.
     shutil.copytree(ROOT / 'iso/modules', payload / 'vendor/calamares/src/modules', dirs_exist_ok=True)
     shutil.copy2(args.source_manifest, payload / 'sources.json')

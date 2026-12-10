@@ -17,6 +17,25 @@ with patch.dict(sys.modules, {'libcalamares': fake}):
     guard = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(guard)
     assert guard.run() is None
+    # A complete Calamares plan may authorize a live source on a second disk.
+    # Block ancestry itself is covered with synthetic sysfs in test-migrate-block-identity.py.
+    values['partitionChoices'] = {'install': 'erase'}
+    values['windoesnotMigrateManifest'] = json.dumps({'device': '/dev/source1', 'profiles': [{'items': [{'selected': True}]}]})
+    values['windoesnotPartitionDevicePlan'] = {'schema': 1, 'bootTargetKnown': True,
+                                               'writableTargets': ['/dev/target']}
+    with patch.object(guard.block_identity, 'disjoint_backing', side_effect=lambda source, targets: source == '/dev/source1' and targets == ['/dev/target']):
+        assert guard.run() is None
+        values['windoesnotPartitionDevicePlan']['writableTargets'] = ['/dev/source']
+        assert guard.run() is not None
+        values['windoesnotPartitionDevicePlan']['writableTargets'] = ['/dev/target']
+        values['windoesnotPartitionDevicePlan']['bootTargetKnown'] = False
+        assert guard.run() is not None
+        values['windoesnotPartitionDevicePlan']['bootTargetKnown'] = True
+        values['partitionChoices'] = {'install': 'alongside'}
+        assert guard.run() is None
+        values['windoesnotMigrateManifest'] = json.dumps({'device': '/dev/source1', 'profiles': [{'items': [{'selected': False}]}]})
+        values['partitionChoices'] = {'install': 'erase'}
+        assert guard.run() is None
     values['windoesnotMigrateManifest'] = json.dumps({'profiles': [{'items': [{'selected': False}]}], 'handoff': None})
     assert guard.run() is None
     for choice in ('erase', 'manual', 'replace', None):
@@ -47,6 +66,12 @@ with patch.dict(sys.modules, {'libcalamares': fake}):
         assert guard.run() is None, choice
         values['windoesnotMigrateManifest'] = json.dumps(linux_plan)
         assert 'Linux-Datenquelle' in guard.run()[0], choice
+    values['partitionChoices'] = {'install': 'erase'}
+    values['windoesnotPartitionDevicePlan'] = {'schema': 1, 'bootTargetKnown': True,
+                                               'writableTargets': ['/dev/target']}
+    values['windoesnotMigrateManifest'] = json.dumps(dict(linux_plan, device='/dev/source1'))
+    with patch.object(guard.block_identity, 'disjoint_backing', return_value=True):
+        assert guard.run() is None
     values['windoesnotMigrateManifest'] = json.dumps({'kind': 'linux', 'schema': 2, 'users': [], 'package': '/x'})
     assert guard.run() is not None
     values['partitionChoices'] = {'install': 'alongside'}

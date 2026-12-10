@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
     write(home / '.gnupg/pubring.kbx', 'G')
     write(home / '.gitconfig', '[user]\nname=a\n')
     write(home / '.config/Code/User/settings.json', '{}')
+    write(home / '.config/fish/config.fish', 'old fish')
     write(home / '.config/Code/Cache/blob', 'C' * 1000)
     write(home / '.config/unknownapp/cfg', 'u' * 5)
     write(home / '.config/chromium/Default/Login Data', 'chromium')
@@ -46,7 +47,12 @@ with tempfile.TemporaryDirectory() as tmp:
     write(home / 'Stuff/loose.txt', 'x')
     write(home / 'notes.txt', 'n')
     os.link(home / 'notes.txt', home / 'notes-link.txt')
+    os.symlink('missing.txt', home / 'broken-link')
+    os.symlink('Documents', home / 'folder-link')
+    escape = Path(tmp) / 'escape-target'
+    os.symlink(str(escape), home / 'absolute-link')
     write(home / '.bashrc', 'alias')
+    write(home / '.profile', 'old profile')
     write(old / 'opt/tool/bin', 'tool')
     f.IGNORED_BIG = 2000
     manifest = f.scan(old)
@@ -66,6 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # The editor's cache is never counted, the unknown app's settings land in the sweep.
     assert items['vscode']['bytes'] == 2
     assert items['sweep:.config']['paths'] == ['.config/unknownapp'], items['sweep:.config']['paths']
+    assert {'broken-link', 'folder-link', 'absolute-link'} <= set(items['loose-files']['paths'])
     # Sorted: personal first, within a group by importance.
     groups = [i['group'] for i in manifest['findings']]
     assert groups == sorted(groups, key=lambda g: [x[0] for x in f.GROUPS].index(g))
@@ -75,6 +82,9 @@ with tempfile.TemporaryDirectory() as tmp:
     items['firefox']['selected'] = False
     new_home, new_root = Path(tmp) / 'new/home/anna', Path(tmp) / 'new'
     new_home.mkdir(parents=True)
+    write(new_home / '.bashrc', 'new system bashrc')
+    write(new_home / '.profile', 'new system profile')
+    write(new_home / '.config/fish/config.fish', 'new system fish')
     result = f.copy(manifest, new_home, new_root)
     assert not result['problems'], result
     assert (new_home / 'Documents/letter.txt').read_text() == 'dear'
@@ -84,12 +94,41 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (new_home / '.local/share/Steam/userdata/1/save').exists() and not (new_home / '.local/share/Steam/steamapps').exists()
     assert (new_root / 'opt/tool/bin').read_text() == 'tool'
     assert (new_home / 'notes.txt').exists() and (new_home / '.bashrc').exists()
+    assert (new_home / '.bashrc').read_text() == 'alias'
+    assert (new_home / 'Umzug-anna/original/.bashrc').read_text() == 'new system bashrc'
+    assert (new_home / 'Umzug-anna/original/.profile').read_text() == 'new system profile'
+    assert (new_home / '.config/fish/config.fish').read_text() == 'old fish'
+    assert (new_home / 'Umzug-anna/original/.config/fish/config.fish').read_text() == 'new system fish'
+    for name, link in [('broken-link', 'missing.txt'), ('folder-link', 'Documents'), ('absolute-link', str(escape))]:
+        assert (new_home / name).is_symlink() and os.readlink(new_home / name) == link
+    assert not escape.exists()
+    result = f.copy(manifest, new_home, new_root)
+    assert not result['problems'] and (new_home / 'Umzug-anna/original/.bashrc').read_text() == 'new system bashrc'
     assert (new_home / 'notes.txt').stat().st_ino == (new_home / 'notes-link.txt').stat().st_ino, 'hard links inside a finding are kept'
     # A forged manifest cannot escape.
     items['ssh']['paths'] = ['../../etc']
     try:
         f.copy(manifest, new_home, new_root)
         raise AssertionError('traversal accepted')
+    except ValueError:
+        pass
+    items['ssh']['paths'] = ['.ssh']
+    outside = Path(tmp) / 'outside'
+    outside.mkdir()
+    (new_home / '.config/fish/config.fish').unlink()
+    (new_home / '.config/fish').rmdir()
+    os.symlink(outside, new_home / '.config/fish')
+    items['shell']['paths'] = ['.config/fish/config.fish']
+    try:
+        f.copy(manifest, new_home, new_root)
+        raise AssertionError('target symlink traversal accepted')
+    except ValueError:
+        assert not (outside / 'config.fish').exists()
+    linked_parent = Path(tmp) / 'linked-parent'
+    os.symlink(new_home.parent, linked_parent)
+    try:
+        f.safe_home_parent(linked_parent / 'anna', '.bashrc')
+        raise AssertionError('target home with symlink ancestor accepted')
     except ValueError:
         pass
 print('PASS finder')

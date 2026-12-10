@@ -27,6 +27,10 @@ with tempfile.TemporaryDirectory() as tmp:
     write(home / 'Documents/letter.txt', 'dear')
     os.link(home / 'Documents/letter.txt', home / 'Documents/hardlink.txt')
     os.symlink('letter.txt', home / 'Documents/link')
+    os.symlink('absent', home / 'broken-link')
+    escape = Path(tmp) / 'escape-target'
+    os.symlink(str(escape), home / 'absolute-link')
+    write(home / '.bashrc', 'old bashrc')
     write(home / 'Documents/with space ü.txt', 'u')
     write(home / '.cache/blob', 'c' * 500)
     (home / 'Projects/app').mkdir(parents=True)
@@ -50,12 +54,18 @@ with tempfile.TemporaryDirectory() as tmp:
     # Restore
     new_home, new_root = Path(tmp) / 'new/home/anna', Path(tmp) / 'new'
     new_home.mkdir(parents=True)
+    write(new_home / '.bashrc', 'new system bashrc')
     done = f.import_package(package, new_home, new_root, os.getuid(), os.getgid())
     assert not done['problems'] and 'ssh' in done['copied']
     assert (new_home / '.ssh/id_ed25519').read_text() == 'PRIVATE'
     assert (new_home / '.ssh').stat().st_mode & 0o777 == 0o700 and (new_home / '.ssh/id_ed25519').stat().st_mode & 0o777 == 0o600
     assert (new_home / 'Documents/with space ü.txt').read_text() == 'u' and (new_home / 'Documents/link').is_symlink()
     assert (new_home / 'Documents/hardlink.txt').stat().st_ino == (new_home / 'Documents/letter.txt').stat().st_ino
+    assert (new_home / 'broken-link').is_symlink() and os.readlink(new_home / 'broken-link') == 'absent'
+    assert (new_home / 'absolute-link').is_symlink() and os.readlink(new_home / 'absolute-link') == str(escape)
+    assert not escape.exists()
+    assert (new_home / '.bashrc').read_text() == 'old bashrc'
+    assert (new_home / 'Umzug-anna/original/.bashrc').read_text() == 'new system bashrc'
     assert (new_home / 'Projects/app/src/main.rs').exists() and not (new_home / 'Projects/app/node_modules').exists()
     assert not (new_home / '.cache').exists() and (new_root / 'opt/tool/bin').read_text() == 'tool'
     # A damaged archive is refused before anything is unpacked.
