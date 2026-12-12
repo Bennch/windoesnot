@@ -480,8 +480,9 @@ def main():
     (profile/'grub/grub.cfg').write_text(grub_recovery((profile/'grub/grub.cfg').read_text(), args.language))
     (profile/'syslinux/archiso_sys-linux.cfg').write_text(syslinux_recovery((profile/'syslinux/archiso_sys-linux.cfg').read_text(), args.language))
     efi_recovery(profile/'efiboot/loader/entries', args.language)
-    for directory,pattern in [('grub',r'^(\s*linux )(.*)$'),('syslinux',r'^(APPEND )(.*)$')]:
-        for menu in (profile/directory).glob('*.cfg'):
+    # The UEFI menu (systemd-boot entries) must be quiet too: real UEFI machines boot through it, not through GRUB.
+    for directory,pattern,files in [('grub',r'^(\s*linux )(.*)$','*.cfg'),('syslinux',r'^(APPEND )(.*)$','*.cfg'),('efiboot/loader/entries',r'^(options )(.*)$','*.conf')]:
+        for menu in (profile/directory).glob(files):
             menu.write_text(re.sub(pattern,lambda match:match.group(1)+quiet_commandline(match.group(2)),menu.read_text(),flags=re.M))
     report={'sources':pins,'store':store,'removed_packages':sorted(DROP),'added_packages':sorted((ROOT/'iso/packages-extra.txt').read_text().split()),'build_only_packages':sorted(BUILD_ONLY),'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'overlays':{},'boot_splash':{'kernel_parameters':KERNEL_PARAMS,'source_sha256':{str(path.relative_to(ROOT)):hashlib.sha256(path.read_bytes()).hexdigest() for path in [ROOT/'iso/boot_splash.py',*sorted((ROOT/'iso/boot-splash').iterdir())] if path.is_file()}}}
     for f in (payload/'iso/calamares').rglob('*'):

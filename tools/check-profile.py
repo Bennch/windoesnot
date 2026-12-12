@@ -168,6 +168,9 @@ pxe=(p/'syslinux/archiso_pxe-linux.cfg').read_text()
 assert ('WinDoesNot-Installationsmedium' if language=='de' else 'WinDoesNot install medium') in pxe
 efi=(p/'efiboot/loader/entries/02-archiso-linux-cachyos.conf').read_text()
 assert ('UEFI-Standard' if language=='de' else 'UEFI Default') in efi
+for entry in (p/'efiboot/loader/entries').glob('*.conf'):
+    if 'options ' in entry.read_text() and 'memtest' not in entry.name:
+        assert ' quiet ' in entry.read_text() and 'systemd.show_status=error' in entry.read_text(), f'UEFI entry not quiet: {entry.name}'
 assert 'DEFAULT wdn-offline' in (p/'syslinux/archiso_sys.cfg').read_text()
 assert grubmenu.count('windoesnot.recovery=1')==1 and bios.count('windoesnot.recovery=1')==1
 assert 'windoesnot.recovery=1' in (p/'efiboot/loader/entries/99-windoesnot-recovery.conf').read_text()
