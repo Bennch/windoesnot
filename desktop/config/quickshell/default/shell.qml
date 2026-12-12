@@ -2896,7 +2896,7 @@ PanelWindow {
 
                 Image {
                     anchors.centerIn: parent
-                    source: "image://icon/system-software-install"
+                    source: Qt.resolvedUrl("img/scalable/system-software-install.svg")  // our own bag, not whatever the icon theme calls this name
                     width: 28; height: 28
                     sourceSize.width: 28; sourceSize.height: 28
                     fillMode: Image.PreserveAspectFit

@@ -268,6 +268,10 @@ def main():
             notified_path.write_text(json.dumps({'schema_version': 1, 'notified': sorted(notified | {a['id'] for a in winapps})}) + '\n')
         notify(tr('Windows-Programme vorgemerkt', 'Windows programs noted'), ', '.join(map(name, winapps)) + tr(': Sie werden installiert, sobald du den Windows-Modus eingerichtet hast.', ': they are installed once you have set up Windows mode.'), args.dry_run)
         notified |= {a['id'] for a in winapps}
+    # An AUR app chosen in the installer cannot be found in the Store while its AUR switch is off (the default):
+    # turn it on, the Store still shows the review before anything is built.
+    if any(a['source'] == 'aur' for a in store_apps) and not args.dry_run and shutil.which('windoesnot-store'):
+        subprocess.run(['windoesnot-store', '--enable-aur'], capture_output=True, timeout=30, check=False)
     store_apps = [a for a in store_apps if a['id'] not in notified]   # tell the user once per app
     if store_apps:
         if not args.dry_run:

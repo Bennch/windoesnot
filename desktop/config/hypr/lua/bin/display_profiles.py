@@ -442,8 +442,13 @@ def reconcile(monitors=None, restart=True, startup=False):
                 profile = new_profile(monitors)
                 directory = store_new(profile, {'monitors': {}})
                 restore(directory, profile)
-                announce_new_setup(profile)
-                outcome = 'new'
+                if profiles:
+                    announce_new_setup(profile)
+                    outcome = 'new'
+                else:
+                    # The very first setup of a fresh installation is not a "new monitor": no note, no Settings window
+                    # (it would push the welcome window out of the way).
+                    outcome = 'adopt'
         finally:
             if restart:
                 reload_compositor()
