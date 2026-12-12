@@ -1714,7 +1714,7 @@ FloatingWindow {
             // Sidebar entries: the same short accent stroke as in Settings, inside the highlighted box (selected and hovered).
             "placessidebar row:hover,\\n" +
             ".navigation-sidebar row:hover {\\n" +
-            "  background-color: alpha(" + accent + ", 0.08);\\n" +
+            "  background-color: alpha(currentColor, 0.07);\\n" +
             "  background-image: linear-gradient(alpha(" + accent + ", 0.55), alpha(" + accent + ", 0.55));\\n" +
             "  background-size: 3px 55%;\\n" +
             "  background-position: 7px 50%;\\n" +
@@ -1722,7 +1722,7 @@ FloatingWindow {
             "}\\n" +
             "placessidebar row:selected,\\n" +
             ".navigation-sidebar row:selected {\\n" +
-            "  background-color: alpha(" + accent + ", 0.14);\\n" +
+            "  background-color: alpha(currentColor, 0.11);\\n" +
             "  background-image: linear-gradient(" + accent + ", " + accent + ");\\n" +
             "  background-size: 3px 60%;\\n" +
             "  background-position: 7px 50%;\\n" +
