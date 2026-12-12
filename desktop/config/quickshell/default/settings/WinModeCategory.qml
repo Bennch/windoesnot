@@ -28,6 +28,7 @@ Column {
     property bool confirmRemove: false
     property bool termsOk: false
     property string ownIso: ""
+    property string replaceId: ""
     readonly property string state: st.state || "not_setup"
     readonly property bool busyState: state === "setting_up" || state === "starting"
     readonly property bool ready: state !== "not_setup" && state !== "setting_up"
@@ -323,6 +324,30 @@ Column {
             Column {
                 width: parent.width
                 Row2 {
+                    id: perfRow
+                    // Three steps worked out from this computer's memory (never more than half of it).
+                    readonly property int hostGb: page.st.host_ram_gb || 8
+                    readonly property var steps: [4, Math.max(4, Math.min(16, Math.floor(hostGb / 4))), Math.max(4, Math.min(32, Math.floor(hostGb / 2)))]
+                    title: page.tr("resources.perf")
+                    desc: page.tr("resources.perfDesc")
+                    Row {
+                        spacing: 8
+                        Repeater {
+                            model: ["economy", "balanced", "power"]
+                            delegate: Tools.SystemToolsButton {
+                                required property string modelData
+                                required property int index
+                                settingsMenu: page.settingsMenu
+                                primary: (page.st.ram_gb || 4) === perfRow.steps[index]
+                                enabled: page.state === "stopped"
+                                text: page.tr("resources." + modelData) + " · " + perfRow.steps[index] + " GB"
+                                onClicked: page.run(["set", "ram_gb", String(perfRow.steps[index])])
+                            }
+                        }
+                    }
+                }
+                Divider {}
+                Row2 {
                     title: page.tr("resources.ram") + ": " + (page.st.ram_gb || 4) + " GB"
                     desc: page.tr("resources.hostRam").replace("%1", page.st.host_ram_gb || 0)
                     Row {
@@ -371,7 +396,10 @@ Column {
                             Column {
                                 x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 200; spacing: 2
                                 Text { width: parent.width; text: modelData.label; elide: Text.ElideRight; font.pixelSize: UiI.UiScale.px(14); color: page.textColor }
-                                Text { width: parent.width; text: modelData.path; elide: Text.ElideMiddle; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+                                Text { width: parent.width; text: modelData.path; elide: Text.ElideMiddle; font.pixelSize: UiI.UiScale.px(11)
+                                       color: modelData.custom === true ? page.accent : page.mutedColor; font.underline: modelData.custom === true && pathArea.containsMouse
+                                       MouseArea { id: pathArea; anchors.fill: parent; enabled: modelData.custom === true; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                   onClicked: { page.replaceId = modelData.id; page.settingsMenu.fileDialogOpen = true; folderPick.open() } } }
                             }
                             Row {
                                 anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; spacing: 12
@@ -386,7 +414,7 @@ Column {
                 Divider {}
                 Row2 {
                     title: page.tr("folders.add"); desc: page.tr("folders.addDesc")
-                    Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: page.tr("folders.choose"); onClicked: pickFolderProc.running = true }
+                    Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: page.tr("folders.choose"); onClicked: { page.replaceId = ""; page.settingsMenu.fileDialogOpen = true; folderPick.open() } }
                 }
             }
         }
@@ -446,5 +474,19 @@ Column {
                 }
             }
         }
+    }
+
+    Dialogs.FolderDialog {
+        id: folderPick
+        title: page.tr("folders.choose")
+        onAccepted: {
+            page.settingsMenu.fileDialogOpen = false
+            var path = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+            if (page.replaceId !== "") {
+                actProc.command = ["sh", "-c", "windoesnot-winmode folder-remove \"$1\"; windoesnot-winmode folder-add \"$2\"", "sh", page.replaceId, path]
+                actProc.running = true
+            } else page.run(["folder-add", path])
+        }
+        onRejected: page.settingsMenu.fileDialogOpen = false
     }
 }
