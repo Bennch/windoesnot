@@ -515,6 +515,13 @@ PanelWindow {
                     function windowIcon(appClass) {
                         // System dialogs without a desktop entry
                         if (appClass.toLowerCase() === "polkit-gnome-authentication-agent-1") return "system-lock-screen"
+                        // Windows mode apps: the class Windows reports is the desktop file's
+                        // StartupWMClass, so ask the entries first (IconMap would guess).
+                        if (appClass.indexOf("!") >= 0 || appClass.indexOf("windows.") === 0 || appClass === "MSEdge") {
+                            var winEntry = DesktopEntries.heuristicLookup(appClass)
+                            if (winEntry && winEntry.icon) return winEntry.icon
+                            return "windoesnot-windows-app"
+                        }
                         var mapped = IconMap.smartFix(appClass)
                         if (mapped !== appClass && mapped !== appClass.toLowerCase()) return mapped
                         var entry = appClass.length > 0 ? DesktopEntries.heuristicLookup(appClass) : null
