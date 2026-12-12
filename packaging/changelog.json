@@ -2,6 +2,31 @@
   "comment": "WinDoesNot changes per desktop package release, newest first. Shown in Settings > Updates; entries marked unreleased are never offered as an update.",
   "releases": [
     {
+      "version": "0.2.0",
+      "date": "2026-12-12",
+      "unreleased": true,
+      "de": [
+        "Adaptives Glas: Panels öffnen sofort mit dem zuletzt gemessenen Wert und blenden langsam über; ein Totband ignoriert Messrauschen, alle Panels teilen einen Hintergrundwert, im Lite-Modus gibt es kein Überblenden. Schalter unter Einstellungen > Aussehen.",
+        "Lesbarkeit: Die Deckkraft folgt dem Hintergrund jetzt auch in Suche, Startmenü, Taskleistenmenüs, Tray, Power-Menü, Audio, Netzwerk, Bluetooth, Akku und Grafik.",
+        "Das Kontextmenü auf dem Desktop hat den Glas-Blur wie die anderen Fenster. Auf schmalen Monitoren hält die Taskleiste einen Abstand zum Tray.",
+        "Erster Login: Es erscheint nur noch eine Taskleiste (früher konnten zwei übereinander liegen).",
+        "Installer und Umzug: Eine fremde EFI-Datei BOOTX64.EFI bleibt erhalten, eine getrennte Zielplatte ist erlaubt, das Wiederherstellungsabbild liegt auf einer eigenen /boot mit Vorabprüfung, der Ruhezustand-Hinweis erscheint nur, wenn NTFS ihn meldet, der Finder behält lose Symlinks und sichert Shell-Dateien unter Umzug-<Benutzer>/original.",
+        "Installation neben einer kleinen Windows-/Linux-ESP: eigene FAT-/boot, ESP unter /boot/efi; ntfsprogs im Image, damit NTFS verkleinert werden kann.",
+        "Kernel: keine doppelten Kernelparameter mehr, deutsche Fehlertexte; Controller-Dienste sind bei der Erstinstallation aktiv.",
+        "Windows-Modus (Vorschau): verbindet sich neu, wenn Windows nach dem Wiederverbinden kein vollständiges Hallo schickt (bis zu viermal); Fensteranzahl ohne Windows-eigene Shell-Fenster; beim Herunterfahren ohne Dialog wird Windows gespeichert statt weiterzulaufen; App-Fenster schweben in ihrer eigenen Größe und werden von Windows selbst verschoben (Titelleiste von Windows, kein doppelter Balken)."
+      ],
+      "en": [
+        "Adaptive glass: panels open at the opacity they measured last and fade slowly; a dead band ignores measuring noise, all panels share one backdrop value, Lite Mode switches without a fade. Switch in Settings > Appearance.",
+        "Readability: opacity follows the backdrop now also in search, start menu, taskbar menus, tray, power menu, audio, network, Bluetooth, battery and graphics.",
+        "The desktop context menu has the glass blur like the other windows. On narrow monitors the taskbar keeps a gap to the tray.",
+        "First login: only one taskbar appears (two could lie on top of each other before).",
+        "Installer and move: a foreign EFI file BOOTX64.EFI is kept, a separate target disk is allowed, the recovery image goes to its own /boot with a preflight check, the hibernation hint only appears when NTFS reports it, Finder keeps loose symlinks and backs up shell files under Umzug-<user>/original.",
+        "Install alongside a small Windows/Linux ESP: own FAT /boot, ESP at /boot/efi; ntfsprogs in the image so NTFS can be shrunk.",
+        "Kernel: no repeated kernel parameters, German error texts; controller services are enabled on first install.",
+        "Windows mode (preview): reconnects when Windows sends no complete hello after a reconnect (up to four times); window count leaves out Windows' own shell windows; shutdown without a dialog saves Windows instead of leaving it running; app windows float at their own size and Windows moves them itself (Windows' own title bar, no double bar)."
+      ]
+    },
+    {
       "version": "0.1.0-35",
       "date": "2026-12-07",
       "de": [

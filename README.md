@@ -20,9 +20,11 @@ built on [CachyOS](https://cachyos.org), [Hyprland](https://hypr.land) and
 
 </div>
 
-> [!WARNING]
-> **Version 0.1.0-33.** [Download the ISO](https://windoesnot.me/en/download/).
+> [!NOTE]
+> **Version 0.2.0.** [Download the ISO](https://windoesnot.me/en/download/).
+> Stable in daily use, but not 1.0 yet: make a backup before you install.
 > Tested in UEFI virtual machines and on a 2010 laptop (BIOS boot). Secure Boot and AMD graphics are not tested yet.
+> Windows mode is still a preview and hidden by default.
 
 ## What it is
 
@@ -148,7 +150,7 @@ and are applied when the profile is generated.
 
 ## Contributing
 
-Want to try the preview? [Start with the short testing guide](CONTRIBUTING.md),
+Want to help test? [Start with the short testing guide](CONTRIBUTING.md),
 [share your hardware result](https://github.com/Bennch/windoesnot/issues/new?template=hardware_test.yml)
 or [report a bug](https://github.com/Bennch/windoesnot/issues/new?template=bug_report.yml).
 English and German are both welcome.
