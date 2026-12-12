@@ -19,6 +19,16 @@ from . import config
 
 PREFIX = "windows."
 
+# Hidden from Start until someone shows them in Settings: Edge and the Store
+# are what almost nobody wants a second copy of next to their own browser.
+DEFAULT_HIDDEN = ("microsoft-edge", "microsoft-store")
+
+
+def hidden_apps(settings):
+    """The ids kept out of Start: the person's own choice once they made one."""
+    chosen = settings.get("hidden_apps")
+    return set(chosen) if isinstance(chosen, list) else set(DEFAULT_HIDDEN)
+
 # What WinDoesNot knows about well-known programs that Windows' Start menu
 # does not say. The file types are the old builder's.
 WORD = ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword",
@@ -239,7 +249,7 @@ def write_all(guest_apps):
     os.makedirs(apps_dir, exist_ok=True)
     os.makedirs(icons_dir, exist_ok=True)
     settings = config.read_json(os.path.join(config.user_data_dir(), "visibility.json"), {}) or {}
-    hidden = set(settings.get("hidden_apps") or [])
+    hidden = hidden_apps(settings)
     registry = {}
     for raw in guest_apps:
         if not isinstance(raw, dict) or not raw.get("target"):

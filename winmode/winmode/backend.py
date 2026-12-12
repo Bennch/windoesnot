@@ -82,11 +82,11 @@ def status(enabled, host_facts):
 
 
 def apps():
-    hidden = set(_settings().get("hidden_apps") or [])
+    hidden = launchers.hidden_apps(_settings())
     registry = launchers.load_registry()
     return {"demo": False, "apps": [
         {"id": app_id, "name": app.get("name", app_id), "exe": app.get("target", ""),
-         "wm_class": launchers.PREFIX + app_id, "visible": app_id not in hidden}
+         "wm_class": launchers.wm_class(dict(app, id=app_id)), "visible": app_id not in hidden}
         for app_id, app in sorted(registry.items())]}
 
 
@@ -167,7 +167,7 @@ def run(argv, versions, enabled, host_facts):
         if app_id not in launchers.load_registry() or value not in ("on", "off"):
             raise BackendError("bad_app_or_value")
         settings = _settings()
-        hidden = set(settings.get("hidden_apps") or [])
+        hidden = launchers.hidden_apps(settings)
         (hidden.discard if value == "on" else hidden.add)(app_id)
         settings["hidden_apps"] = sorted(hidden)
         _save_settings(settings)
