@@ -76,7 +76,8 @@ def status(enabled, host_facts):
             "clipboard": bool(opts.get("clipboard")), "printers": bool(opts.get("printers")),
             "folders": _folders(opts.get("folders") or []), "network": "internet", "autosave": host.get("when_idle") != "keep",
             "lean": True, "open_windows": user.get("windows") or 0,
-            "setup": {"phase": setup.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0}
+            "setup": {"phase": setup.get("stage") or user.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0,
+                      "problem": (user.get("problem") or {}).get("text") or "", "paused": bool(user.get("paused"))}
             if state == "setting_up" else None, "error": error, **facts}
 
 

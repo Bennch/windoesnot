@@ -166,6 +166,12 @@ Column {
                         text: page.st.setup ? page.tr("phase." + page.st.setup.phase) + " · " + Math.round(page.st.setup.percent) + " %" : ""
                         font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor
                     }
+                    Text {
+                        visible: !!(page.st.setup && page.st.setup.problem)
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: page.st.setup && page.st.setup.problem ? page.st.setup.problem : ""
+                        font.pixelSize: UiI.UiScale.px(12); font.bold: true; color: "#e5484d"
+                    }
                 }
                 Flow {
                     width: parent.width; spacing: 8; topPadding: 8
