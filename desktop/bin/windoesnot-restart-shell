@@ -12,4 +12,4 @@ if ! [[ "$PRIMARY" =~ ^[A-Za-z0-9_.:-]+$ ]]; then
     PRIMARY=$(windoesnot-hyprctl workspaces -j 2>/dev/null | jq -r '.[] | select(.id == 1) | .monitor' 2>/dev/null)
 fi
 [[ "$PRIMARY" =~ ^[A-Za-z0-9_.:-]+$ ]] && export WINDOESNOT_PRIMARY_MONITOR="$PRIMARY"
-setsid bash -c 'sleep 0.2; killall quickshell >/dev/null 2>&1; sleep 0.4; QT_QPA_PLATFORMTHEME=gtk3 quickshell' >/dev/null 2>&1 </dev/null &
+setsid bash -c 'sleep 0.2; killall quickshell >/dev/null 2>&1; pkill -u "$(id -u)" -f "^/usr/bin/swaync-client --subscribe-waybar" >/dev/null 2>&1; sleep 0.4; QT_QPA_PLATFORMTHEME=gtk3 quickshell' >/dev/null 2>&1 </dev/null &
