@@ -179,8 +179,34 @@ def icon_png(ico_b64):
         return None
 
 
+def bundled_icon(app_id):
+    """An icon shipped with Windows mode for programs whose own icon cannot be
+    read out of Windows (Edge, Store apps): their own, else a generic window."""
+    for root in ("/usr/share/windoesnot/winmode/icons",
+                 os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "icons")):
+        for name in (app_id, "generic"):
+            try:
+                with open(os.path.join(root, name + ".png"), "rb") as f:
+                    return f.read()
+            except OSError:
+                pass
+    return None
+
+
 def _escape_exec(value):
     return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+# The window class Windows reports for a program's windows (RAIL "application
+# id"); FreeRDP uses it as the Wayland app_id and our own /wm-class loses.
+# Store apps report their AUMID, a few classic programs a fixed name.
+WINDOW_CLASSES = {"microsoft-edge": "MSEdge"}
+
+
+def wm_class(app):
+    """The app_id the taskbar sees for this app's windows, so it finds the
+    entry and its icon."""
+    return WINDOW_CLASSES.get(app["id"]) or app.get("aumid") or PREFIX + app["id"]
 
 
 def entry_text(app, icon_name, hidden=False):
@@ -191,7 +217,7 @@ def entry_text(app, icon_name, hidden=False):
         "Comment=Runs in Windows mode",
         f"Exec=windoesnot-winmode launch {_escape_exec(app['id'])} %F",
         "Icon=" + icon_name,
-        "StartupWMClass=" + PREFIX + app["id"],
+        "StartupWMClass=" + wm_class(app),
         "StartupNotify=true",
         "NoDisplay=" + ("true" if hidden else "false"),
         "Terminal=false",
@@ -222,7 +248,7 @@ def write_all(guest_apps):
         if app["id"] in registry:
             continue
         icon_name = "windoesnot-windows-app"
-        png = icon_png(raw.get("icon"))
+        png = icon_png(raw.get("icon")) or bundled_icon(app["id"])
         if png:
             with open(os.path.join(icons_dir, PREFIX + app["id"] + ".png"), "wb") as f:
                 f.write(png)

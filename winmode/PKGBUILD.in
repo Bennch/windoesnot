@@ -27,6 +27,7 @@ package() {
     install -Dm755 bin/winmoded "$pkgdir/usr/libexec/windoesnot/winmoded"
     install -d "$pkgdir/usr/share/windoesnot/winmode/templates" "$pkgdir/usr/share/windoesnot/winmode/guest" "$pkgdir/usr/share/windoesnot/compat"
     install -m644 data/templates/* "$pkgdir/usr/share/windoesnot/winmode/templates/"
+    install -Dm644 -t "$pkgdir/usr/share/windoesnot/winmode/icons" data/icons/*.png
     install -m644 data/compat/*.json "$pkgdir/usr/share/windoesnot/compat/"
     install -Dm644 data/mimeapps.list "$pkgdir/usr/share/windoesnot/winmode/mimeapps.list"
     install -m644 guest/*.ps1 "$pkgdir/usr/share/windoesnot/winmode/guest/"

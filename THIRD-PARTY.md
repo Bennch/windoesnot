@@ -11,6 +11,7 @@ The following bundled or adapted components keep their original licenses.
 | hyprdrag (modified) | `desktop/plugins/hyprdrag/` | [yz778/hyprdrag](https://github.com/yz778/hyprdrag) | MIT |
 | Win11 icon theme (dark) | `desktop/config/quickshell/default/img/Win11-dark/` | [yeyushengfan258/Win11-icon-theme](https://github.com/yeyushengfan258/Win11-icon-theme) | GPL-3.0 ([COPYING](desktop/config/quickshell/default/img/Win11-dark/COPYING)); partly based on [Yaru](https://github.com/ubuntu/yaru) |
 | Logos of Windows programs (installer list) | `iso/software/icons/win-*` | Papirus and Win11 icon themes, [Simple Icons](https://simpleicons.org) (CC0), Wikimedia Commons (WinSCP, Autodesk Fusion) | GPL-3.0 / CC0; the logos stay trademarks of their owners and only name the programs |
+| Windows mode fallback icons | `winmode/data/icons/` | Edge from the Win11 icon theme; generic window drawn for WinDoesNot | GPL-3.0 / own work; Edge stays a trademark of Microsoft |
 | SDDM login theme (modified) | `desktop/share/sddm/themes/windoesnot/` | [rccyx/thyx](https://github.com/rccyx/thyx) | MIT ([LICENSE](desktop/share/sddm/themes/windoesnot/LICENSE)) |
 | Cinder login video | `desktop/share/sddm/themes/windoesnot/backgrounds/cinder.mp4` (+ still frame) | [Graphicfresh Studio on Pexels](https://www.pexels.com/@graphicfresh-studio-2147859311/) | Pexels license |
 | Plus Jakarta Sans | `desktop/share/sddm/themes/windoesnot/fonts/` | Tokotype, via thyx | SIL OFL 1.1 ([OFL.txt](desktop/share/sddm/themes/windoesnot/fonts/OFL.txt)) |

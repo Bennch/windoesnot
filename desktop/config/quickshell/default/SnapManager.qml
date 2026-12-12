@@ -66,7 +66,7 @@ Item {
     // (tests/test-snap-own-bar-list.py checks it).
     readonly property var ownBarClasses: ["steam", "discord", "vesktop", "legcord", "webcord", "armcord", "zoom"]
     // Windows apps (RemoteApp windows, see the "windows-app-no-bar" rule) are matched by pattern, as Hyprland does it.
-    readonly property var ownBarPatterns: ["windows\\..*", ".+!App"]
+    readonly property var ownBarPatterns: ["windows\\..*", ".+!App", "MSEdge"]
     function hasOurBar(windowInfo) {
         var raw = windowInfo && windowInfo.class ? ("" + windowInfo.class) : ""
         if (ownBarClasses.indexOf(raw.toLowerCase()) >= 0)
