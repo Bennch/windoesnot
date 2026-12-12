@@ -87,7 +87,7 @@ ShellRoot {
                 // Apps chosen in the installer that are not in the image: shown while they are loaded or waiting
                 Rectangle {
                     id: pendingCard
-                    visible: welcome.pendingApps.length > 0
+                    visible: welcome.pendingApps.some(function(a) { return !a.done })   // gone once everything is in place
                     width: parent.width
                     implicitHeight: pendingColumn.implicitHeight + 32
                     radius: 12
