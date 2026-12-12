@@ -183,7 +183,7 @@ def main():
               f"ISO SHA256 (German): `{iso['de']['sha256']}`",
               f"Desktop commit: `{commit}`", "",
               *(["This build is for the testing channel only and may contain bugs.", ""] if args.channel == "testing" else []),
-              "This is a pre-release. Real-hardware coverage is still being collected; back up your data.", ""]
+              "Real-hardware coverage is still growing; back up your data before installing.", ""]
 
     names = ["LICENSE-NOTES.txt", "README.md"]
     names += [dot_name + suffix for suffix in (".md5", ".sha256", "")]
@@ -203,7 +203,7 @@ def main():
                  "[ ] Benni signs the update channel in his own terminal. Plan and publish the repository only after review.",
                  "[ ] Obtain approval, check the R2 prefix is empty, then upload small files before ISOs.",
                  "[ ] Update, build and check the website, then publish it after approval.",
-                 "[ ] Push the desktop commit and create the GitHub pre-release after approval. Attach checksums.",
+                 "[ ] Push the desktop commit and create the GitHub release after approval (no --prerelease from 0.2.0 on). Attach checksums.",
                  "[ ] Check public URLs and update channel in a VM. Clean superseded builds, out and vm scratch files per section 12.", ""]
     if args.apply:
         for lang in ("en", "de"):
