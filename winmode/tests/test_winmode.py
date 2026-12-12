@@ -559,6 +559,28 @@ class Reliability(unittest.TestCase):
         self.assertEqual(a.queue[0][2], "Notepad")
         self.assertEqual(done, [])
 
+    def test_the_idle_session_is_signed_out_only_when_nothing_is_about_to_connect(self):
+        from winmode import agent
+        a = self.bare_agent()
+        a.signing_out, a.after_sign_out = False, []
+        a.conn = type("Conn", (), {"running": False})()
+        a.desktop = type("Conn", (), {"running": False})()
+        asked = []
+        a.call = lambda method, args=None, signature=None, done=None, timeout=600: asked.append((method, done))
+        a.launches = {"notepad": {"t0": agent.time.monotonic()}}
+        a.sign_out_idle()
+        self.assertEqual(asked, [])
+        a.launches = {"paint": {"t0": agent.time.monotonic() - 300}}
+        a.sign_out_idle()
+        self.assertEqual([m for m, _ in asked], ["EndIdleSession"])
+        self.assertTrue(a.signing_out)
+        # A launch meanwhile waits for the sign-out, then connects.
+        went = []
+        a.after_sign_out.append(lambda: went.append(1))
+        asked[0][1]("signed out")
+        self.assertEqual(went, [1])
+        self.assertFalse(a.signing_out)
+
     def test_a_launch_in_a_live_session_goes_to_wild_guest(self):
         a = self.bare_agent()
         a.conn = type("Conn", (), {"running": True, "open": True})()

@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import signal
+import shutil
 import subprocess
 
 from gi.repository import Gio, GLib
@@ -218,6 +219,18 @@ class Connection:
         if os.path.exists(self.log_path):
             os.replace(self.log_path, self.log_path + ".1")
         log = open(self.log_path, "wb")
+        # The client's log, written to a file, reaches it in 4 KiB blocks:
+        # Agent.watch_rail then saw Windows' hello 15 to 45 s late. Line by
+        # line instead (stdbuf execs the client, the pid stays the same).
+        if shutil.which("stdbuf"):
+            cmd = ["stdbuf", "-oL", "-eL"] + list(cmd)
+        # SDL ends the client when its last window is closed (the close
+        # button of Hyprland's bar, the taskbar, a shortcut), before Windows
+        # has acted on the close the client sends: the app stayed open in
+        # Windows, out of sight, and the next connection to that session
+        # showed nothing. Without that, Windows closes the app and ends the
+        # connection itself once no app is left.
+        env = dict(os.environ if env is None else env, SDL_QUIT_ON_LAST_WINDOW_CLOSE="0")
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, env=env,
                                      start_new_session=True)
         log.close()

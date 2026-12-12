@@ -95,6 +95,7 @@ XML = """
     <method name="ActivationStart"><arg type="s" direction="out"/></method>
     <method name="ActivationCheck"><arg type="s" direction="out"/></method>
     <method name="ActivationEnd"><arg type="s" direction="out"/></method>
+    <method name="EndIdleSession"><arg type="s" direction="out"/></method>
     <method name="EndProgram">
       <arg name="pid" type="u" direction="in"/>
       <arg name="image" type="s" direction="in"/>
@@ -117,6 +118,8 @@ XML = """
 </node>
 """
 
+# WTS_CONNECTSTATE_CLASS: a session nobody is connected to.
+WTS_DISCONNECTED = 4
 LAUNCH_HOLD = "launch"
 # A product key going in: Windows has to stay running until it is done.
 LICENCE_HOLD = "licence"
@@ -316,6 +319,7 @@ class Service:
             "InstallGuestHelper": (self.m_install_guest, "s", True),
             "GuestRequest": (self.m_guest_request, "s", True),
             "EndProgram": (self.m_end_program, "s", True),
+            "EndIdleSession": (self.m_end_idle_session, "s", True),
             "SetupStart": (self.m_setup_start, "s", True),
             "SetupControl": (self.m_setup_control, "s", True),
             "Firmware": (self.m_firmware, "s", True),
@@ -1855,6 +1859,53 @@ class Service:
                 defer.done(result)
 
         dbusutil.in_thread(work, done=finished)
+        return defer
+
+    def m_end_idle_session(self, sender, defer):
+        """Signs Windows' session out after its last app closed (the agent
+        asks once the connection has ended). A connection back into a
+        session left disconnected gets Windows' hello and nothing more about
+        every other time, at times several in a row; a fresh sign-in has no
+        such trouble and is quicker (test VM: the app on screen after 2.8 s,
+        4 of 4, against 6 to 37 s with hangs in 4 of 5). Only with no
+        connection open and no app window in Windows, and only the Windows
+        mode account's disconnected sessions."""
+        why = self.claim(sender)
+        if why:
+            defer.error(why)
+            return defer
+        if not self.link.connected or self.life.connection or self.all_windows():
+            return "in use"
+        account = str(self.cfg["account"]).lower()
+
+        def busy():
+            return self.life.connection or bool(self.all_windows()) or virsh.state(self.domain) != "running"
+
+        def got(reply):
+            sessions = reply.get("sessions") if isinstance(reply, dict) else None
+            ids = [int(x["session"]) for x in sessions or []
+                   if isinstance(x, dict) and isinstance(x.get("session"), int) and x["session"] > 0
+                   and str(x.get("user") or "").lower() == account and x.get("state") == WTS_DISCONNECTED]
+            if not ids or busy():
+                defer.done("nothing to sign out")
+                return
+
+            def work():
+                for i in ids:
+                    if busy():
+                        return "in use again"
+                    qga.run(self.domain, r"C:\Windows\System32\logoff.exe", [str(i)], 30)
+                return "signed out"
+
+            def finished(result):
+                if isinstance(result, Exception):
+                    log("signing Windows' idle session out:", result)
+                    defer.done(f"couldn't sign out: {result}")
+                else:
+                    log("Windows' idle session:", result)
+                    defer.done(result)
+            dbusutil.in_thread(work, done=finished)
+        self.link.request({"type": "sessions"}, got, timeout=10)
         return defer
 
     def m_guest_request(self, sender, message, defer):

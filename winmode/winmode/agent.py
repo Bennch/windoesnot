@@ -117,6 +117,12 @@ RAIL_HELLO_WAIT = 3
 RAIL_AGAIN_MS = 2500
 RAIL_TRIES = 6
 
+# Agent.sign_out_idle: how long after a connection ended Windows' session
+# is signed out, when no app of it is left (a moment for Windows to list
+# windows still closing).
+SIGN_OUT_AFTER_MS = 3000
+SIGN_OUT_TRIES = 6
+
 # Agent.watch_on_screen: how often and how many times a Store app's window
 # is looked for on screen before the connection is renewed.
 ON_SCREEN_POLL_MS = 2000
@@ -132,12 +138,6 @@ def screen_classes():
         return None
 
 
-# A first connection waits this long for Windows' session to be signed in out
-# of sight (prepare_session), asking every SIGN_IN_POLL_MS; the sign-in client
-# is started again at most every SIGN_IN_RETRY seconds.
-SIGN_IN_WAIT = 180
-SIGN_IN_POLL_MS = 1500
-SIGN_IN_RETRY = 20
 # Seconds after the agent starts before Windows apps kept as WinDoesNot shut
 # down are brought back.
 KEPT_DELAY = 5
@@ -299,9 +299,10 @@ class Agent:
         self.queue = []
         # The sign-in-only connection after Windows starts ahead of time.
         self.preparing = None
-        # Launches waiting for a signed-in session (prepare_session).
-        self.session_waiters = []
-        self.session_check = None
+        # sign_out_idle: the service is signing Windows' session out; a new
+        # connection waits for it (after_sign_out).
+        self.signing_out = False
+        self.after_sign_out = []
         self.waking = False
         self.removing = False
         self.launches = {}
@@ -407,82 +408,12 @@ class Agent:
         # Asked as the session ends, like an app with unsaved work.
 
     def prestart(self):
-        """Windows started ahead of time signs in out of sight too."""
-        self.prepare_session()
+        """SDL has no sign-in-only mode; the first app starts the session."""
+        return
 
-    def prepare_session(self, then=None):
-        """Makes sure Windows has a signed-in session before a window of it
-        shows: a first connection to a Windows that has just started would
-        otherwise show Windows' own Welcome screen, full size, instead of the
-        app. The sign-in runs in a client with no windows (SDL's offscreen
-        video driver) while the "Starting Windows" card is up; then runs
-        once a session is there, or after SIGN_IN_WAIT whatever happened."""
-        if then:
-            self.session_waiters.append(then)
-        if self.session_check:
-            return
-        self.session_check = {"deadline": time.monotonic() + SIGN_IN_WAIT, "started": 0.0}
-        self.check_session()
-
-    def check_session(self):
-        check = self.session_check
-        if not check:
-            return
-
-        def answered(reply):
-            if self.session_check is not check:
-                return
-            sessions = reply.get("sessions") if isinstance(reply, dict) and reply.get("type") == "sessions" else None
-            if sessions:
-                self.session_ready()
-                return
-            if time.monotonic() > check["deadline"]:
-                log("no signed-in session after", SIGN_IN_WAIT, "s; connecting anyway")
-                self.session_ready()
-                return
-            # The sign-in client is (re)started while Windows says there is no
-            # session: before Remote Desktop listens it ends at once.
-            if isinstance(sessions, list) and (self.preparing is None or self.preparing.poll() is not None) \
-                    and time.monotonic() - check["started"] > SIGN_IN_RETRY:
-                check["started"] = time.monotonic()
-                self.credentials(self.start_sign_in)
-            GLib.timeout_add(SIGN_IN_POLL_MS, lambda: (self.check_session(), False)[1])
-
-        self.call_json("GuestRequest", (json.dumps({"type": "sessions"}),), "(s)", answered, timeout=10)
-
-    def start_sign_in(self, creds):
-        if not self.session_check or not creds.get("password") or not self.host.get("guest_address"):
-            return
-        args = rdp.prepare_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
-                                     creds.get("domain", ""), drive=self.drive_folder())
-        env = dict(os.environ, SDL_VIDEO_DRIVER="offscreen")
-        env.pop("WAYLAND_DISPLAY", None)
-        env.pop("DISPLAY", None)
-        path = os.path.join(config.user_data_dir(), "sign-in.log")
-        try:
-            with open(path, "wb") as out:
-                self.preparing = subprocess.Popen([rdp.NATIVE_CLIENT, "/args-from:stdin"], stdin=subprocess.PIPE,
-                                                  stdout=out, stderr=subprocess.STDOUT, env=env,
-                                                  start_new_session=True)
-            self.preparing.stdin.write(("\n".join(args + [f"/p:{creds['password']}"]) + "\n").encode())
-            self.preparing.stdin.close()
-            GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.preparing.pid, lambda *a: None)
-            log("signing in to Windows out of sight")
-        except OSError as e:
-            log("sign-in client failed:", e.strerror)
-
-    def session_ready(self):
-        """A session is signed in: the sign-in client goes (the session stays,
-        disconnected, for the app's connection to take over) and the launches
-        waiting for it go on."""
-        self.session_check = None
-        was_preparing = self.preparing is not None and self.preparing.poll() is None
-        self.end_preparing()
-        waiters, self.session_waiters = self.session_waiters, []
-        if not waiters:
-            return
-        # Windows needs a moment to let go of the session the client held.
-        GLib.timeout_add(1500 if was_preparing else 0, lambda: ([w() for w in waiters], False)[1])
+    def prepare_session(self):
+        """Kept for lifecycle callers; SDL connects on the first launch."""
+        return
 
     def end_preparing(self):
         """A launch needs the session now: the sign-in-only connection ends
@@ -743,6 +674,34 @@ class Agent:
         log("connection", "open" if is_open else "closed")
         self.call("ConnectionChanged", (is_open,), "(b)")
         self.changed()
+        if not is_open:
+            GLib.timeout_add(SIGN_OUT_AFTER_MS, self.sign_out_idle)
+
+    def sign_out_idle(self, tries=SIGN_OUT_TRIES):
+        """Once the connection has ended with no Windows app left open, the
+        service signs Windows' session out (Host.EndIdleSession): the next
+        connection then signs in afresh, which shows its app at once, where
+        a connection back into the left-over session often shows nothing
+        (watch_rail). Not while anything is about to connect."""
+        recent = any(time.monotonic() - r["t0"] < 60 for r in self.launches.values())
+        if self.conn.running or self.desktop.running or self.waking or self.queue or recent \
+                or self.removing or self.signing_out:
+            return False
+        self.signing_out = True
+
+        def done(result):
+            self.signing_out = False
+            if isinstance(result, str) and result not in ("in use", "nothing to sign out"):
+                log("Windows' session after the last app:", result)
+            elif tries > 1 and not self.after_sign_out:
+                # Windows takes a few seconds to list the session as
+                # disconnected and its last window as gone.
+                GLib.timeout_add(SIGN_OUT_AFTER_MS, lambda: self.sign_out_idle(tries - 1))
+            waiting, self.after_sign_out = self.after_sign_out, []
+            for then in waiting:
+                then()
+        self.call("EndIdleSession", done=done, timeout=60)
+        return False
 
     def auth_failed(self):
         log("Windows refused the stored password; a new one is set next time")
@@ -776,6 +735,7 @@ class Agent:
             done(ACTIVATING)
             return
         started = time.monotonic()
+        self.end_preparing()
         window = self.open_app_window(app_id, name, path)
         if not window:
             self.show_starting(name, app_id)
@@ -871,12 +831,15 @@ class Agent:
             def connect():
                 self.credentials(lambda creds: self.open_connection(creds, reply))
 
-            def signed_in_then_connect():
-                self.prepare_session(connect)
+            def connect_after_sign_out():
+                if self.signing_out:
+                    self.after_sign_out.append(connect_after_sign_out)
+                    return
+                connect()
             if self.host.get("guest_address"):
-                signed_in_then_connect()
+                connect_after_sign_out()
             else:
-                self.refresh_host(signed_in_then_connect)
+                self.refresh_host(connect_after_sign_out)
 
         self.call_json("Wake", done=woke)
 
@@ -997,7 +960,8 @@ class Agent:
         the client's request for its program, the program is started
         through windoesnot-guest (it opens in the session whatever the
         client does) and the connection is made again, up to RAIL_TRIES times.
-        Nothing is signed out: the apps stay open."""
+        Nothing is signed out while apps are open; with none open the
+        session is signed out and started afresh instead (fresh_session)."""
         proc = self.conn.proc
         state = {"hello": None, "tries": tries}
 
@@ -1031,8 +995,12 @@ class Agent:
             log("the connection to Windows still shows no windows after", state["tries"] - 1, "new tries")
             return
         log("the connection got Windows' hello and no more; connecting again (try", state["tries"], ")")
+        # The service checks again that no app is open before signing out.
+        if program and not any(self.app_for(w) for w in self.windows):
+            self.fresh_session(program, state)
+            return
         if program and state["tries"] == 1:
-            path, args, name = program
+            path, args, name = program[:3]
 
             def launched(reply):
                 if reply.get("type") != "launched":
@@ -1055,6 +1023,35 @@ class Agent:
             self.credentials(go)
             return False
         GLib.timeout_add(RAIL_AGAIN_MS, again)
+
+    def fresh_session(self, program, state):
+        """A stuck connection with no Windows app open: nothing is lost by
+        signing the session out (Host.EndIdleSession), and a fresh sign-in
+        then starts the app. A stuck session can stay stuck through any
+        number of new connections (six measured), a fresh one has not been."""
+        path, args, name, app_id = program
+        self.conn.stop_now()
+
+        def signed_out(result):
+            log("the stuck session:", result)
+            GLib.timeout_add(RAIL_AGAIN_MS, lambda: (self.credentials(go), False)[1])
+
+        def go(creds):
+            if not creds.get("password") or self.conn.running:
+                return
+            rdp_args = rdp.arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
+                                     creds.get("domain", ""), name, path, args, drive=self.drive_folder(),
+                                     app_id=launchers.PREFIX + app_id, clipboard=bool(self.options.get("clipboard")),
+                                     printers=bool(self.options.get("printers")))
+            try:
+                self.conn.start(rdp_args, creds["password"])
+                self.watch_rail(program, state["tries"])
+            except OSError as e:
+                log("couldn't connect to Windows again:", e)
+
+        # The service signs nothing out while it counts a connection open.
+        self.call("ConnectionChanged", (False,), "(b)",
+                  done=lambda _: self.call("EndIdleSession", done=signed_out, timeout=60))
 
     def launch_in_session(self, path, args, name, app_id, started, done, wake):
         self.start_timing(app_id, started, {"from": wake.get("from"), "wake_seconds": wake.get("seconds"), "via": "session"})
@@ -1400,7 +1397,7 @@ class Agent:
         except OSError as e:
             done(f"Windows mode couldn't open {name}. ({e.strerror})")
             return
-        self.watch_rail((path, args, name))
+        self.watch_rail((path, args, name, app_id))
         done("")
         for item in pending[1:]:
             self.launch_in_session(*item, wake=wake)

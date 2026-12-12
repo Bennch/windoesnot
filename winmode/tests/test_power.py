@@ -244,3 +244,50 @@ class Power(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EndIdleSession(unittest.TestCase):
+    """Windows' session is signed out once its last app has gone (a
+    connection back into it often shows nothing), and only then."""
+
+    def service(self, windows=(), connection=False, sessions=()):
+        from winmode import system
+        s = system.Service.__new__(system.Service)
+        s.claim = lambda sender: None
+        s.cfg = {"account": "windoesnot"}
+        s.domain = "test"
+        s.windows = {1: list(windows)}
+        s.life = type("Life", (), {"connection": connection})()
+        s.link = type("Link", (), {"connected": True,
+                                   "request": lambda self, msg, cb, timeout=15: cb({"type": "sessions", "sessions": list(sessions)})})()
+        return s
+
+    def run_it(self, s, ran):
+        from winmode import system
+        orig = (system.qga.run, system.virsh.state, system.dbusutil.in_thread)
+        system.qga.run = lambda domain, path, args, timeout=60: ran.append(args) or (0, "", "")
+        system.virsh.state = lambda domain: "running"
+        system.dbusutil.in_thread = lambda work, done: done(work())
+        try:
+            d = Defer()
+            out = s.m_end_idle_session(":1.1", d)
+            return out if out is not d else d.out[0]
+        finally:
+            system.qga.run, system.virsh.state, system.dbusutil.in_thread = orig
+
+    def test_only_the_accounts_disconnected_session_with_nothing_open(self):
+        sessions = [{"session": 1, "user": "", "state": 1}, {"session": 9, "user": "WinDoesNot", "state": 4},
+                    {"session": 3, "user": "someone", "state": 4}, {"session": 65536, "user": "", "state": 6}]
+        ran = []
+        self.assertEqual(self.run_it(self.service(sessions=sessions), ran), "signed out")
+        self.assertEqual(ran, [["9"]])
+
+    def test_not_while_connected_or_an_app_is_open(self):
+        sessions = [{"session": 9, "user": "windoesnot", "state": 4}]
+        ran = []
+        self.assertEqual(self.run_it(self.service(sessions=sessions, connection=True), ran), "in use")
+        app = window(r"C:\Windows\System32\notepad.exe", "Untitled - Notepad")
+        self.assertEqual(self.run_it(self.service(sessions=sessions, windows=[app]), ran), "in use")
+        active = [{"session": 9, "user": "windoesnot", "state": 0}]
+        self.assertEqual(self.run_it(self.service(sessions=active), ran), "nothing to sign out")
+        self.assertEqual(ran, [])
