@@ -1710,6 +1710,15 @@ FloatingWindow {
             ".nautilus-network-view listview > row:selected {\\n" +
             "  background-color: alpha(" + accent + ", 0.22);\\n" +
             "  box-shadow: inset 0 0 0 2px " + accent + ";\\n" +
+            "}\\n" +
+            // Sidebar entries: the same short accent stroke on the left as in Settings.
+            "placessidebar row:selected,\\n" +
+            ".navigation-sidebar row:selected {\\n" +
+            "  background-color: alpha(" + accent + ", 0.14);\\n" +
+            "  background-image: linear-gradient(" + accent + ", " + accent + ");\\n" +
+            "  background-size: 3px 60%;\\n" +
+            "  background-position: 0 50%;\\n" +
+            "  background-repeat: no-repeat;\\n" +
             "}\\n"
 
         // GTK only reads gtk.css when a process starts, so a running Nautilus

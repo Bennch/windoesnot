@@ -44,7 +44,7 @@ Item {
     }
     Rectangle { id: strip; anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 188; color: "#e9141519"
-        Row { anchors.centerIn: parent; spacing: 16
+        Row { anchors.centerIn: parent; anchors.verticalCenterOffset: -22; spacing: 16  // the 45 px taskbar covers the bottom of the strip: centre in what is visible
             Repeater { model: root.desktops
                 delegate: Column { required property var modelData; spacing: 7
                     Rectangle { width: 208; height: 117; radius: 9; color: "#e727282e"; border.width: modelData === root.workspaceId ? 2 : 1; border.color: modelData === root.workspaceId ? WinDoesNotTheme.accentColor : "#443f4148"
