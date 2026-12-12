@@ -9,6 +9,9 @@ import unittest
 
 from winmode import documents, rdp
 
+# The installed FreeRDP's options are not asked in tests.
+rdp._connection_dialog_option = False
+
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 
 

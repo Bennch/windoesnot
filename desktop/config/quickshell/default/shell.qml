@@ -533,6 +533,12 @@ PanelWindow {
                         var clientClass = client.class ? client.class.toLowerCase() : ""
                         var clientInitialClass = client.initialClass ? client.initialClass.toLowerCase() : ""
                         var clientTitle = client.title ? client.title.toLowerCase() : ""
+                        // Windows mode's connection window and the Windows sign-in
+                        // screen it holds back are no apps (Hyprland rule
+                        // windows-connecting-quiet keeps them out of sight).
+                        if (clientClass.indexOf("windows.") === 0 &&
+                                (clientTitle.indexOf("connecting to '") === 0 || clientTitle.indexOf("freerdp: ") === 0))
+                            continue
                         // The store has its own fixed taskbar button (unless disabled).
                         var isStoreWindow = clientClass === "me.windoesnot.store" && settingsMenu.showStoreButton
                         if (isStoreWindow) {

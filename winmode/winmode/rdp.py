@@ -79,6 +79,7 @@ def arguments(host, port, account, domain, name, path, args, cwd=None, drive=Non
         *drive_arguments(drive),
         *(["/printer"] if printers else []),
         f"/wm-class:{safe_class(app_id)}",
+        *connection_dialog_arguments(),
         *scale_arguments(display_scale()),
         "/log-level:WARN",
         # Only the RemoteApp channel talks at debug level: Connection.rail()
@@ -86,6 +87,27 @@ def arguments(host, port, account, domain, name, path, args, cwd=None, drive=Non
         f"/log-filters:{RAIL_LOG_FILTERS}",
     ]
     return out
+
+
+# Whether the installed client can leave out its own "Connecting to ..."
+# window (+/-sdl-connection-dialog, FreeRDP 3.33): None until asked.
+_connection_dialog_option = None
+
+
+def connection_dialog_arguments(client=NATIVE_CLIENT):
+    """FreeRDP's own connection window (a "Connecting to" box before every
+    app) is not shown: the agent has its own starting card. Older clients
+    don't know the option and would refuse to connect with it, so their
+    help is asked first, once."""
+    global _connection_dialog_option
+    if _connection_dialog_option is None:
+        try:
+            out = subprocess.run([client, "--help"], capture_output=True, text=True, timeout=10,
+                                 env=dict(os.environ, WLOG_LEVEL="OFF"))
+            _connection_dialog_option = "sdl-connection-dialog" in (out.stdout + out.stderr)
+        except (OSError, subprocess.SubprocessError):
+            _connection_dialog_option = False
+    return ["-sdl-connection-dialog"] if _connection_dialog_option else []
 
 
 def safe_class(value):

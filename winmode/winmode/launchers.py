@@ -63,6 +63,33 @@ def exe_stem(windows_path):
     return base[:-4].lower() if base.lower().endswith(".exe") else base.lower()
 
 
+# Store (UWP) apps. Windows opens their windows hidden ("cloaked") and shows
+# them later; sdl-freerdp3 (3.33) ignores that and only shows a window once a
+# frame for it arrives, which for these comes with the next connection. The
+# agent watches for that (Agent.watch_on_screen). An app's "uwp" from
+# windoesnot-guest wins; these families are known without it.
+UWP_FAMILIES = {
+    "microsoft.windowscalculator_8wekyb3d8bbwe", "microsoft.windowscamera_8wekyb3d8bbwe",
+    "microsoft.windowsstore_8wekyb3d8bbwe", "microsoft.sechealthui_8wekyb3d8bbwe",
+    "microsoft.windows.photos_8wekyb3d8bbwe", "microsoft.windowsalarms_8wekyb3d8bbwe",
+    "microsoft.windowsmaps_8wekyb3d8bbwe", "microsoft.bingweather_8wekyb3d8bbwe",
+    "microsoft.bingnews_8wekyb3d8bbwe", "microsoft.zunemusic_8wekyb3d8bbwe",
+    "microsoft.zunevideo_8wekyb3d8bbwe", "microsoft.getstarted_8wekyb3d8bbwe",
+    "microsoft.gethelp_8wekyb3d8bbwe", "microsoft.people_8wekyb3d8bbwe",
+    "microsoft.windowssoundrecorder_8wekyb3d8bbwe", "microsoft.xboxapp_8wekyb3d8bbwe",
+    "microsoft.gamingapp_8wekyb3d8bbwe", "microsoft.windowsfeedbackhub_8wekyb3d8bbwe",
+    "microsoft.microsoftsolitairecollection_8wekyb3d8bbwe", "microsoft.todos_8wekyb3d8bbwe",
+}
+
+
+def is_uwp(raw):
+    """Whether an app from windoesnot-guest is a Store (UWP) app."""
+    if isinstance(raw.get("uwp"), bool):
+        return raw["uwp"]
+    aumid = raw.get("aumid")
+    return isinstance(aumid, str) and aumid.split("!")[0].lower() in UWP_FAMILIES
+
+
 def describe(app):
     """An app from windoesnot-guest's Start menu list with WinDoesNot's id, file
     types and category."""
@@ -73,6 +100,8 @@ def describe(app):
     # launch names its program or its shell:AppsFolder address.
     if isinstance(app.get("aumid"), str):
         out["aumid"] = app["aumid"][:200]
+    if isinstance(app.get("uwp"), bool):
+        out["uwp"] = app["uwp"]
     if known:
         out["id"], out["mime"], out["categories"] = known
     else:

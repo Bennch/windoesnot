@@ -107,6 +107,37 @@ ACTIVATION_CHECK_SECONDS = 10
 SESSION_WAIT = 90
 # Seconds after sign-in before Windows is started ahead of time.
 PRESTART_DELAY = 45
+# Agent.watch_rail: a working connection asks for its program about a second
+# after Windows' hello (0.5 to 0.9 s measured); three seconds without it means
+# it is stuck. The next connection waits RAIL_AGAIN_MS: Windows is still
+# letting go of the stuck one, and with one second instead the next three
+# connections got stuck too. A stuck connection shows nothing, so a few more
+# tries are worth it.
+RAIL_HELLO_WAIT = 3
+RAIL_AGAIN_MS = 2500
+RAIL_TRIES = 6
+
+# Agent.watch_on_screen: how often and how many times a Store app's window
+# is looked for on screen before the connection is renewed.
+ON_SCREEN_POLL_MS = 2000
+ON_SCREEN_TRIES = 2
+
+
+def screen_classes():
+    """The window classes on screen, from Hyprland; None when it can't say."""
+    try:
+        out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=3)
+        return {c.get("class") for c in json.loads(out.stdout)} if out.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired, AttributeError):
+        return None
+
+
+# A first connection waits this long for Windows' session to be signed in out
+# of sight (prepare_session), asking every SIGN_IN_POLL_MS; the sign-in client
+# is started again at most every SIGN_IN_RETRY seconds.
+SIGN_IN_WAIT = 180
+SIGN_IN_POLL_MS = 1500
+SIGN_IN_RETRY = 20
 # Seconds after the agent starts before Windows apps kept as WinDoesNot shut
 # down are brought back.
 KEPT_DELAY = 5
@@ -268,6 +299,9 @@ class Agent:
         self.queue = []
         # The sign-in-only connection after Windows starts ahead of time.
         self.preparing = None
+        # Launches waiting for a signed-in session (prepare_session).
+        self.session_waiters = []
+        self.session_check = None
         self.waking = False
         self.removing = False
         self.launches = {}
@@ -373,12 +407,82 @@ class Agent:
         # Asked as the session ends, like an app with unsaved work.
 
     def prestart(self):
-        """SDL has no sign-in-only mode; the first app starts the session."""
-        return
+        """Windows started ahead of time signs in out of sight too."""
+        self.prepare_session()
 
-    def prepare_session(self):
-        """Kept for lifecycle callers; SDL connects on the first launch."""
-        return
+    def prepare_session(self, then=None):
+        """Makes sure Windows has a signed-in session before a window of it
+        shows: a first connection to a Windows that has just started would
+        otherwise show Windows' own Welcome screen, full size, instead of the
+        app. The sign-in runs in a client with no windows (SDL's offscreen
+        video driver) while the "Starting Windows" card is up; then runs
+        once a session is there, or after SIGN_IN_WAIT whatever happened."""
+        if then:
+            self.session_waiters.append(then)
+        if self.session_check:
+            return
+        self.session_check = {"deadline": time.monotonic() + SIGN_IN_WAIT, "started": 0.0}
+        self.check_session()
+
+    def check_session(self):
+        check = self.session_check
+        if not check:
+            return
+
+        def answered(reply):
+            if self.session_check is not check:
+                return
+            sessions = reply.get("sessions") if isinstance(reply, dict) and reply.get("type") == "sessions" else None
+            if sessions:
+                self.session_ready()
+                return
+            if time.monotonic() > check["deadline"]:
+                log("no signed-in session after", SIGN_IN_WAIT, "s; connecting anyway")
+                self.session_ready()
+                return
+            # The sign-in client is (re)started while Windows says there is no
+            # session: before Remote Desktop listens it ends at once.
+            if isinstance(sessions, list) and (self.preparing is None or self.preparing.poll() is not None) \
+                    and time.monotonic() - check["started"] > SIGN_IN_RETRY:
+                check["started"] = time.monotonic()
+                self.credentials(self.start_sign_in)
+            GLib.timeout_add(SIGN_IN_POLL_MS, lambda: (self.check_session(), False)[1])
+
+        self.call_json("GuestRequest", (json.dumps({"type": "sessions"}),), "(s)", answered, timeout=10)
+
+    def start_sign_in(self, creds):
+        if not self.session_check or not creds.get("password") or not self.host.get("guest_address"):
+            return
+        args = rdp.prepare_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
+                                     creds.get("domain", ""), drive=self.drive_folder())
+        env = dict(os.environ, SDL_VIDEO_DRIVER="offscreen")
+        env.pop("WAYLAND_DISPLAY", None)
+        env.pop("DISPLAY", None)
+        path = os.path.join(config.user_data_dir(), "sign-in.log")
+        try:
+            with open(path, "wb") as out:
+                self.preparing = subprocess.Popen([rdp.NATIVE_CLIENT, "/args-from:stdin"], stdin=subprocess.PIPE,
+                                                  stdout=out, stderr=subprocess.STDOUT, env=env,
+                                                  start_new_session=True)
+            self.preparing.stdin.write(("\n".join(args + [f"/p:{creds['password']}"]) + "\n").encode())
+            self.preparing.stdin.close()
+            GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.preparing.pid, lambda *a: None)
+            log("signing in to Windows out of sight")
+        except OSError as e:
+            log("sign-in client failed:", e.strerror)
+
+    def session_ready(self):
+        """A session is signed in: the sign-in client goes (the session stays,
+        disconnected, for the app's connection to take over) and the launches
+        waiting for it go on."""
+        self.session_check = None
+        was_preparing = self.preparing is not None and self.preparing.poll() is None
+        self.end_preparing()
+        waiters, self.session_waiters = self.session_waiters, []
+        if not waiters:
+            return
+        # Windows needs a moment to let go of the session the client held.
+        GLib.timeout_add(1500 if was_preparing else 0, lambda: ([w() for w in waiters], False)[1])
 
     def end_preparing(self):
         """A launch needs the session now: the sign-in-only connection ends
@@ -523,6 +627,34 @@ class Agent:
         if rec and handle not in rec["known"]:
             del self.launches[app_id]
             self.record_launch(app_id, rec, now, how)
+            self.watch_on_screen(app_id)
+
+    def watch_on_screen(self, app_id):
+        """A Store (UWP) app's window that Windows lists but that never
+        reaches the screen: Windows opens these windows hidden and shows
+        them later, which sdl-freerdp3 (3.33) misses (launchers.UWP_FAMILIES).
+        A new connection sends every window afresh, so the connection is
+        renewed once when the window is still missing a few seconds on."""
+        app = self.registry.get(app_id)
+        if not app or not launchers.is_uwp(app) or self.desktop.running:
+            return
+        want = launchers.wm_class(dict(app, id=app_id))
+        tries = [ON_SCREEN_TRIES]
+
+        def check():
+            if not self.conn.open or not any(self.app_for(w) == app_id for w in self.windows):
+                return False
+            classes = screen_classes()
+            if classes is None or want in classes:
+                return False
+            tries[0] -= 1
+            if tries[0] > 0:
+                return True
+            log(f"{app_id}: its window isn't on screen; renewing the connection to show it")
+            self.conn.close()
+            self.reopen_windows()
+            return False
+        GLib.timeout_add(ON_SCREEN_POLL_MS, check)
 
     def connection_seen(self, now):
         """The first window of a new connection (RemoteApp's own) means the
@@ -644,7 +776,6 @@ class Agent:
             done(ACTIVATING)
             return
         started = time.monotonic()
-        self.end_preparing()
         window = self.open_app_window(app_id, name, path)
         if not window:
             self.show_starting(name, app_id)
@@ -739,10 +870,13 @@ class Agent:
             # to nowhere.
             def connect():
                 self.credentials(lambda creds: self.open_connection(creds, reply))
+
+            def signed_in_then_connect():
+                self.prepare_session(connect)
             if self.host.get("guest_address"):
-                connect()
+                signed_in_then_connect()
             else:
-                self.refresh_host(connect)
+                self.refresh_host(signed_in_then_connect)
 
         self.call_json("Wake", done=woke)
 
@@ -859,10 +993,10 @@ class Agent:
         the app never opens. Measured in the test VM: asking Windows to
         show its windows again, or disconnecting the session first, does
         not help, but the next connection usually works and then shows
-        everything that is open. So three seconds after the hello without
+        everything that is open. So RAIL_HELLO_WAIT seconds after the hello without
         the client's request for its program, the program is started
         through windoesnot-guest (it opens in the session whatever the
-        client does) and the connection is made again, up to four times.
+        client does) and the connection is made again, up to RAIL_TRIES times.
         Nothing is signed out: the apps stay open."""
         proc = self.conn.proc
         state = {"hello": None, "tries": tries}
@@ -883,7 +1017,7 @@ class Agent:
                     return True
                 self.recover_rail(program, state)
                 return False
-            if now - state["hello"] < 3:
+            if now - state["hello"] < RAIL_HELLO_WAIT:
                 return True
             self.recover_rail(program, state)
             return False
@@ -893,7 +1027,7 @@ class Agent:
 
     def recover_rail(self, program, state):
         state["tries"] += 1
-        if state["tries"] > 4:
+        if state["tries"] > RAIL_TRIES:
             log("the connection to Windows still shows no windows after", state["tries"] - 1, "new tries")
             return
         log("the connection got Windows' hello and no more; connecting again (try", state["tries"], ")")
@@ -920,7 +1054,7 @@ class Agent:
                     log("couldn't connect to Windows again:", e)
             self.credentials(go)
             return False
-        GLib.timeout_add(2500, again)
+        GLib.timeout_add(RAIL_AGAIN_MS, again)
 
     def launch_in_session(self, path, args, name, app_id, started, done, wake):
         self.start_timing(app_id, started, {"from": wake.get("from"), "wake_seconds": wake.get("seconds"), "via": "session"})

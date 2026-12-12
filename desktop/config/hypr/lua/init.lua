@@ -58,6 +58,12 @@ end
 if options["quirks.skip_non_kms_dmabuf_formats"] == nil and gpuVendors["0x1af4"] then
     options["quirks.skip_non_kms_dmabuf_formats"] = false
 end
+-- Virtual GPUs (virtio): cursors a client draws itself (Windows mode's
+-- FreeRDP windows, games) vanish on the hardware cursor plane; draw them.
+if state.options["cursor.no_hardware_cursors"] == nil and (personal.options or {})["cursor.no_hardware_cursors"] == nil
+        and gpuVendors["0x1af4"] then
+    options["cursor.no_hardware_cursors"] = true
+end
 hl.config(options)
 if isolated then
     hl.config({debug = {enable_stdout_logs = true, disable_logs = false},
@@ -93,6 +99,15 @@ for _, rule in ipairs(reference.rules) do
     -- Lua table iteration order is unspecified: never emit both in one rule.
     if copy.move ~= nil then copy.center = nil end
     hl.window_rule(copy)
+end
+-- Windows mode apps: Windows can open a window larger than the screen (its
+-- title bar then sits above it). Floating, they are kept within the screen.
+-- Tiling gets no size limit: Hyprland floats any window whose maximum size
+-- is smaller than its tile, so a limit here would float every one of them.
+-- Dialogs (they have a parent) still float by themselves.
+if state.window_mode == "floating" then
+    hl.window_rule({name = "windows-app-fit", match = {class = "^(windows\\..*|.+!.+|MSEdge)$"},
+        max_size = "monitor_w monitor_h - 50"})
 end
 for _, rule in ipairs(reference.layers) do hl.layer_rule(rule) end
 if hasBars then

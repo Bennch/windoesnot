@@ -10,6 +10,9 @@ from unittest import mock
 
 from winmode import backend, launchers, rdp
 
+# The installed FreeRDP's options are not asked in tests.
+rdp._connection_dialog_option = False
+
 VERSIONS = [{"id": "11", "label": "Windows 11 Pro"}, {"id": "10", "label": "Windows 10 Pro"}]
 
 

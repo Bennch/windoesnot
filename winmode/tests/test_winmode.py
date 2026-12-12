@@ -12,6 +12,9 @@ import xml.etree.ElementTree as ET
 
 from winmode import compat, config, firewall, ovmf, guestlink, launchers, lifecycle, paths, rdp, theme
 
+# The installed FreeRDP's options are not asked in tests.
+rdp._connection_dialog_option = False
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "data")
 
@@ -292,6 +295,13 @@ class Launchers(unittest.TestCase):
         self.assertEqual(sorted(reg), ["word"])
         self.assertFalse(os.path.exists(os.path.join(apps, "windows.old.desktop")))
         self.assertTrue(os.path.exists(os.path.join(apps, "windows.word.desktop")))
+
+    def test_uwp_apps_are_known(self):
+        self.assertTrue(launchers.is_uwp({"aumid": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"}))
+        self.assertFalse(launchers.is_uwp({"aumid": "Microsoft.Paint_8wekyb3d8bbwe!App"}))
+        self.assertFalse(launchers.is_uwp({"aumid": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "uwp": False}))
+        self.assertTrue(launchers.is_uwp({"aumid": "Vendor.Thing_abc!App", "uwp": True}))
+        self.assertFalse(launchers.is_uwp({"target": r"C:\\W\\x.exe"}))
 
     def test_icon_from_ico(self):
         from PIL import Image
