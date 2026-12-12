@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
+import QtQuick.Dialogs as Dialogs
 import Quickshell.Io
 import "." as Tools
 import "../i18n/Lang.js" as Lang
@@ -26,6 +27,7 @@ Column {
     property string chosen: ""
     property bool confirmRemove: false
     property bool termsOk: false
+    property string ownIso: ""
     readonly property string state: st.state || "not_setup"
     readonly property bool busyState: state === "setting_up" || state === "starting"
     readonly property bool ready: state !== "not_setup" && state !== "setting_up"
@@ -44,7 +46,7 @@ Column {
         if (s === "setting_up" || s === "starting") return page.accent
         return page.mutedColor
     }
-    function runSetup() { actProc.command = ["env", "WINDOESNOT_WINMODE_TERMS_ACCEPTED=1", "windoesnot-winmode", "setup", chosen]; actProc.running = true }
+    function runSetup() { actProc.command = ["env", "WINDOESNOT_WINMODE_TERMS_ACCEPTED=1"].concat(ownIso !== "" ? ["WINDOESNOT_WINMODE_ISO=" + ownIso] : []).concat(["windoesnot-winmode", "setup", chosen]); actProc.running = true }
     function run(args) { actProc.command = ["windoesnot-winmode"].concat(args); actProc.running = true }
     function refresh() { if (!statusProc.running) statusProc.running = true }
 
@@ -191,6 +193,24 @@ Column {
         visible: page.state === "not_setup"
         width: parent.width; spacing: 10
         Heading { text: page.tr("versions.title") }
+        Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+        Row {
+            spacing: 12
+            Toggle { anchors.verticalCenter: parent.verticalCenter; scale: 0.8; on: page.termsOk; onToggled: page.termsOk = !page.termsOk }
+            Text { anchors.verticalCenter: parent.verticalCenter; width: page.width - 90; text: page.tr("terms"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor }
+        }
+        Row {
+            spacing: 12
+            Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: page.tr("iso.choose"); onClicked: { page.settingsMenu.fileDialogOpen = true; isoPick.open() } }
+            Text { anchors.verticalCenter: parent.verticalCenter; width: page.width - 260; text: page.ownIso !== "" ? page.ownIso.split("/").pop() : page.tr("iso.none"); elide: Text.ElideMiddle; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
+        }
+        Dialogs.FileDialog {
+            id: isoPick
+            title: page.tr("iso.choose")
+            nameFilters: ["Windows ISO (*.iso *.ISO)"]
+            onAccepted: { page.settingsMenu.fileDialogOpen = false; page.ownIso = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, "")) }
+            onRejected: page.settingsMenu.fileDialogOpen = false
+        }
         Repeater {
             model: ["official", "test"]
             delegate: Column {
@@ -234,12 +254,6 @@ Column {
                     }
                 }
             }
-        }
-        Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
-        Row {
-            spacing: 12
-            Toggle { anchors.verticalCenter: parent.verticalCenter; scale: 0.8; on: page.termsOk; onToggled: page.termsOk = !page.termsOk }
-            Text { anchors.verticalCenter: parent.verticalCenter; width: page.width - 90; text: page.tr("terms"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor }
         }
     }
 

@@ -1941,6 +1941,8 @@ var strings = {
     "controller.tooltip": "Controllers",
     "nav.winmode": "Windows mode",
     "header.winmode": "Windows mode",
+    "winmode.iso.choose": "Choose your own Windows ISO …",
+    "winmode.iso.none": "None chosen: Windows is downloaded",
     "winmode.title": "Windows mode",
     "winmode.demo": "Preview: the interface is finished, Windows itself is still simulated here.",
     "winmode.state.not_setup": "Not set up",
