@@ -18,8 +18,7 @@ Commands (all print one JSON object, exit code 0 on success):
   folder <id> <on|off> | folder-add <path> | folder-remove <id>   shared folders (default: none)
   reset | remove               remove Windows mode (demo: clear fake state)
 
-The feature is hidden in the desktop until "enabled" is true (preview file ~/.config/windoesnot/winmode-preview
-or WINDOESNOT_WINMODE_PREVIEW=1).
+Windows mode is always visible in the desktop (no preview switch).
 """
 import json
 import os
@@ -69,7 +68,7 @@ DEFAULT = {
 
 
 def enabled():
-    return os.environ.get('WINDOESNOT_WINMODE_PREVIEW') == '1' or PREVIEW.exists()
+    return True  # Windows mode is visible everywhere; it is not hidden behind a preview switch any more
 
 
 def load():

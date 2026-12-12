@@ -24,7 +24,7 @@ built on [CachyOS](https://cachyos.org), [Hyprland](https://hypr.land) and
 > **Version 0.2.0.** [Download the ISO](https://windoesnot.me/en/download/).
 > Stable in daily use, but not 1.0 yet: make a backup before you install.
 > Tested in UEFI virtual machines and on a 2010 laptop (BIOS boot). Secure Boot and AMD graphics are not tested yet.
-> Windows mode is still a preview and hidden by default.
+> Windows mode is still a preview: it works, but expect rough edges.
 
 ## What it is
 
