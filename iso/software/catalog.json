@@ -1616,14 +1616,14 @@
         "en": "Codex CLI"
       },
       "category": "ai",
-      "source": "aur",
+      "source": "repo",
       "packages": [],
       "description": {
-        "de": "KI-Programmierassistent für das Terminal von OpenAI (AUR, wird vor der Installation geprüft).",
-        "en": "OpenAI's AI coding assistant for the terminal (AUR, reviewed before installing)."
+        "de": "KI-Programmierassistent für das Terminal von OpenAI.",
+        "en": "OpenAI's AI coding assistant for the terminal."
       },
       "required": false,
-      "aur_package": "openai-codex-bin"
+      "repo_packages": ["openai-codex"]
     },
     {
       "id": "netflix",

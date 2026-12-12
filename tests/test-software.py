@@ -33,7 +33,7 @@ assert 'google-chrome' not in packages_for(catalog,sel,'en')[0] and 'ollama' not
 assert pending_for(catalog,sel)==['google-chrome','ollama','codex-cli']
 by_id={a['id']:a for a in catalog['apps']}
 assert pending_reference(by_id['google-chrome'])==('flatpak',['com.google.Chrome'])
-assert pending_reference(by_id['ollama'])==('repo',['ollama']) and pending_reference(by_id['codex-cli'])==('aur',['openai-codex-bin'])
+assert pending_reference(by_id['ollama'])==('repo',['ollama']) and pending_reference(by_id['codex-cli'])==('repo',['openai-codex'])
 import copy
 for mutate in [lambda a:a.update(source='npm'),lambda a:a.update(flatpak_id='not an id'),lambda a:a.update(packages=['x']),lambda a:a.pop('flatpak_id')]:
   broken=copy.deepcopy(catalog);mutate(next(a for a in broken['apps'] if a['id']=='google-chrome'))
