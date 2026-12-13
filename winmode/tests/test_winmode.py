@@ -559,28 +559,6 @@ class Reliability(unittest.TestCase):
         self.assertEqual(a.queue[0][2], "Notepad")
         self.assertEqual(done, [])
 
-    def test_the_idle_session_is_signed_out_only_when_nothing_is_about_to_connect(self):
-        from winmode import agent
-        a = self.bare_agent()
-        a.signing_out, a.after_sign_out = False, []
-        a.conn = type("Conn", (), {"running": False})()
-        a.desktop = type("Conn", (), {"running": False})()
-        asked = []
-        a.call = lambda method, args=None, signature=None, done=None, timeout=600: asked.append((method, done))
-        a.launches = {"notepad": {"t0": agent.time.monotonic()}}
-        a.sign_out_idle()
-        self.assertEqual(asked, [])
-        a.launches = {"paint": {"t0": agent.time.monotonic() - 300}}
-        a.sign_out_idle()
-        self.assertEqual([m for m, _ in asked], ["EndIdleSession"])
-        self.assertTrue(a.signing_out)
-        # A launch meanwhile waits for the sign-out, then connects.
-        went = []
-        a.after_sign_out.append(lambda: went.append(1))
-        asked[0][1]("signed out")
-        self.assertEqual(went, [1])
-        self.assertFalse(a.signing_out)
-
     def test_a_launch_in_a_live_session_goes_to_wild_guest(self):
         a = self.bare_agent()
         a.conn = type("Conn", (), {"running": True, "open": True})()
@@ -1459,6 +1437,12 @@ class MicrosoftAccountActivation(unittest.TestCase):
         self.assertLess(create.index("activation.json"), create.index("'NoConnectedUser' -Value 0"))
         self.assertIn("S-1-5-32-544", create)
 
+    def test_remote_desktop_network_detection_is_off_in_setup_and_upkeep(self):
+        # Windows 11 24H2 otherwise hangs a reconnection at its Welcome screen.
+        for name in ("setup.ps1", "tune.ps1"):
+            script = read(os.path.join(DATA, "..", "guest", name))
+            self.assertRegex(script, r"'SelectNetworkDetect' 3")
+
     def test_tune_leaves_the_policy_alone_while_activating(self):
         tune = read(os.path.join(DATA, "..", "guest", "tune.ps1"))
         gate = tune.index('$activation = Get-Item "$stateDir\\activation.json"')
@@ -1467,7 +1451,7 @@ class MicrosoftAccountActivation(unittest.TestCase):
         self.assertIn("if (-not $activation -or $activation.LastWriteTime -lt (Get-Date).AddDays(-1)) {", tune[gate:policy])
         # The new version reaches Windows through upkeep, but the long
         # capabilities check stays keyed to its own version.
-        self.assertIn("$version = '3'", tune)
+        self.assertIn("$version = '4'", tune)
         self.assertIn("$featuresVersion = '2'", tune)
         self.assertIn('$state.features -ne "$featuresVersion/$buildId"', tune)
 

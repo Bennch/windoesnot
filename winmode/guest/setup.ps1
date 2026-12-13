@@ -144,6 +144,11 @@ Step 'remote-desktop' $true {
     # the WDDM remote display driver off and FreeRDP 3.32; whether the driver
     # alone matters was not separated, so it stays off.
     Set-Value $tsp 'fEnableWddmDriver' 0
+    # Windows 11 24H2 hangs a connection back into a disconnected session at
+    # its Welcome screen while it measures the network (5 of 6 measured,
+    # with RemoteApp's hello and nothing more); with both network detections
+    # off, 6 of 6 connected in 1.5 s. A virtual network needs no measuring.
+    Set-Value $tsp 'SelectNetworkDetect' 3
     # Windows' own Remote Desktop rules allow any address; they stay off and
     # one rule allows only the host.
     Get-NetFirewallRule -Group '@FirewallAPI.dll,-28752' -ErrorAction SilentlyContinue | Disable-NetFirewallRule

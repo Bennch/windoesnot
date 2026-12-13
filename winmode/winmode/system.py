@@ -845,7 +845,10 @@ class Service:
 
         def work():
             if name == "tune":
-                qga.powershell(self.domain, f"New-Item -ItemType Directory -Force '{TUNE_DIR}' | Out-Null", 60)
+                # Setup copies the script from its read-only disc, attribute
+                # and all, so the copy has to be made writable first.
+                qga.powershell(self.domain, f"New-Item -ItemType Directory -Force '{TUNE_DIR}' | Out-Null; "
+                               f"$f = '{TUNE_DIR}\\tune.ps1'; if (Test-Path $f) {{ (Get-Item $f).IsReadOnly = $false }}", 60)
                 qga.write_file(self.domain, TUNE_DIR + r"\tune.ps1", script.encode("utf-8"))
                 # Removing Windows capabilities alone took ten minutes once.
                 code, out, err = qga.powershell(self.domain, f"& '{TUNE_DIR}\\tune.ps1' -Install", 1800)
@@ -1862,14 +1865,10 @@ class Service:
         return defer
 
     def m_end_idle_session(self, sender, defer):
-        """Signs Windows' session out after its last app closed (the agent
-        asks once the connection has ended). A connection back into a
-        session left disconnected gets Windows' hello and nothing more about
-        every other time, at times several in a row; a fresh sign-in has no
-        such trouble and is quicker (test VM: the app on screen after 2.8 s,
-        4 of 4, against 6 to 37 s with hangs in 4 of 5). Only with no
-        connection open and no app window in Windows, and only the Windows
-        mode account's disconnected sessions."""
+        """Signs Windows' session out when the agent finds a connection
+        stuck with no app open (Agent.fresh_session): a fresh sign-in starts
+        the app. Only with no connection open and no app window in Windows,
+        and only the Windows mode account's disconnected sessions."""
         why = self.claim(sender)
         if why:
             defer.error(why)

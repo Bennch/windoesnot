@@ -117,15 +117,9 @@ RAIL_HELLO_WAIT = 3
 RAIL_AGAIN_MS = 2500
 RAIL_TRIES = 6
 
-# Agent.sign_out_idle: how long after a connection ended Windows' session
-# is signed out, when no app of it is left (a moment for Windows to list
-# windows still closing).
-SIGN_OUT_AFTER_MS = 3000
-SIGN_OUT_TRIES = 6
-
 # Agent.watch_on_screen: how often and how many times a Store app's window
 # is looked for on screen before the connection is renewed.
-ON_SCREEN_POLL_MS = 2000
+ON_SCREEN_POLL_MS = 1500
 ON_SCREEN_TRIES = 2
 
 
@@ -299,10 +293,6 @@ class Agent:
         self.queue = []
         # The sign-in-only connection after Windows starts ahead of time.
         self.preparing = None
-        # sign_out_idle: the service is signing Windows' session out; a new
-        # connection waits for it (after_sign_out).
-        self.signing_out = False
-        self.after_sign_out = []
         self.waking = False
         self.removing = False
         self.launches = {}
@@ -674,34 +664,6 @@ class Agent:
         log("connection", "open" if is_open else "closed")
         self.call("ConnectionChanged", (is_open,), "(b)")
         self.changed()
-        if not is_open:
-            GLib.timeout_add(SIGN_OUT_AFTER_MS, self.sign_out_idle)
-
-    def sign_out_idle(self, tries=SIGN_OUT_TRIES):
-        """Once the connection has ended with no Windows app left open, the
-        service signs Windows' session out (Host.EndIdleSession): the next
-        connection then signs in afresh, which shows its app at once, where
-        a connection back into the left-over session often shows nothing
-        (watch_rail). Not while anything is about to connect."""
-        recent = any(time.monotonic() - r["t0"] < 60 for r in self.launches.values())
-        if self.conn.running or self.desktop.running or self.waking or self.queue or recent \
-                or self.removing or self.signing_out:
-            return False
-        self.signing_out = True
-
-        def done(result):
-            self.signing_out = False
-            if isinstance(result, str) and result not in ("in use", "nothing to sign out"):
-                log("Windows' session after the last app:", result)
-            elif tries > 1 and not self.after_sign_out:
-                # Windows takes a few seconds to list the session as
-                # disconnected and its last window as gone.
-                GLib.timeout_add(SIGN_OUT_AFTER_MS, lambda: self.sign_out_idle(tries - 1))
-            waiting, self.after_sign_out = self.after_sign_out, []
-            for then in waiting:
-                then()
-        self.call("EndIdleSession", done=done, timeout=60)
-        return False
 
     def auth_failed(self):
         log("Windows refused the stored password; a new one is set next time")
@@ -831,15 +793,10 @@ class Agent:
             def connect():
                 self.credentials(lambda creds: self.open_connection(creds, reply))
 
-            def connect_after_sign_out():
-                if self.signing_out:
-                    self.after_sign_out.append(connect_after_sign_out)
-                    return
-                connect()
             if self.host.get("guest_address"):
-                connect_after_sign_out()
+                connect()
             else:
-                self.refresh_host(connect_after_sign_out)
+                self.refresh_host(connect)
 
         self.call_json("Wake", done=woke)
 

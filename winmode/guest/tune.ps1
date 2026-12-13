@@ -18,7 +18,7 @@
 
 param([switch]$Install)
 
-$version = '3'
+$version = '4'
 # The capabilities and features list below, which takes a while to check.
 $featuresVersion = '2'
 $ErrorActionPreference = 'Continue'
@@ -57,7 +57,12 @@ if (Test-Path $stateFile) {
 
 if ($Install) {
     New-Item -ItemType Directory -Force $dir | Out-Null
-    if ($PSCommandPath -and ($PSCommandPath -ne "$dir\tune.ps1")) { Copy-Item -Force $PSCommandPath "$dir\tune.ps1" }
+    if ($PSCommandPath -and ($PSCommandPath -ne "$dir\tune.ps1")) {
+        Copy-Item -Force $PSCommandPath "$dir\tune.ps1"
+        # From setup's disc the copy is read-only, and the host could never
+        # put a newer one in its place.
+        (Get-Item "$dir\tune.ps1").IsReadOnly = $false
+    }
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$dir\tune.ps1`""
     $trigger = New-ScheduledTaskTrigger -AtStartup
     # Two minutes in, so it never competes with the first app of the session.
@@ -107,6 +112,10 @@ if (-not $activation -or $activation.LastWriteTime -lt (Get-Date).AddDays(-1)) {
     Set-Policy 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'NoConnectedUser' 1
 }
 Set-Policy 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device' 'DevicePasswordLessBuildVersion' 0
+# Remote Desktop's network detection: Windows 11 24H2 hangs a connection
+# back into a disconnected session at its Welcome screen while measuring
+# (setup.ps1 sets it too; this brings it to Windows set up before).
+Set-Policy 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services' 'SelectNetworkDetect' 3
 # With 3.5 GB or more Windows gives every service its own process. Grouped
 # as on smaller PCs they share one: 71 svchost processes became 38 and
 # about 80 MB came back, with Remote Desktop unaffected.
