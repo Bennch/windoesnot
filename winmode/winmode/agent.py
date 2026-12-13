@@ -391,11 +391,20 @@ class Agent:
         # processor) and signed in to, so the first Windows app opens from
         # memory into a session that is ready. The service declines on battery,
         # without enough free memory, or when Windows is already up.
-        # SDL has no sign-in-only connection; start on the first launch.
+        GLib.timeout_add_seconds(PRESTART_DELAY, lambda: (self.request_prestart(), False)[1])
         # Work kept as WinDoesNot last shut down (board 9.9) comes back a moment
         # after sign-in, once the desktop is up.
         GLib.timeout_add_seconds(KEPT_DELAY, lambda: (self.reopen_kept(), False)[1])
         # Asked as the session ends, like an app with unsaved work.
+
+    def request_prestart(self):
+        def done(reply):
+            if isinstance(reply, dict) and reply.get("ok"):
+                log("Windows started ahead of time")
+                self.refresh_host()
+            elif isinstance(reply, dict) and reply.get("skipped"):
+                log("Windows not started ahead of time:", reply["skipped"])
+        self.call_json("Prestart", done=done, timeout=300)
 
     def prestart(self):
         """SDL has no sign-in-only mode; the first app starts the session."""
