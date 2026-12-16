@@ -8,6 +8,7 @@
 
 #include <KWindowEffects>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
 #include <QFileInfo>
@@ -146,12 +147,13 @@ RailWindow::RailWindow(Rail *rail, Client *client, const QString &appId)
         if (!m_id || m_loading || m_moveSize || !m_frame.isValid() || !tiledHere()) {
             return;
         }
+        m_nudged.start();
         const QSize remote(int(std::lround(width() * scale())), int(std::lround(height() * scale())));
-        m_client->moveWindow(m_id, QRect(m_frame.topLeft(), remote - QSize(1, 0)));
+        m_client->moveWindow(m_id, QRect(placeThere(), remote - QSize(1, 0)));
         QTimer::singleShot(100, this, [this] {
             if (m_id && !m_moveSize && m_frame.isValid()) {
                 const QSize remote(int(std::lround(width() * scale())), int(std::lround(height() * scale())));
-                m_client->moveWindow(m_id, QRect(m_frame.topLeft(), remote));
+                m_client->moveWindow(m_id, QRect(placeThere(), remote));
             }
         });
     });
@@ -826,6 +828,9 @@ void RailWindow::exposeEvent(QExposeEvent *)
     if (!m_iconSent) {
         sendIcon();
     }
+    if (!m_popup) {
+        WaylandExtras::instance().setTag(this, tag());
+    }
     if (m_loading) {
         m_rail->loadingShown(property("token").toUInt());
     }
@@ -839,6 +844,10 @@ void RailWindow::exposeEvent(QExposeEvent *)
 void RailWindow::resizeEvent(QResizeEvent *event)
 {
     m_store->resize(event->size());
+    if (qEnvironmentVariableIsSet("WINDOESNOT_RDP_DEBUG")) {
+        qInfo("window %08x resized here to %dx%d (min %dx%d max %dx%d, states %d)", m_id, event->size().width(), event->size().height(),
+              minimumWidth(), minimumHeight(), maximumWidth(), maximumHeight(), int(windowStates()));
+    }
     m_loadingPainted = false;
     if (event->size() == m_targetSize) {
         m_targetSize = QSize();
@@ -853,7 +862,7 @@ void RailWindow::resizeEvent(QResizeEvent *event)
         m_sizeSettle.start();
     }
     m_rail->pokePlaces();
-    if (!m_loading && m_id && !m_popup && !m_moveSize && !m_fullScreen) {
+    if (!m_loading && m_id && !m_popup && !m_moveSize && !m_fullScreen && !remoteMinimized()) {
         // The compositor sized the window itself (snapped to half the
         // screen, maximised): Windows follows, unless the window is on its
         // way to another monitor, which sets its size there.
@@ -865,7 +874,7 @@ void RailWindow::resizeEvent(QResizeEvent *event)
             ++m_sizesSent;
             m_relayout.stop();
             m_sizeSettle.start();
-            m_client->moveWindow(m_id, QRect(m_frame.topLeft(), remote));
+            m_client->moveWindow(m_id, QRect(placeThere(), remote));
         }
     }
 }
@@ -1048,11 +1057,6 @@ QPoint RailWindow::toRemote(const QPointF &local) const
     return QPoint(m_frame.x() + int(std::lround(local.x() * scale())), m_frame.y() + int(std::lround(local.y() * scale())));
 }
 
-void RailWindow::sendButton(QMouseEvent *event, bool down)
-{
-    rdpinput::button(m_client, event->button(), down, toRemote(event->position()));
-}
-
 void RailWindow::mousePressEvent(QMouseEvent *event)
 {
     if (m_loading) {
@@ -1062,13 +1066,46 @@ void RailWindow::mousePressEvent(QMouseEvent *event)
     if (!m_id) {
         return;
     }
+    bool raised = false;
     if (!m_popup) {
-        m_rail->windowActivated(this, true);
+        if (underHyprland()) {
+            raised = m_rail->windowPressed(this);
+        } else {
+            m_rail->windowActivated(this, true);
+        }
     }
     if (event->button() == Qt::LeftButton) {
         m_pressRemote = toRemote(event->position());
     }
-    sendButton(event, true);
+    if (raised && !m_holding) {
+        // WinDoesNot: Windows hands the click to the window it has in front
+        // at that place, and the window brought to the front goes another
+        // way (the RAIL channel) than the click (input): a window Windows
+        // keeps bigger than its tile here (an app's smallest size) took the
+        // click meant for its neighbour. The click waits until Windows has
+        // brought this one to the front; what follows it waits with it.
+        m_holding = true;
+        QTimer::singleShot(60, this, &RailWindow::releaseHeldInput);
+    }
+    holdOr([this, button = event->button(), at = toRemote(event->position())] { rdpinput::button(m_client, button, true, at); });
+}
+
+void RailWindow::holdOr(std::function<void()> send)
+{
+    if (m_holding) {
+        m_held.append(std::move(send));
+    } else {
+        send();
+    }
+}
+
+void RailWindow::releaseHeldInput()
+{
+    m_holding = false;
+    const QList<std::function<void()>> held = std::exchange(m_held, {});
+    for (const auto &send : held) {
+        send();
+    }
 }
 
 void RailWindow::mouseReleaseEvent(QMouseEvent *event)
@@ -1076,7 +1113,7 @@ void RailWindow::mouseReleaseEvent(QMouseEvent *event)
     if (!m_id || m_loading) {
         return;
     }
-    sendButton(event, false);
+    holdOr([this, button = event->button(), at = toRemote(event->position())] { rdpinput::button(m_client, button, false, at); });
 }
 
 void RailWindow::mouseMoveEvent(QMouseEvent *event)
@@ -1101,7 +1138,7 @@ void RailWindow::mouseMoveEvent(QMouseEvent *event)
         finishMoveSize();
     }
     m_rail->pointerOver(scale());
-    rdpinput::move(m_client, toRemote(event->position()));
+    holdOr([this, at = toRemote(event->position())] { rdpinput::move(m_client, at); });
 }
 
 void RailWindow::mouseDoubleClickEvent(QMouseEvent *event)
@@ -1324,9 +1361,11 @@ void RailWindow::sizeSettled()
     // (a tile dragged larger) with its content still laid out for the
     // first. A second later one more size, a pixel less and back, and it
     // lays itself out; sooner, and it does not.
+    // The same after a single size (a window put back into a tile larger
+    // than it was before the client reconnected).
     const int sizesSent = m_sizesSent;
     m_sizesSent = 0;
-    if (sizesSent > 1 && tiledHere() && !m_loading && m_id) {
+    if (sizesSent > 0 && tiledHere() && !m_loading && m_id) {
         m_relayout.start();
     }
     // Windows' last frame came while the window was still being sized:
@@ -1351,7 +1390,7 @@ void RailWindow::sizeSettled()
 
 void RailWindow::frameSettled()
 {
-    if (!m_id || m_popup || m_fullScreen || !m_frame.isValid() || m_follow.monitor >= 0
+    if (!m_id || m_popup || m_fullScreen || !m_frame.isValid() || m_follow.monitor >= 0 || remoteMinimized()
         || (maximisedHere() || (windowStates() & (Qt::WindowFullScreen | Qt::WindowMinimized)))) {
         return;
     }
@@ -1389,6 +1428,17 @@ void RailWindow::frameSettled()
             followCompositor();
         }
     });
+}
+
+QString RailWindow::tag() const
+{
+    // WinDoesNot: unique for the client's life, so Hyprland's window list
+    // tells apart two windows of one app with the same title and size.
+    static quint64 next = 0;
+    if (m_tag.isEmpty()) {
+        m_tag = QStringLiteral("windoesnot-rdp-%1-%2").arg(QCoreApplication::applicationPid()).arg(++next);
+    }
+    return m_tag;
 }
 
 bool RailWindow::tiledHere() const
@@ -1436,13 +1486,64 @@ bool RailWindow::maximiseOnDesktop(quint32 before)
     m_desktopMaximise.start();
     m_rail->log(m_id, QStringLiteral("maximised in Windows: the desktop maximises it instead"));
     requestActivate();
+    // The desktop's own maximise works on the focused window: this one is
+    // focused first, by its address when Hyprland has named it.
     const QString script = QDir::home().filePath(QStringLiteral(".config/hypr/toggle-maximize.sh"));
-    if (QFileInfo(script).isExecutable()) {
-        QProcess::startDetached(script, {});
-    } else {
-        QProcess::startDetached(QStringLiteral("windoesnot-hyprctl"), {QStringLiteral("dispatch"), QStringLiteral("fullscreen"), QStringLiteral("1")});
+    QString command;
+    if (!m_hyprAddress.isEmpty()) {
+        command = QStringLiteral("windoesnot-hyprctl dispatch focuswindow 'address:%1' >/dev/null 2>&1; ").arg(m_hyprAddress);
     }
+    command += QFileInfo(script).isExecutable() ? QStringLiteral("exec '%1'").arg(script)
+                                                : QStringLiteral("exec windoesnot-hyprctl dispatch fullscreen 1");
+    QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), command});
     return true;
+}
+
+bool RailWindow::minimiseOnDesktop()
+{
+    // WinDoesNot: the app's own minimise button minimises it the way the
+    // desktop does (the taskbar brings it back). Windows keeps it
+    // minimised until it is back on screen here (setHyprland).
+    if (!underHyprland() || !m_id || m_loading || m_popup || !isVisible()) {
+        return false;
+    }
+    if (m_hyprWorkspace.startsWith(QStringLiteral("special:"))) {
+        return true;
+    }
+    m_rail->log(m_id, QStringLiteral("minimised in Windows: the desktop minimises it"));
+    QString target = QStringLiteral("special:minimized");
+    if (!m_hyprAddress.isEmpty()) {
+        target += QStringLiteral(",address:") + m_hyprAddress;
+    } else {
+        requestActivate();
+    }
+    QProcess::startDetached(QStringLiteral("windoesnot-hyprctl"), {QStringLiteral("dispatch"), QStringLiteral("movetoworkspacesilent"), target});
+    m_rail->pokePlaces();
+    return true;
+}
+
+void RailWindow::setHyprland(const QString &address, const QString &workspace)
+{
+    m_hyprAddress = address;
+    if (workspace == m_hyprWorkspace) {
+        return;
+    }
+    const bool wasHidden = m_hyprWorkspace.startsWith(QStringLiteral("special:"));
+    const bool hidden = workspace.startsWith(QStringLiteral("special:"));
+    const bool known = !m_hyprWorkspace.isEmpty();
+    m_hyprWorkspace = workspace;
+    if (!m_id || m_loading || m_popup) {
+        return;
+    }
+    if (hidden && !remoteMinimized()) {
+        // Minimised on the desktop (taskbar, show desktop): minimised in
+        // Windows too, so it lies in front of nothing there.
+        m_rail->log(m_id, QStringLiteral("minimised on the desktop: Windows minimises it"));
+        m_client->sysCommand(m_id, SC_MINIMIZE);
+    } else if (!hidden && (wasHidden || !known) && remoteMinimized()) {
+        m_rail->log(m_id, QStringLiteral("back on the desktop: Windows restores it"));
+        m_client->sysCommand(m_id, SC_RESTORE);
+    }
 }
 
 bool RailWindow::restoreUnlessMaximisedHere()
@@ -1465,7 +1566,7 @@ bool RailWindow::restoreUnlessMaximisedHere()
 
 void RailWindow::followCompositor()
 {
-    if (m_loading || !m_id || m_popup || m_fullScreen || !m_frame.isValid() || m_follow.monitor >= 0 || m_moveSize
+    if (m_loading || !m_id || m_popup || m_fullScreen || !m_frame.isValid() || m_follow.monitor >= 0 || m_moveSize || remoteMinimized()
         || (maximisedHere() || (windowStates() & (Qt::WindowFullScreen | Qt::WindowMinimized)))) {
         return;
     }
@@ -1487,7 +1588,29 @@ void RailWindow::followCompositor()
     m_rail->log(m_id, QStringLiteral("the compositor keeps it at %1x%2: Windows follows (%3x%4)")
         .arg(here.width()).arg(here.height()).arg(remote.width()).arg(remote.height()));
     m_sizeSettle.start();
-    m_client->moveWindow(m_id, QRect(m_frame.topLeft(), remote));
+    // The nudge's own sizes (m_relayout) do not count, or it would nudge
+    // again every second.
+    if (!m_nudged.isValid() || m_nudged.elapsed() > 2000) {
+        ++m_sizesSent;
+        m_relayout.stop();
+    }
+    m_client->moveWindow(m_id, QRect(placeThere(), remote));
+}
+
+QPoint RailWindow::placeThere() const
+{
+    // WinDoesNot: a tile's place in Windows is the compositor's (Rail::
+    // compositorPlaces). A size sent with Windows' own place for it, a
+    // moment before it has taken the new one, put it back where it was:
+    // over another window, which then lost its clicks to it.
+    if (tiledHere() && hasLocalPosition()) {
+        bool ok = false;
+        const QPoint at = m_rail->toRemote(localPosition(), screen(), &ok);
+        if (ok) {
+            return at;
+        }
+    }
+    return m_frame.topLeft();
 }
 
 QImage RailWindow::snapshot() const

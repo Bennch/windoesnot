@@ -696,6 +696,9 @@ void Rail::order(const RailOrder &o)
     const bool visible = s.showState != stateHidden && s.size.width() > 0 && s.size.height() > 0;
     if (o.created) {
         log(o.id, QStringLiteral("created \"%1\" show %2").arg(s.title).arg(s.showState));
+        // A new window may be in front in Windows now: the next click on
+        // another one waits for it to be brought forward (windowPressed).
+        m_active = 0;
     }
     if (!w) {
         if (visible) {
@@ -756,7 +759,7 @@ void Rail::order(const RailOrder &o)
         if (s.showState == stateHidden) {
             w->hide();
         } else if (s.showState == stateMinimized) {
-            if (!w->isPopup()) {
+            if (!w->isPopup() && !w->minimiseOnDesktop()) {
                 w->showMinimized();
             }
         } else if (s.showState == stateMaximized) {
@@ -1146,17 +1149,31 @@ void Rail::compositorPlaces(const QList<HyprlandPlaces::Place> &places)
             continue;
         }
         const HyprlandPlaces::Place *found = nullptr;
-        int matches = 0;
+        // The window's own tag (xdg-toplevel-tag) names it exactly.
         for (const HyprlandPlaces::Place &p : places) {
-            if (p.appId != w->appId() || p.title != w->title()) {
-                continue;
-            }
-            ++matches;
-            if (!found || p.size == w->size()) {
+            if (!p.tag.isEmpty() && p.tag == w->tag()) {
                 found = &p;
+                break;
             }
         }
-        if (!found || (matches > 1 && found->size != w->size())) {
+        if (!found) {
+            int matches = 0;
+            for (const HyprlandPlaces::Place &p : places) {
+                if (!p.tag.isEmpty() || p.appId != w->appId() || p.title != w->title()) {
+                    continue;
+                }
+                ++matches;
+                if (!found || p.size == w->size()) {
+                    found = &p;
+                }
+            }
+            if (!found || (matches > 1 && found->size != w->size())) {
+                continue;
+            }
+        }
+        w->setHyprland(found->address, found->workspace);
+        if (found->workspace.startsWith(QStringLiteral("special:"))) {
+            // Minimised on the desktop: its place there means nothing.
             continue;
         }
         seen.insert(w->remoteId(), found->at);
@@ -1164,9 +1181,13 @@ void Rail::compositorPlaces(const QList<HyprlandPlaces::Place> &places)
             confirm = true;
             continue;
         }
-        if (w->hasLocalPosition() && w->localPosition() == found->at) {
+        // Already sent: again only when Windows has it somewhere else since
+        // the last look (an app that put itself back, a size sent with an
+        // old place); an app that insists on its own place keeps it.
+        if (w->hasLocalPosition() && w->localPosition() == found->at && w->frame() == m_syncedFrames.value(w->remoteId())) {
             continue;
         }
+        m_syncedFrames.insert(w->remoteId(), w->frame());
         w->setLocalPosition(found->at);
         syncPosition(w);
     }
@@ -1563,6 +1584,25 @@ void Rail::minMax(quint32 id, const QSize &minTrack, const QSize &maxTrack)
     if (RailWindow *w = m_windows.value(id)) {
         w->setMinMax(minTrack, maxTrack);
     }
+}
+
+bool Rail::windowPressed(RailWindow *window)
+{
+    // WinDoesNot: Windows hands a click to the window it has in front at
+    // that place. Windows can bring a window to the front by itself (a new
+    // window, a dialog, one minimised here and restored there), so the
+    // window clicked here is brought to the front there with every press,
+    // not only when the focus here changes.
+    // True when it was not the one in front there: the click then waits
+    // for Windows to bring it forward (RailWindow::mousePressEvent).
+    const quint32 id = window->remoteId();
+    const bool raised = m_active != id || window->remoteMinimized();
+    if (window->remoteMinimized()) {
+        m_client->sysCommand(id, SC_RESTORE);
+    }
+    m_active = id;
+    m_client->activate(id, true);
+    return raised;
 }
 
 void Rail::windowActivated(RailWindow *window, bool active)

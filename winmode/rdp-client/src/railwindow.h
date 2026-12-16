@@ -10,6 +10,7 @@
 #include <QRegion>
 #include <QWindow>
 
+#include <functional>
 #include <memory>
 
 class Client;
@@ -93,7 +94,12 @@ public:
     // answered: Windows' own show state is not this window's meanwhile.
     bool maximisedHere() const;
     bool tiledHere() const;
+    QString tag() const;
+    QPoint placeThere() const;
     bool maximiseOnDesktop(quint32 before);
+    bool minimiseOnDesktop();
+    // Where Hyprland has the window (its address and workspace).
+    void setHyprland(const QString &address, const QString &workspace);
     bool restoreUnlessMaximisedHere();
     quint32 showState() const { return m_showState; }
     bool localMaximisePending() const { return m_maximiseAfterMove || m_maximiseSent; }
@@ -141,7 +147,6 @@ private:
     QSize intendedSize() const;
     void renderRemote();
     QPoint toRemote(const QPointF &local) const;
-    void sendButton(QMouseEvent *event, bool down);
     void releaseKeys();
     void sendIcon();
     // release: Windows is still in its move loop and gets the button.
@@ -233,6 +238,15 @@ private:
     QElapsedTimer m_desktopMaximise;
     int m_sizesSent = 0;
     QTimer m_relayout;
+    QElapsedTimer m_nudged;
+    mutable QString m_tag;
+    // Input held back until Windows has this window in front (mousePressEvent).
+    void holdOr(std::function<void()> send);
+    void releaseHeldInput();
+    bool m_holding = false;
+    QList<std::function<void()>> m_held;
+    QString m_hyprAddress;
+    QString m_hyprWorkspace;
     QRect m_moveSizeStart;
     // The compositor is sizing the window (an edge drag, a snap): restarted
     // by each new size, and Windows' own frames wait until it runs out so

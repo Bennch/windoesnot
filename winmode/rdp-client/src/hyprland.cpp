@@ -111,15 +111,22 @@ void HyprlandPlaces::ask()
             QList<Place> places;
             for (const QJsonValue &v : clients) {
                 const QJsonObject c = v.toObject();
-                if (c.value(QStringLiteral("pid")).toInteger() != pid || !c.value(QStringLiteral("mapped")).toBool(true)
-                    || c.value(QStringLiteral("hidden")).toBool()
-                    || c.value(QStringLiteral("workspace")).toObject().value(QStringLiteral("name")).toString().startsWith(QStringLiteral("special:"))) {
+                if (c.value(QStringLiteral("pid")).toInteger() != pid || !c.value(QStringLiteral("mapped")).toBool(true)) {
                     continue;
                 }
                 const QJsonArray at = c.value(QStringLiteral("at")).toArray();
                 const QJsonArray size = c.value(QStringLiteral("size")).toArray();
-                places.append({c.value(QStringLiteral("class")).toString(), c.value(QStringLiteral("title")).toString(),
-                               QPoint(at.at(0).toInt(), at.at(1).toInt()), QSize(size.at(0).toInt(), size.at(1).toInt())});
+                Place p;
+                p.appId = c.value(QStringLiteral("class")).toString();
+                p.title = c.value(QStringLiteral("title")).toString();
+                p.tag = c.value(QStringLiteral("xdgTag")).toString();
+                p.address = c.value(QStringLiteral("address")).toString();
+                p.workspace = c.value(QStringLiteral("workspace")).toObject().value(QStringLiteral("name")).toString();
+                p.at = QPoint(at.at(0).toInt(), at.at(1).toInt());
+                p.size = QSize(size.at(0).toInt(), size.at(1).toInt());
+                p.visible = !c.value(QStringLiteral("hidden")).toBool() && c.value(QStringLiteral("visible")).toBool(true);
+                p.fullscreen = c.value(QStringLiteral("fullscreen")).toInt();
+                places.append(p);
             }
             delete reply;
             socket->deleteLater();

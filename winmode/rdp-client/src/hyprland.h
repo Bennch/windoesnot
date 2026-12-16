@@ -22,8 +22,13 @@ public:
     struct Place {
         QString appId;
         QString title;
+        QString tag;
+        QString address;
+        QString workspace;
         QPoint at;
         QSize size;
+        bool visible = true;
+        int fullscreen = 0;
     };
 
     explicit HyprlandPlaces(QObject *parent = nullptr);

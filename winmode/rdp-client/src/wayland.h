@@ -16,6 +16,7 @@ struct wl_buffer;
 struct wl_registry;
 struct wl_shm;
 struct xdg_toplevel_icon_manager_v1;
+struct xdg_toplevel_tag_manager_v1;
 
 // A screen as the compositor has it set up. Qt gives a screen's place and
 // size in logical units, but on a fractional scale its scale only to a
@@ -43,6 +44,11 @@ public:
     // or the window cannot take them.
     bool setAppId(QWindow *window, const QString &appId);
     bool setIcon(QWindow *window, const QImage &icon);
+    // WinDoesNot: a tag of the window's own (xdg-toplevel-tag), by which
+    // Hyprland's window list names it (hyprland.cpp). Sent again only for
+    // a new protocol object (Qt makes one each time the window is shown);
+    // false when it could not go.
+    bool setTag(QWindow *window, const QString &tag);
 
     // Every screen KWin describes; empty under another compositor.
     QList<OutputInfo> outputs() const;
@@ -71,8 +77,10 @@ private:
     wl_registry *m_registry = nullptr;
     wl_shm *m_shm = nullptr;
     xdg_toplevel_icon_manager_v1 *m_icons = nullptr;
+    xdg_toplevel_tag_manager_v1 *m_tags = nullptr;
     QList<Output *> m_outputs;
     std::function<void()> m_outputsChanged;
     // The buffer behind each window's icon, kept until it is replaced.
     QHash<QWindow *, wl_buffer *> m_buffers;
+    QHash<QWindow *, void *> m_tagged;
 };

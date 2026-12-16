@@ -562,6 +562,14 @@ PanelWindow {
                         return entry && entry.icon ? entry.icon : mapped
                     }
 
+                    // Workspaces with a fullscreen or maximised window: a window under
+                    // it is not on screen, so its taskbar click brings it up.
+                    var fullscreenOn = {}
+                    for (var fi = 0; fi < clients.length; fi++) {
+                        if ((clients[fi].fullscreen || 0) > 0 && clients[fi].workspace)
+                            fullscreenOn[clients[fi].workspace.id] = clients[fi].address
+                    }
+
                     for (var i = 0; i < clients.length; i++) {
                         var client = clients[i]
                         var clientClass = client.class ? client.class.toLowerCase() : ""
@@ -667,6 +675,8 @@ PanelWindow {
                                     focused: client.focusHistoryID === 0,
                                     zOrder: client.focusHistoryID !== undefined ? client.focusHistoryID : 9999,
                                     hidden: isMinimized,
+                                    covered: !isMinimized && fullscreenOn[client.workspace.id] !== undefined
+                                             && fullscreenOn[client.workspace.id] !== client.address,
                                     at: client.at || [0, 0],
                                     size: client.size || [0, 0]
                                 }
@@ -742,6 +752,8 @@ PanelWindow {
                                     focused: client.focusHistoryID === 0,
                                     zOrder: client.focusHistoryID !== undefined ? client.focusHistoryID : 9999,
                                     hidden: false,
+                                    covered: fullscreenOn[client.workspace.id] !== undefined
+                                             && fullscreenOn[client.workspace.id] !== client.address,
                                     at: client.at || [0, 0],
                                     size: client.size || [0, 0]
                                 }
@@ -3447,6 +3459,14 @@ PanelWindow {
                                                 taskbarPreview.prepareFor(model.name, fWins, fIconCX, fMonW, fMonH, model.icon, model.customIcon)
                                                 taskbarPreview.iconHovering = true
                                                 taskbarPreview.cancelHide()
+                                            } else if (visibleWindows.length > 0 && !visibleWindows.some(function(w) { return w.focused })
+                                                       && visibleWindows.some(function(w) { return w.covered })) {
+                                                // Under a fullscreen or maximised window: not on screen, so it is
+                                                // brought up (Hyprland takes the other one out of fullscreen).
+                                                var coveredWin = visibleWindows.filter(function(w) { return w.covered })[0]
+                                                console.log("Bringing up covered window:", model.name)
+                                                clickProc.command = ["windoesnot-bounded", "8", "windoesnot-hyprctl", "dispatch", "focuswindow", "address:" + coveredWin.address]
+                                                clickProc.running = true
                                             } else if (visibleWindows.length > 0) {
                                                 // Minimize visible windows (tiling mode, or floating single non-occluded window)
                                                 console.log("Minimizing", visibleWindows.length, "visible window(s):", model.name)

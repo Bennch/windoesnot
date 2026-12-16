@@ -114,6 +114,9 @@ public:
 
     // From the windows.
     void windowActivated(RailWindow *window, bool active);
+    bool windowPressed(RailWindow *window);
+    // A place on the desktop in Windows' pixels.
+    QPoint toRemote(const QPoint &local, const QScreen *screen, bool *ok) const;
     // Our close (taskbar, Alt+F4): off the screen now, Windows told after.
     void closeRequested(RailWindow *window);
     void loadingShown(quint32 token);
@@ -204,6 +207,7 @@ private:
     QHash<quint32, RailWindow *> m_windows;
     HyprlandPlaces *m_hyprland = nullptr;
     QHash<quint32, QPoint> m_seenPlaces;
+    QHash<quint32, QRect> m_syncedFrames;
     // Windows' windows that are known but not on screen (hidden, or a
     // popup still without a window to belong to).
     QHash<quint32, Pending> m_pending;
@@ -241,7 +245,6 @@ private:
     QList<PlaceOffer> m_offers;
     QHash<quint64, QPointer<RailWindow>> m_placeKeys;
     QPoint toLocal(const QRect &frame, bool *ok) const;
-    QPoint toRemote(const QPoint &local, const QScreen *screen, bool *ok) const;
     QHash<quint32, Placeholder> m_adopted;
     // Each window's program (file name, lower case), the ones asked about,
     // the ones waiting for the answer before they are shown, and Windows'

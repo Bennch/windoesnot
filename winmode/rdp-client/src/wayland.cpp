@@ -10,6 +10,7 @@
 #include "xdg-shell-client-protocol.h"
 #include "kde-output-device-v2-client-protocol.h"
 #include "xdg-toplevel-icon-v1-client-protocol.h"
+#include "xdg-toplevel-tag-v1-client-protocol.h"
 
 #include <cstring>
 #include <sys/mman.h>
@@ -179,6 +180,8 @@ void WaylandExtras::global(void *data, wl_registry *registry, uint32_t name, con
         self->m_outputs.append(o);
     } else if (std::strcmp(interface, xdg_toplevel_icon_manager_v1_interface.name) == 0) {
         self->m_icons = static_cast<xdg_toplevel_icon_manager_v1 *>(wl_registry_bind(registry, name, &xdg_toplevel_icon_manager_v1_interface, 1));
+    } else if (std::strcmp(interface, xdg_toplevel_tag_manager_v1_interface.name) == 0) {
+        self->m_tags = static_cast<xdg_toplevel_tag_manager_v1 *>(wl_registry_bind(registry, name, &xdg_toplevel_tag_manager_v1_interface, 1));
     } else if (std::strcmp(interface, wl_shm_interface.name) == 0) {
         self->m_shm = static_cast<wl_shm *>(wl_registry_bind(registry, name, &wl_shm_interface, 1));
     }
@@ -220,6 +223,22 @@ bool WaylandExtras::setAppId(QWindow *window, const QString &appId)
         return false;
     }
     xdg_toplevel_set_app_id(top, appId.toUtf8().constData());
+    return true;
+}
+
+bool WaylandExtras::setTag(QWindow *window, const QString &tag)
+{
+    auto *top = static_cast<xdg_toplevel *>(toplevel(window));
+    if (!top || !m_tags) {
+        return false;
+    }
+    if (m_tagged.value(window) != top) {
+        if (!m_tagged.contains(window)) {
+            QObject::connect(window, &QObject::destroyed, [this, window] { m_tagged.remove(window); });
+        }
+        m_tagged.insert(window, top);
+        xdg_toplevel_tag_manager_v1_set_toplevel_tag(m_tags, top, tag.toUtf8().constData());
+    }
     return true;
 }
 

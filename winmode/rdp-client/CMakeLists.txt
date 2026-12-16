@@ -22,6 +22,7 @@ find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 set(PROTOCOLS
     ${WAYLAND_PROTOCOLS}/stable/xdg-shell/xdg-shell.xml
     ${WAYLAND_PROTOCOLS}/staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml
+    ${WAYLAND_PROTOCOLS}/staging/xdg-toplevel-tag/xdg-toplevel-tag-v1.xml
     ${PLASMA_WAYLAND_PROTOCOLS_DIR}/kde-output-device-v2.xml)
 set(PROTOCOL_SOURCES)
 foreach(xml ${PROTOCOLS})

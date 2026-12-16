@@ -53,12 +53,28 @@ their tile, drew a second title bar and lagged when dragged.
   window in Windows to the same place, so clicks land in the right window.
   A place counts once it is the same twice in a row, so a window being
   dragged is not sent halfway.
+  Each window carries its own `xdg-toplevel-tag` (`windoesnot-rdp-<pid>-<n>`),
+  which Hyprland lists as `xdgTag`, so two windows of one app with the
+  same title are told apart. A size sent to Windows for a tile goes with
+  the tile's place, never with Windows' old place for it.
+- **Several windows.** Windows hands a click to the window it has in front
+  at that place, and an app it keeps larger than its tile (its smallest
+  size) lies over its neighbour there. A press on a window that is not the
+  one in front in Windows brings it forward and waits 60 ms; the press and
+  what follows go after it. A new window in Windows resets this.
+- **Minimise.** The app's own minimise button moves the window to
+  `special:minimized`, as the desktop's does; a window minimised on the
+  desktop (taskbar, show desktop) is minimised in Windows and restored
+  when it comes back.
 - **Moves from the title bar.** When a local move ends, Windows gets the
   window's place and then the button release, also when Windows ended its
   loop itself (as FreeRDP's clients do). After a run of sizes the window is
   given one more size, a pixel less and back, a second later: Notepad,
   moved by its title bar before, otherwise kept its content laid out for
-  the first size of the run.
+  the first size of the run. The same after a single size (a window put
+  back into a larger tile after the client reconnected).
+- **Limits.** Hyprland does not keep a tile at a window's smallest size.
+  An app in a smaller tile is shown cut off, as a Linux app would be.
 - **Start-up.** `WaylandExtras` is set up right after the application. Set up
   later, from the loading window's first expose, its roundtrip ran that
   expose again and the client hung on its own static initialisation.
