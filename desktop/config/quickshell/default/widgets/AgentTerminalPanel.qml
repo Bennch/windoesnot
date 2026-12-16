@@ -26,7 +26,16 @@ Item {
         + "/.claude/projects/" + workingDirectory.replace(/[^a-zA-Z0-9]/g, "-")
 
 
-    readonly property color bgColor: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.97, 0.97, 0.97, UiI.Glass.light)
+    // Opacity follows what is behind the window so weak text stays readable (BackdropContrast, as in Settings).
+    // The window title is the one shell.qml gives the Does window (pinned or not).
+    UiI.BackdropContrast {
+        id: bdDoesTerminal
+        title: terminalPanel.isPinned ? "quickshell-does-pinned" : "quickshell-does"
+        active: terminalPanel.windowVisible
+        darkMode: terminalPanel.darkMode
+        baseAlpha: terminalPanel.darkMode ? UiI.Glass.alpha : UiI.Glass.light
+    }
+    readonly property color bgColor: darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdDoesTerminal.alpha) : Qt.rgba(0.97, 0.97, 0.97, bdDoesTerminal.alpha)
     readonly property color sidebarColor: darkMode ? Qt.rgba(0.09, 0.09, 0.09, 0.95) : Qt.rgba(0.93, 0.93, 0.93, 0.95)
     readonly property color borderColor: darkMode ? "#2a2a2f" : "#c0c0c0"
     readonly property color surfaceColor: darkMode ? Qt.rgba(0.18, 0.18, 0.18, 1) : Qt.rgba(0.92, 0.92, 0.92, 1)

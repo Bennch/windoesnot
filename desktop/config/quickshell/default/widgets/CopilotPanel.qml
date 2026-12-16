@@ -311,7 +311,16 @@ Item {
     }
 
     // ── Derived colours ────────────────────────────────────────────────────
-    readonly property color bgColor: darkMode ? Qt.rgba(0.125, 0.125, 0.125, UiI.Glass.alpha) : Qt.rgba(0.97, 0.97, 0.97, UiI.Glass.light)
+    // Opacity follows what is behind the window so weak text stays readable (BackdropContrast, as in Settings).
+    // The window title is the one shell.qml gives the Does window (pinned or not).
+    UiI.BackdropContrast {
+        id: bdDoesChat
+        title: copilotPanel.isPinned ? "quickshell-does-pinned" : "quickshell-does"
+        active: copilotPanel.windowVisible
+        darkMode: copilotPanel.darkMode
+        baseAlpha: copilotPanel.darkMode ? UiI.Glass.alpha : UiI.Glass.light
+    }
+    readonly property color bgColor: darkMode ? Qt.rgba(0.125, 0.125, 0.125, bdDoesChat.alpha) : Qt.rgba(0.97, 0.97, 0.97, bdDoesChat.alpha)
     readonly property color sidebarColor: darkMode ? Qt.rgba(0.09, 0.09, 0.09, 0.95) : Qt.rgba(0.93, 0.93, 0.93, 0.95)
     readonly property color borderColor: darkMode ? "#2a2a2f" : "#c0c0c0"
     readonly property color surfaceColor: darkMode ? Qt.rgba(0.18, 0.18, 0.18, 1) : Qt.rgba(0.92, 0.92, 0.92, 1)
@@ -3600,8 +3609,9 @@ Item {
                         font.pixelSize: UiI.UiScale.px(12)
                         color: copilotPanel.accentColor
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: copilotPanel.cancelEdit() }
                 }
+                // Beside the Row, not in it: a Row lays its children out itself, so a filling MouseArea in it stayed 0 x 0.
+                MouseArea { anchors.fill: cancelEditText; cursorShape: Qt.PointingHandCursor; onClicked: copilotPanel.cancelEdit() }
             }
 
             // Shown while the assistant is not set up, so nobody types into the void.
