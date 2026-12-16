@@ -20,7 +20,7 @@ TITLES = {
     "calendar": "quickshell-calendar", "audio": "quickshell-audio", "bluetooth": "quickshell-bluetooth",
     "battery": "quickshell-battery", "graphics": "quickshell-graphics", "winmode": "quickshell-winmode", "network": "quickshell-network",
     "nearby": "quickshell-nearby", "weather": "quickshell-weather", "docker": "quickshell-docker",
-    "ollama": "quickshell-ollama", "start": "quickshell-startmenu",
+    "ollama": "quickshell-ollama", "printer": "quickshell-printer", "start": "quickshell-startmenu",
     "settings": "quickshell-settings", "search": "quickshell-search",
 }
 # Panels whose content stays invisible until they have been moved over their taskbar icon:

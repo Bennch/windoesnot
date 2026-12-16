@@ -246,7 +246,7 @@ IpcHandler {
     target: "windoesnot-panels"
     function state(): string {
         return JSON.stringify({calendar: calendarWindow.visible, audio: audioWindow.visible,
-            bluetooth: bluetoothWindow.visible, graphics: graphicsWindow.visible, winmode: winmodeWindow.visible, controller: controllerWindow.visible,
+            bluetooth: bluetoothWindow.visible, graphics: graphicsWindow.visible, winmode: winmodeWindow.visible, controller: controllerWindow.visible, printer: printerWindow.visible,
             network: networkWindow.visible, docker: dockerWindow.visible, ollama: ollamaWindow.visible,
             start: startMenu.visible, power: powerMenu.visible, settings: settingsMenu.visible,
             search: searchWindow.visible, battery: batteryWindow.visible || batteryWindow.batteryPreload,
@@ -277,6 +277,7 @@ IpcHandler {
         else if (name === "graphics") w = graphicsWindow
         else if (name === "winmode") w = winmodeWindow
         else if (name === "controller") w = controllerWindow
+        else if (name === "printer") w = printerWindow
         else if (name === "network") w = networkWindow
         else if (name === "docker") w = dockerWindow
         else if (name === "ollama") w = ollamaWindow
@@ -295,6 +296,7 @@ IpcHandler {
         graphicsWindow.visible = false
         winmodeWindow.visible = false
         controllerWindow.visible = false
+        printerWindow.visible = false
         networkWindow.visible = false
         dockerWindow.visible = false
         ollamaWindow.visible = false
@@ -414,6 +416,38 @@ PanelWindow {
                 } catch (error) { console.warn("Controller inventory:", error) }
             }
         }
+    }
+    // Print queue (widgets/printer_status.py watch): the printer icon is in the tray while a job waits
+    // (or its panel is open), unless switched off in Settings > Apps.
+    property var printerList: []
+    property int printerJobCount: 0
+    readonly property bool printerTrayWanted: settingsMenu.showPrinterTray && (printerJobCount > 0 || printerWindow.visible)
+    onPrinterTrayWantedChanged: rebuildTrayModel()
+    Timer {
+        id: printerWatchRestart
+        interval: 5000
+        onTriggered: printerWatch.running = true
+    }
+    Process {
+        id: printerWatch
+        // pdeathsig: the watcher must not outlive the shell
+        command: ["setpriv", "--pdeathsig", "SIGTERM", "python3", "-I", Qt.resolvedUrl("widgets/printer_status.py").toString().replace("file://", ""), "watch"]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    var result = JSON.parse(line)
+                    panelWindow.printerList = result.printers || []
+                    panelWindow.printerJobCount = result.jobs || 0
+                } catch (error) { console.warn("Printer status:", error) }
+            }
+        }
+        onRunningChanged: if (!running) printerWatchRestart.start()
+    }
+    function openPrinterSettings() {
+        printerWindow.visible = false
+        // system-config-printer comes with "Printer Settings" in the installer; CUPS' own page otherwise
+        Quickshell.execDetached(["setsid", "-f", "sh", "-c", "command -v system-config-printer >/dev/null && exec system-config-printer || exec xdg-open http://localhost:631/jobs"])
     }
     property var audioTrayItem: null
     // The file-sharing tray icon, so the taskbar drop area can tell whether a file drop hit it.
@@ -1484,6 +1518,7 @@ PanelWindow {
         trayIconModel.clear()
         var order = settingsMenu.trayOrder.split(",")
         if (order.indexOf("controller") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "controller")
+        if (order.indexOf("printer") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "printer")
         if (order.indexOf("nearby") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "nearby")
         if (order.indexOf("battery") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "battery")
         if (order.indexOf("graphics") < 0) order.splice(Math.max(0, order.indexOf("network") + 1), 0, "graphics")
@@ -1492,6 +1527,8 @@ PanelWindow {
             var t = order[i].trim()
             if (t === "controller") {
                 if (panelWindow.controllerDevices.length > 0) appendTrayItem("controller")
+            } else if (t === "printer") {
+                if (panelWindow.printerTrayWanted) appendTrayItem("printer")
             } else if (t === "weather") {
                 if (settingsMenu.weatherEnabled && settingsMenu.weatherLocation !== "taskbar") {
                     appendTrayItem("weather")
@@ -2009,6 +2046,18 @@ PanelWindow {
                             layer.effect: MultiEffect { colorization: 1.0; colorizationColor: "#333333" }
                         }
 
+                        Image {
+                            visible: model.iconType === "printer"
+                            anchors.centerIn: parent
+                            source: "img/printer-symbolic.svg"
+                            width: 20; height: 20
+                            sourceSize.width: 40; sourceSize.height: 40
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true; mipmap: true
+                            layer.enabled: !settingsMenu.darkMode
+                            layer.effect: MultiEffect { colorization: 1.0; colorizationColor: "#333333" }
+                        }
+
                         // Windows mode icon content
                         Image {
                             visible: model.iconType === "winmode"
@@ -2216,6 +2265,9 @@ PanelWindow {
                                 else if (model.iconType === "graphics") tipText = Lang.get("graphics.title", settingsMenu.uiLanguage) + " · " + Lang.get("graphics.hint", settingsMenu.uiLanguage)
                                 else if (model.iconType === "winmode") tipText = Lang.get("winmode.panel.tooltip", settingsMenu.uiLanguage)
                                 else if (model.iconType === "controller") tipText = Lang.get("controller.tooltip", settingsMenu.uiLanguage)
+                                else if (model.iconType === "printer") tipText = Lang.get("printer.tooltip", settingsMenu.uiLanguage) + " · "
+                                    + (panelWindow.printerJobCount === 1 ? Lang.get("printer.oneJob", settingsMenu.uiLanguage)
+                                        : Lang.get("printer.jobs", settingsMenu.uiLanguage).replace("%1", panelWindow.printerJobCount))
                                 if (tipText.length > 0) unifiedTooltip.show(trayIconDelegate, tipText)
                             }
                             onExited: {
@@ -2284,7 +2336,14 @@ PanelWindow {
                                     startMenu.visible = false
                                     settingsMenu.visible = false
                                     if (model.iconType !== "controller") controllerWindow.visible = false
-                                    if (model.iconType === "controller") {
+                                    if (model.iconType !== "printer") printerWindow.visible = false
+                                    if (model.iconType === "printer") {
+                                        audioWindow.visible = false
+                                        bluetoothWindow.visible = false
+                                        networkWindow.visible = false
+                                        graphicsWindow.visible = false
+                                        printerWindow.visible = !printerWindow.visible
+                                    } else if (model.iconType === "controller") {
                                         audioWindow.visible = false
                                         bluetoothWindow.visible = false
                                         networkWindow.visible = false
@@ -3545,6 +3604,8 @@ FloatingWindow {
             items.push({ kind: "openWinmodeSettings", label: en ? "Windows mode settings" : "Windows-Modus-Einstellungen" })
         } else if (kind === "controller") {
             items.push({ kind: "openController", label: en ? "Open Controller" : "Controller öffnen" })
+        } else if (kind === "printer") {
+            items.push({ kind: "openPrinterSettings", label: en ? "Open Printer Settings" : "Druckereinstellungen öffnen" })
         } else if (kind === "graphics") {
             items.push({ kind: "openGraphics", label: en ? "Open Graphics" : "Grafik öffnen" })
         } else if (kind === "audio") {
@@ -3625,6 +3686,9 @@ FloatingWindow {
             openApp("windoesnot-open-bluetooth")
         } else if (kind === "openController") {
             openApp("windoesnot-controller")
+        } else if (kind === "openPrinterSettings") {
+            visible = false
+            panelWindow.openPrinterSettings()
         } else if (kind === "openFirewall") {
             // Network app, directly on its Firewall page.
             openApp("windoesnot-open-network --page firewall")
@@ -6854,6 +6918,45 @@ FloatingWindow {
 }
 
 FloatingWindow {
+    id: printerWindow
+    visible: false
+    implicitWidth: 340
+    implicitHeight: 420
+    color: "transparent"
+    title: "quickshell-printer"
+    BackgroundEffect.blurRegion: GlassRegion { window: printerWindow; radius: settingsMenu.borderRadius }
+    Shortcut { sequence: "Escape"; onActivated: printerWindow.visible = false }
+    screen: {
+        for (var i = 0; i < Quickshell.screens.length; i++)
+            if (Quickshell.screens[i].name === settingsMenu.primaryMonitor) return Quickshell.screens[i]
+        return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+    }
+    HyprlandFocusGrab {
+        id: printerFocusGrab
+        windows: [printerWindow]
+        onCleared: printerWindow.visible = false
+    }
+    onVisibleChanged: panelWindow.syncFocusGrab(printerFocusGrab, visible)
+    Loader {
+        anchors.fill: parent
+        active: printerWindow.visible
+        source: "widgets/PrinterPanel.qml"
+        onLoaded: {
+            item.printers = Qt.binding(function() { return panelWindow.printerList })
+            item.jobCount = Qt.binding(function() { return panelWindow.printerJobCount })
+            item.darkMode = Qt.binding(function() { return settingsMenu.darkMode })
+            item.accentColor = Qt.binding(function() { return settingsMenu.accentColor })
+            item.borderRadius = Qt.binding(function() { return settingsMenu.borderRadius })
+            item.uiLanguage = Qt.binding(function() { return settingsMenu.uiLanguage })
+            item.cancelRequested.connect(function(jobId) {
+                Quickshell.execDetached(["python3", "-I", Qt.resolvedUrl("widgets/printer_status.py").toString().replace("file://", ""), "cancel", String(jobId)])
+            })
+            item.openAppRequested.connect(function() { panelWindow.openPrinterSettings() })
+        }
+    }
+}
+
+FloatingWindow {
     id: graphicsWindow
     visible: false
     implicitWidth: 340
@@ -8946,6 +9049,7 @@ Connections {
     function onShowNearbyTrayChanged() { if (!settingsMenu.showNearbyTray) nearbyWindow.visible = false }
     function onShowBatteryTrayChanged() { if (!settingsMenu.showBatteryTray) batteryWindow.visible = false }
     function onShowGraphicsTrayChanged() { if (!settingsMenu.showGraphicsTray) graphicsWindow.visible = false }
+    function onShowPrinterTrayChanged() { if (!settingsMenu.showPrinterTray) printerWindow.visible = false }
     function onWinmodeEnabledChanged() { if (!settingsMenu.winmodeEnabled) winmodeWindow.visible = false }
     function onShowWinmodeTrayChanged() { if (!settingsMenu.showWinmodeTray) winmodeWindow.visible = false }
 }

@@ -214,6 +214,7 @@ FloatingWindow {
     property bool showNearbyTray: true
     property bool showBatteryTray: false
     property bool showGraphicsTray: false
+    property bool showPrinterTray: true   // the printer icon (only there while a print job waits)
     property bool showWinmodeTray: true   // the Windows mode tray icon (only exists while the mode is enabled)
     property bool graphicsTraySeen: false  // not persisted; true once showGraphicsTray has been loaded or auto-detected
     property bool batteryTraySeen: false  // not persisted; true once showBatteryTray has been loaded or auto-detected
@@ -1225,6 +1226,7 @@ FloatingWindow {
             'else if (key === "showBatteryTray") { settingsMenu.showBatteryTray = (value === "true"); settingsMenu.batteryTraySeen = true; } ' +
             'else if (key === "showGraphicsTray") { settingsMenu.showGraphicsTray = (value === "true"); settingsMenu.graphicsTraySeen = true; } ' +
             'else if (key === "showWinmodeTray") settingsMenu.showWinmodeTray = (value === "true"); ' +
+            'else if (key === "showPrinterTray") settingsMenu.showPrinterTray = (value === "true"); ' +
             'else if (key === "weatherEnabled") settingsMenu.weatherEnabled = (value === "true"); ' +
             'else if (key === "weatherLocation") settingsMenu.weatherLocation = value; ' +
             'else if (key === "weatherTaskbarIndex") settingsMenu.weatherTaskbarIndex = parseInt(value); ' +
@@ -1425,6 +1427,7 @@ FloatingWindow {
                       "showBatteryTray=" + (showBatteryTray ? "true" : "false") + "\\n" +
                       "showGraphicsTray=" + (showGraphicsTray ? "true" : "false") + "\\n" +
                       "showWinmodeTray=" + (showWinmodeTray ? "true" : "false") + "\\n" +
+                      "showPrinterTray=" + (showPrinterTray ? "true" : "false") + "\\n" +
                       "weatherEnabled=" + (weatherEnabled ? "true" : "false") + "\\n" +
                       "weatherLocation=" + weatherLocation + "\\n" +
                       "weatherTaskbarIndex=" + weatherTaskbarIndex + "\\n" +

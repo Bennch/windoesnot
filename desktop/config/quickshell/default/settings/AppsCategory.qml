@@ -33,6 +33,7 @@ Column {
             { "propertyName": "showNearbyTray", "title": Lang.get("nearby.title", _lang), "description": "apps.nearbyTrayDesc" },
             { "propertyName": "showBatteryTray", "title": Lang.get("nav.power", _lang), "description": "apps.batteryTrayDesc" },
             { "propertyName": "showGraphicsTray", "title": Lang.get("graphics.title", _lang), "description": "apps.graphicsTrayDesc" },
+            { "propertyName": "showPrinterTray", "title": Lang.get("printer.title", _lang), "description": "apps.printerTrayDesc" },
             { "propertyName": "showWinmodeTray", "title": Lang.get("winmode.panel.tooltip", _lang), "description": "apps.winmodeTrayDesc" },
             { "propertyName": "weatherEnabled", "title": Lang.get("weather.label", _lang), "description": "apps.weatherTrayDesc" }
         ]
