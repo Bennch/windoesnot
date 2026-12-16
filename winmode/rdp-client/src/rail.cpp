@@ -693,6 +693,12 @@ void Rail::order(const RailOrder &o)
     }
 
     RailWindow *w = m_windows.value(o.id);
+    if (m_processes.value(o.id) == QStringLiteral("dataexchangehost.exe")) {
+        if (w) {
+            w->hide();
+        }
+        return;
+    }
     const bool visible = s.showState != stateHidden && s.size.width() > 0 && s.size.height() > 0;
     if (o.created) {
         log(o.id, QStringLiteral("created \"%1\" show %2").arg(s.title).arg(s.showState));
@@ -792,6 +798,25 @@ void Rail::realize(quint32 id)
     // here stays above every other window, Wild OS's own included, and
     // cannot fill the screen (issue 92: LogMeIn's full screen view).
     const int fullMonitor = fullScreenMonitor(s);
+    // Notepad tab drags briefly create a monitor-sized DataExchangeHost
+    // surface. It is an invisible drag target, not a remote app. Ask for
+    // its program before ever mapping a new full-screen window, so the
+    // transient overlay cannot flash on the desktop.
+    if (fullMonitor >= 0 && !m_processes.contains(id) && !m_askedProcess.contains(id)) {
+        m_askedProcess.insert(id);
+        m_deciding.insert(id);
+        m_client->requestProcess(id);
+        QTimer::singleShot(processWaitMs, this, [this, id] {
+            if (m_deciding.remove(id) && m_pending.contains(id) && !m_windows.contains(id)) {
+                realize(id);
+            }
+        });
+        return;
+    }
+    if (m_processes.value(id) == QStringLiteral("dataexchangehost.exe")) {
+        log(id, QStringLiteral("not shown: Windows tab-drag DataExchangeHost overlay"));
+        return;
+    }
     const bool popup = fullMonitor < 0 && isPopup(s.style, s.exStyle);
     const QRect rect(s.offset, s.size);
     // Windows 11 draws a window's drop shadow as see-through windows round
@@ -1255,6 +1280,11 @@ void Rail::process(quint32 id, const QString &image, const QString &appUserModel
     }
     qInfo("windoesnot-rdp: window %08x belongs to %s (process %u%s%s)", id, qPrintable(image), pid, appUserModel.isEmpty() ? "" : ", ",
           qPrintable(appUserModel));
+    if (exe == QStringLiteral("dataexchangehost.exe")) {
+        if (RailWindow *overlay = m_windows.value(id)) {
+            overlay->hide();
+        }
+    }
     if (m_deciding.remove(id)) {
         if (m_pending.contains(id) && !m_windows.contains(id)) {
             realize(id);

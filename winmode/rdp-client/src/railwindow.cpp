@@ -434,9 +434,11 @@ void RailWindow::appReady()
         return;
     }
     m_handoffTimer.stop();
-    if (m_frame.isValid() && logicalSize(m_frame.size()) != intendedSize()) {
+    if (m_frame.isValid() && logicalSize(m_frame.size()) != intendedSize() && !tiledHere()) {
         // Windows kept its own size (the app did not take this window's):
-        // the window takes Windows', once, as the app comes in.
+        // the window takes Windows', once, as the app comes in. A tiled
+        // window keeps the compositor's size even while an older Windows
+        // resize answer is still in flight at the handoff.
         resizeAroundCentre(logicalSize(m_frame.size()));
     }
     m_view.finish();
@@ -1004,16 +1006,29 @@ void RailWindow::renderRemote()
         m_client->withSurface(m_surfaceId, [this](const uchar *data, int stride, QSize size) {
             bool full = false;
             bool partial = false;
+            bool drawn = false;
             for (int y = 0; y < size.height() && !(full && partial); ++y) {
                 const auto *row = reinterpret_cast<const quint32 *>(data + qsizetype(y) * stride);
                 for (int x = 0; x < size.width(); ++x) {
                     const quint32 a = row[x] >> 24;
                     full |= a == 0xff;
                     partial |= a != 0xff;
+                    drawn |= row[x] != 0;
                 }
             }
-            m_alpha = full && partial;
-            m_alphaChecked = true;
+            // Nothing drawn yet (every pixel zero) is see-through, not black.
+            m_alpha = (full && partial) || !drawn;
+            // WinDoesNot: a Windows 11 menu (Notepad's, a PopupHost) comes
+            // first as a picture with nothing drawn yet, all see-through;
+            // decided on that, it was opaque and its see-through shadow
+            // and corners black. Decided once something is drawn (a GDI
+            // popup with an empty alpha byte stays opaque after a few).
+            m_alphaChecked = full || ++m_alphaLooks >= 8;
+            if (qEnvironmentVariableIsSet("WINDOESNOT_RDP_DEBUG")) {
+                const auto *first = reinterpret_cast<const quint32 *>(data);
+                qInfo("window %08x popup alpha: full %d partial %d, corner pixel %08x, surface %dx%d", m_id, full, partial,
+                      size.isEmpty() ? 0u : first[0], size.width(), size.height());
+            }
         });
         opaque = !m_layered && !m_alpha;
     }
@@ -1066,10 +1081,14 @@ void RailWindow::mousePressEvent(QMouseEvent *event)
     if (!m_id) {
         return;
     }
-    bool raised = false;
+    bool holdPress = false;
     if (!m_popup) {
         if (underHyprland()) {
-            raised = m_rail->windowPressed(this);
+            m_rail->windowPressed(this);
+            // Even when this was already the last RAIL-active window, a
+            // fresh click can follow a workspace or taskbar focus change.
+            // Windows activation and input use different channels.
+            holdPress = true;
         } else {
             m_rail->windowActivated(this, true);
         }
@@ -1077,17 +1096,27 @@ void RailWindow::mousePressEvent(QMouseEvent *event)
     if (event->button() == Qt::LeftButton) {
         m_pressRemote = toRemote(event->position());
     }
-    if (raised && !m_holding) {
+    if (holdPress) {
         // WinDoesNot: Windows hands the click to the window it has in front
         // at that place, and the window brought to the front goes another
         // way (the RAIL channel) than the click (input): a window Windows
         // keeps bigger than its tile here (an app's smallest size) took the
         // click meant for its neighbour. The click waits until Windows has
         // brought this one to the front; what follows it waits with it.
-        m_holding = true;
-        QTimer::singleShot(60, this, &RailWindow::releaseHeldInput);
+        holdForActivation();
     }
     holdOr([this, button = event->button(), at = toRemote(event->position())] { rdpinput::button(m_client, button, true, at); });
+}
+
+void RailWindow::holdForActivation()
+{
+    m_holding = true;
+    const quint64 generation = ++m_holdGeneration;
+    QTimer::singleShot(60, this, [this, generation] {
+        if (generation == m_holdGeneration) {
+            releaseHeldInput();
+        }
+    });
 }
 
 void RailWindow::holdOr(std::function<void()> send)
@@ -1176,7 +1205,9 @@ void RailWindow::wheelEvent(QWheelEvent *event)
     if (!m_id || m_loading) {
         return;
     }
-    rdpinput::wheel(m_client, event->angleDelta(), toRemote(event->position()), m_wheelX, m_wheelY);
+    holdOr([this, delta = event->angleDelta(), at = toRemote(event->position())] {
+        rdpinput::wheel(m_client, delta, at, m_wheelX, m_wheelY);
+    });
 }
 
 void RailWindow::keyPressEvent(QKeyEvent *event)
@@ -1184,7 +1215,12 @@ void RailWindow::keyPressEvent(QKeyEvent *event)
     if (!m_id || m_loading) {
         return;
     }
-    rdpinput::key(m_client, event, true, m_keysDown);
+    holdOr([this, type = event->type(), code = event->key(), modifiers = event->modifiers(),
+            scan = event->nativeScanCode(), virtualKey = event->nativeVirtualKey(), nativeModifiers = event->nativeModifiers(),
+            characters = event->text(), repeat = event->isAutoRepeat(), count = event->count()] {
+        const QKeyEvent key(type, code, modifiers, scan, virtualKey, nativeModifiers, characters, repeat, count);
+        rdpinput::key(m_client, &key, true, m_keysDown);
+    });
 }
 
 void RailWindow::keyReleaseEvent(QKeyEvent *event)
@@ -1192,7 +1228,12 @@ void RailWindow::keyReleaseEvent(QKeyEvent *event)
     if (!m_id || m_loading) {
         return;
     }
-    rdpinput::key(m_client, event, false, m_keysDown);
+    holdOr([this, type = event->type(), code = event->key(), modifiers = event->modifiers(),
+            scan = event->nativeScanCode(), virtualKey = event->nativeVirtualKey(), nativeModifiers = event->nativeModifiers(),
+            characters = event->text(), repeat = event->isAutoRepeat(), count = event->count()] {
+        const QKeyEvent key(type, code, modifiers, scan, virtualKey, nativeModifiers, characters, repeat, count);
+        rdpinput::key(m_client, &key, false, m_keysDown);
+    });
 }
 
 void RailWindow::releaseKeys()
@@ -1205,6 +1246,11 @@ void RailWindow::releaseKeys()
 void RailWindow::focusInEvent(QFocusEvent *)
 {
     if (m_id && !m_loading && !m_popup) {
+        if (underHyprland()) {
+            // focusIn normally precedes mousePress; m_active is already set
+            // by the time windowPressed runs. Hold this first input too.
+            holdForActivation();
+        }
         m_rail->windowActivated(this, true);
         m_rail->pokePlaces();
     }
@@ -1212,6 +1258,10 @@ void RailWindow::focusInEvent(QFocusEvent *)
 
 void RailWindow::focusOutEvent(QFocusEvent *)
 {
+    // Held input goes out now, while Windows still has this window in
+    // front: a button release dropped here would stay down in Windows.
+    ++m_holdGeneration;
+    releaseHeldInput();
     releaseKeys();
     if (m_id && !m_loading && !m_popup) {
         m_rail->windowActivated(this, false);

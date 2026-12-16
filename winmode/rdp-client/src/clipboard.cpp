@@ -129,6 +129,9 @@ void Clipboard::detach(CliprdrClientContext *context)
 UINT Clipboard::monitorReady(CliprdrClientContext *context, const CLIPRDR_MONITOR_READY *)
 {
     auto *self = static_cast<Clipboard *>(context->custom);
+    if (qEnvironmentVariableIsSet("WINDOESNOT_RDP_DEBUG")) {
+        qInfo("clipboard: monitor ready");
+    }
     CLIPRDR_GENERAL_CAPABILITY_SET general = {};
     general.capabilitySetType = CB_CAPSTYPE_GENERAL;
     general.capabilitySetLength = CB_CAPSTYPE_GENERAL_LEN;
@@ -281,6 +284,10 @@ void Clipboard::announce()
         formats.append({cfDib, nullptr});
     }
     std::lock_guard lock(m_lock);
+    if (qEnvironmentVariableIsSet("WINDOESNOT_RDP_DEBUG")) {
+        qInfo("clipboard: announce text %d picture %d, channel %d ready %d", mime && mime->hasText(),
+              mime && mime->hasImage(), m_context != nullptr, m_ready);
+    }
     if (!m_context || !m_ready) {
         return;
     }
@@ -301,6 +308,9 @@ void Clipboard::answer(quint32 format)
         data = toDib(qvariant_cast<QImage>(mime->imageData()));
     }
     std::lock_guard lock(m_lock);
+    if (qEnvironmentVariableIsSet("WINDOESNOT_RDP_DEBUG")) {
+        qInfo("clipboard: Windows requests format %u, %lld bytes available", format, qint64(data.size()));
+    }
     if (!m_context) {
         return;
     }

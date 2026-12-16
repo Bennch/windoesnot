@@ -148,6 +148,7 @@ private:
     void renderRemote();
     QPoint toRemote(const QPointF &local) const;
     void releaseKeys();
+    void holdForActivation();
     void sendIcon();
     // release: Windows is still in its move loop and gets the button.
     void finishMoveSize(bool release = true);
@@ -188,6 +189,7 @@ private:
     // A popup's own transparency, looked at once in its first picture.
     bool m_alpha = false;
     bool m_alphaChecked = false;
+    int m_alphaLooks = 0;
     QRect m_frame;
     // The smallest and largest sizes Windows last gave, in its pixels, and
     // the scale they were turned into sizes here at: a window that goes to
@@ -244,6 +246,7 @@ private:
     void holdOr(std::function<void()> send);
     void releaseHeldInput();
     bool m_holding = false;
+    quint64 m_holdGeneration = 0;
     QList<std::function<void()>> m_held;
     QString m_hyprAddress;
     QString m_hyprWorkspace;

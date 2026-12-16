@@ -59,9 +59,15 @@ their tile, drew a second title bar and lagged when dragged.
   the tile's place, never with Windows' old place for it.
 - **Several windows.** Windows hands a click to the window it has in front
   at that place, and an app it keeps larger than its tile (its smallest
-  size) lies over its neighbour there. A press on a window that is not the
-  one in front in Windows brings it forward and waits 60 ms; the press and
-  what follows go after it. A new window in Windows resets this.
+  size) lies over its neighbour there. Every press raises that window in
+  Windows and waits 60 ms for the activation to reach the input channel;
+  the press and what follows go after it. Focus also holds the first
+  mouse, wheel and keyboard input for 60 ms, since focus can reach the
+  client before the click after a workspace switch; held input goes out
+  when the window loses focus. Pointer entry alone does not raise a
+  window in Windows (with focus not following the mouse, keys would go to
+  the window under the pointer). A new window in Windows resets the
+  frontmost id.
 - **Minimise.** The app's own minimise button moves the window to
   `special:minimized`, as the desktop's does; a window minimised on the
   desktop (taskbar, show desktop) is minimised in Windows and restored
@@ -72,7 +78,12 @@ their tile, drew a second title bar and lagged when dragged.
   given one more size, a pixel less and back, a second later: Notepad,
   moved by its title bar before, otherwise kept its content laid out for
   the first size of the run. The same after a single size (a window put
-  back into a larger tile after the client reconnected).
+  back into a larger tile after the client reconnected). A loading window
+  handed to a tiled app keeps the tile's size even while an old Windows
+  resize answer is in flight.
+- **Notepad tab drag.** The short-lived full-monitor `DataExchangeHost.exe`
+  window is a Windows drag target. The client asks for a full-screen window's
+  program before showing it and keeps this overlay invisible.
 - **Limits.** Hyprland does not keep a tile at a window's smallest size.
   An app in a smaller tile is shown cut off, as a Linux app would be.
 - **Start-up.** `WaylandExtras` is set up right after the application. Set up
