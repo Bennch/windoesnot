@@ -957,8 +957,12 @@ void RailWindow::renderRemote()
     const qreal dpr = devicePixelRatio();
     const QSize logical = size();
     QRegion logicalDamage;
+    // Windows' damage is in its pixels, at the session's scale. On a screen
+    // at another scale (a second monitor at 1.0 next to 1.25) that is not
+    // this window's device pixel ratio: converted with the screen's, the
+    // wrong parts were redrawn and the picture stayed old in places.
     for (const QRect &r : m_damage) {
-        logicalDamage += logicalRect(r, dpr).intersected(QRect(QPoint(0, 0), logical));
+        logicalDamage += logicalRect(r, scale()).intersected(QRect(QPoint(0, 0), logical));
     }
     m_damage = QRegion();
     if (logicalDamage.isEmpty()) {

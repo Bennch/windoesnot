@@ -84,6 +84,13 @@ their tile, drew a second title bar and lagged when dragged.
 - **Notepad tab drag.** The short-lived full-monitor `DataExchangeHost.exe`
   window is a Windows drag target. The client asks for a full-screen window's
   program before showing it and keeps this overlay invisible.
+- **Screens at other scales.** Windows draws every window at the session's
+  scale; on a second screen at another scale (1.0 next to 1.25) the
+  picture is scaled to it, and Windows' damage is converted at the
+  session's scale, not the screen's.
+- **Menus.** A popup whose first picture is still empty (Windows 11 menus)
+  is checked again until something is drawn, so its see-through shadow and
+  corners are not black.
 - **Limits.** Hyprland does not keep a tile at a window's smallest size.
   An app in a smaller tile is shown cut off, as a Linux app would be.
 - **Start-up.** `WaylandExtras` is set up right after the application. Set up
