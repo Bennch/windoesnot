@@ -75,6 +75,7 @@ def status(enabled, host_facts):
             "cpus": host.get("cpus") or 2, "disk_gb": 64, "disk_used_gb": round((host.get("disk_bytes") or 0) / 1024**3, 2),
             "clipboard": bool(opts.get("clipboard")), "printers": bool(opts.get("printers")),
             "folders": _folders(opts.get("folders") or []), "network": "internet", "autosave": host.get("when_idle") != "keep",
+            "notepad_session": host.get("notepad_session") == "restore",
             "lean": True, "open_windows": user.get("windows") or 0,
             "setup": {"phase": setup.get("stage") or user.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0,
                       "problem": (user.get("problem") or {}).get("text") or "", "paused": bool(user.get("paused"))}
@@ -161,6 +162,8 @@ def run(argv, versions, enabled, host_facts):
         if key == "autosave" and value in ("on", "off", "true", "false", "1", "0"):
             policy = "automatic" if value in ("on", "true", "1") else "memory"
             return _result("agent", "SetOption", ("whenIdle", policy), "(ss)")
+        if key == "notepad_session" and value in ("on", "off"):
+            return _result("agent", "SetOption", ("notepadSession", "restore" if value == "on" else "new"), "(ss)")
         raise BackendError("unsupported_setting")
     if command == "app-visible" and len(args) == 2:
         app_id, value = args

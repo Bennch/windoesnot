@@ -452,6 +452,11 @@ Column {
                     title: page.tr("access.autosave"); desc: page.tr("access.autosaveDesc")
                     Toggle { on: page.st.autosave !== false; onToggled: page.run(["set", "autosave", on ? "off" : "on"]) }
                 }
+                Divider {}
+                Row2 {
+                    title: page.tr("access.notepadSession"); desc: page.tr("access.notepadSessionDesc")
+                    Toggle { on: page.st.notepad_session === true; onToggled: page.run(["set", "notepad_session", on ? "off" : "on"]) }
+                }
             }
         }
         Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }

@@ -739,7 +739,8 @@ class Desktop(unittest.TestCase):
             svc = system.Service.__new__(system.Service)
             svc.domain, svc.cfg = "windoesnot-windows", {"when_idle": "automatic"}
             svc.busy_action, svc.saving, svc.upkeep_running = None, False, False
-            svc.state = {"owner_uid": 1000, "tune": "1", "kept": {"at": 1}, "file_sharing": True, "when_idle": "save"}
+            svc.state = {"owner_uid": 1000, "tune": "1", "kept": {"at": 1}, "file_sharing": True, "when_idle": "save",
+                         "notepad_session": "restore", "notepad_session_applied": "restore"}
             svc.save_state = lambda: None
             cancelled = []
             svc.setup = type("S", (), {"cancel": lambda self: cancelled.append(True)})()
@@ -759,7 +760,8 @@ class Desktop(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(tmp, "domain.xml")))
             self.assertFalse(os.path.exists(os.path.join(tmp, "cache")))
             self.assertFalse(os.path.exists(os.path.join(tmp, "secrets")))
-            self.assertEqual(svc.state, {"file_sharing": True, "when_idle": "automatic"})
+            # The Notepad choice is kept; the new Windows still has to get it.
+            self.assertEqual(svc.state, {"file_sharing": True, "when_idle": "automatic", "notepad_session": "restore"})
 
     def test_removing_asks_for_an_administrator_every_time(self):
         policy = read(os.path.join(DATA, "org.windoesnot.winmode.policy"))
@@ -905,6 +907,33 @@ class GuestUpdate(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_notepad_choice_written_when_idle_before_pausing(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from winmode import system
+        calls = []
+        life = lifecycle.Lifecycle(60)
+        life.update(0, vm_state="running", windows=0)
+        s = SimpleNamespace(life=life, busy_action=None, upkeep_running=False, guest_update_tried=100.0, domain="w",
+                            cfg={"idle_seconds": 60}, state={"when_idle": "automatic", "notepad_session": "new"}, idle_timer=1,
+                            restart_wanted=lambda: False, guest_outdated=lambda: False, notepad_running=False,
+                            link=SimpleNamespace(connected=True), run_idle=lambda a: calls.append(a),
+                            power=SimpleNamespace(on_battery=False))
+        s.notepad_session_pending = lambda: system.Service.notepad_session_pending(s)
+
+        def apply(then=None):
+            calls.append("notepad")
+            s.state["notepad_session_applied"] = s.state["notepad_session"]
+            then()
+        s.apply_notepad_session = apply
+        s.idle_fired = lambda: system.Service.idle_fired(s)
+        with mock.patch.object(system.time, "monotonic", lambda: 100.0), \
+                mock.patch.object(system.virsh, "state", lambda d: "running"), \
+                mock.patch.object(system.hostinfo, "meminfo", lambda: (8, 16)), \
+                mock.patch.object(system.hostinfo, "under_pressure", lambda: False):
+            system.Service.idle_fired(s)
+        self.assertEqual(calls, ["notepad", "pause"])
+
     def test_updated_when_idle_before_pausing(self):
         from types import SimpleNamespace
         from unittest import mock
@@ -916,7 +945,7 @@ class GuestUpdate(unittest.TestCase):
                             cfg={"idle_seconds": 60}, state={"when_idle": "automatic"}, idle_timer=1,
                             restart_wanted=lambda: False, guest_outdated=lambda: True,
                             update_guest=lambda: calls.append("update"), run_idle=lambda a: calls.append(a),
-                            power=SimpleNamespace(on_battery=False))
+                            power=SimpleNamespace(on_battery=False), notepad_session_pending=lambda: False)
         with mock.patch.object(system.time, "monotonic", lambda: 100.0), \
                 mock.patch.object(system.virsh, "state", lambda d: "running"):
             system.Service.idle_fired(s)

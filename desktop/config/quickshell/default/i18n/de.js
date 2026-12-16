@@ -2041,6 +2041,8 @@ var strings = {
     "winmode.access.internetDesc": "Windows darf ins Internet, aber nicht auf deine anderen Geräte im Heimnetz.",
     "winmode.access.autosave": "Bei Inaktivität sparen",
     "winmode.access.autosaveDesc": "Windows pausiert, wenn kein Programm offen ist, und wird später gespeichert.",
+    "winmode.access.notepadSession": "Editor setzt die letzte Sitzung fort",
+    "winmode.access.notepadSessionDesc": "Der Windows-Editor öffnet beim Start alle Fenster und Tabs vom letzten Mal wieder. Aus: Ein Klick öffnet genau ein neues Fenster, beim Schließen fragt der Editor nach dem Speichern.",
     "winmode.remove.title": "Entfernen",
     "winmode.remove.label": "Windows-Modus entfernen",
     "winmode.remove.confirm": "Wirklich entfernen?",

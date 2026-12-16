@@ -44,7 +44,9 @@ DEFAULTS = {
 # The folders Settings offers to share, in the order it lists them.
 FOLDER_CHOICES = ("Documents", "Downloads", "Pictures", "Desktop", "Music", "Videos")
 
-OPTION_KEYS = {"when_idle": ("keep", "save", "automatic")}
+# notepad_session: whether Windows' Notepad continues its last session
+# (every window it had open comes back) or starts with one new window.
+OPTION_KEYS = {"when_idle": ("keep", "save", "automatic"), "notepad_session": ("restore", "new")}
 
 
 def load():

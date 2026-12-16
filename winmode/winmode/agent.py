@@ -1874,6 +1874,10 @@ class Agent:
             self.call("SetOption", ("when_idle", mapped), "(ss)",
                       lambda r: defer.done(r if isinstance(r, str) else "That setting couldn't be changed."))
             return defer
+        if key == "notepadSession":
+            self.call("SetOption", ("notepad_session", value), "(ss)",
+                      lambda r: defer.done(r if isinstance(r, str) else "That setting couldn't be changed."))
+            return defer
         if key == "folders":
             chosen = [f for f in value.split(",") if f]
             if any(f not in config.FOLDER_CHOICES for f in chosen):

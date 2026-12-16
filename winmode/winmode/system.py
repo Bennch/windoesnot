@@ -162,7 +162,7 @@ NEEDS_RESTART_SCRIPT = (
 REMOVE_ACTION = "org.windoesnot.winmode.remove"
 # What a removal keeps of the service's own state: choices about this PC
 # rather than about the Windows that was on it.
-KEPT_ON_REMOVE = ("file_sharing",)
+KEPT_ON_REMOVE = ("file_sharing", "notepad_session")
 
 
 def log(*parts):
@@ -264,6 +264,30 @@ TRIM_SETTLE = 15
 # Guest scripts brought up to date in an existing Windows when windoesnot-guest
 # connects (guest_upkeep), in this order, each by the $version line inside it.
 UPKEEP_SCRIPTS = ("prompts", "opengl", "tune")
+# Notepad's "When Notepad starts" choice lives in its app settings hive as
+# GhostFile, a boolean (Windows' typed value 0x5f5e10b: one byte, then
+# when it was written). 1 continues the last session, 0 starts a new one.
+NOTEPAD_SESSION_SCRIPT = r"""
+$found = 0; $done = 0; $busy = 0
+foreach ($d in Get-ChildItem C:\Users -Directory -ErrorAction SilentlyContinue) {
+  $f = Join-Path $d.FullName 'AppData\Local\Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\Settings\settings.dat'
+  if (-not (Test-Path $f)) { continue }
+  $found++
+  reg load HKU\WDNNotepad $f 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0) { $busy++; continue }
+  $bytes = @([byte]@WANT@) + [BitConverter]::GetBytes([DateTime]::UtcNow.ToFileTimeUtc())
+  $hex = ($bytes | ForEach-Object { $_.ToString('x2') }) -join ','
+  $tmp = Join-Path $env:SystemRoot 'Temp\windoesnot-notepad.reg'
+  [IO.File]::WriteAllText($tmp, "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_USERS\WDNNotepad\LocalState]`r`n`"GhostFile`"=hex(5f5e10b):$hex`r`n", [Text.Encoding]::Unicode)
+  reg import $tmp 2>&1 | Out-Null
+  $ok = $LASTEXITCODE -eq 0
+  Remove-Item $tmp -ErrorAction SilentlyContinue
+  [gc]::Collect()
+  reg unload HKU\WDNNotepad 2>&1 | Out-Null
+  if ($ok) { $done++ } else { $busy++ }
+}
+"found=$found done=$done busy=$busy"
+"""
 TUNE_DIR = r"C:\Program Files\WinDoesNot"
 
 
@@ -275,6 +299,8 @@ class Service:
         saved = config.read_json(config.state_file(), {}) or {}
         self.state = saved if isinstance(saved, dict) else {}
         self.state.setdefault("when_idle", self.cfg["when_idle"])
+        self.state.setdefault("notepad_session", "new")
+        self.notepad_running = False
         self.memory = virsh.defined_memory(self.domain)
         self.last_wake = 0.0
         self.life = lifecycle.Lifecycle(self.cfg["idle_seconds"])
@@ -795,6 +821,7 @@ class Service:
             self.link.request({"type": "windows"}, self.guest_event)
             self.resume_activation_cleanup()
             self.guest_upkeep()
+            self.apply_notepad_session()
         self.changed()
 
     def guest_upkeep(self):
@@ -977,6 +1004,12 @@ class Service:
                 and virsh.state(self.domain) == "running" and self.guest_outdated()):
             log(f"no Windows app open for {self.cfg['idle_seconds']} s: updating windoesnot-guest inside Windows first")
             self.update_guest()
+            return False
+        if self.life.due(time.monotonic()) and not self.busy_action and self.notepad_session_pending() \
+                and not self.notepad_running and self.link.connected and virsh.state(self.domain) == "running":
+            # No app is open, so Notepad is closed and its settings can be
+            # written; then the idle action as usual.
+            self.apply_notepad_session(then=self.idle_fired)
             return False
         if self.life.due(time.monotonic()) and not self.busy_action:
             action = lifecycle.idle_action(self.state["when_idle"], self.power.on_battery, *hostinfo.meminfo(),
@@ -1264,6 +1297,7 @@ class Service:
             "busy": sorted(self.life.busy_reasons),
             "idle_in": None if d is None else max(0, round(d - time.monotonic(), 1)),
             "when_idle": self.state["when_idle"],
+            "notepad_session": self.state["notepad_session"],
             "on_battery": self.power.on_battery,
             "guest": {"connected": self.link.connected, "version": (self.link.hello or {}).get("version"),
                       "sessions": (self.link.hello or {}).get("sessions")},
@@ -1587,7 +1621,46 @@ class Service:
         self.state[key] = value
         self.save_state()
         self.changed()
+        if key == "notepad_session":
+            self.apply_notepad_session()
         return ""
+
+    def notepad_session_pending(self):
+        return self.state.get("notepad_session_applied") != self.state["notepad_session"]
+
+    def apply_notepad_session(self, then=None):
+        """Notepad's own "When Notepad starts" choice (GhostFile in its
+        settings hive), so one click opens one window unless the person
+        asked in Settings to have the last session back. The hive can only
+        be written while Notepad is closed and once Notepad has run once;
+        until then it is tried again when windoesnot-guest connects and
+        before Windows goes idle (no app open, so Notepad is closed)."""
+        if (self.notepad_running or not self.notepad_session_pending() or not self.link.connected
+                or virsh.state(self.domain) != "running"):
+            if then:
+                then()
+            return
+        self.notepad_running = True
+        want = self.state["notepad_session"]
+        script = NOTEPAD_SESSION_SCRIPT.replace("@WANT@", "1" if want == "restore" else "0")
+
+        def work():
+            return qga.powershell(self.domain, script, 60)
+
+        def finished(result):
+            self.notepad_running = False
+            out = "" if isinstance(result, Exception) else result[1].strip()
+            m = re.search(r"found=(\d+) done=(\d+) busy=(\d+)", out)
+            if m and int(m.group(1)) > 0 and int(m.group(3)) == 0 and self.state["notepad_session"] == want:
+                self.state["notepad_session_applied"] = want
+                self.save_state()
+                log("notepad session:", want)
+            else:
+                log("notepad session: not yet:", result if isinstance(result, Exception) else (out or result[2].strip())[-200:])
+            if then:
+                then()
+
+        dbusutil.in_thread(work, done=finished)
 
     def set_memory(self, value):
         """Settings' memory limit. The virtual PC's definition changes now,
@@ -1982,6 +2055,7 @@ class Service:
         kept = {k: self.state[k] for k in KEPT_ON_REMOVE if k in self.state}
         self.state.clear()
         self.state.update(kept, when_idle=self.cfg["when_idle"])
+        self.state.setdefault("notepad_session", "new")
         self.save_state()
         log("Windows mode was removed")
         return ""

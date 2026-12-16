@@ -365,18 +365,12 @@ quint32 Rail::prepare(const QString &appId, const QString &title, const QString 
     connect(p.timeout, &QTimer::timeout, this, [this, token] { loadingTimedOut(token); });
     p.timeout->start(loadingTimeoutMs);
     m_placeholders.insert(token, p);
-    if (delayMs <= 0) {
-        showAs(window, 0x05);
-    } else {
-        // Board 9.12: an app that opens this quickly opens without the
-        // loader at all.
-        QPointer<RailWindow> guard(window);
-        QTimer::singleShot(delayMs, this, [guard] {
-            if (guard && guard->loading() && !guard->isVisible()) {
-                showAs(guard, 0x05);
-            }
-        });
-    }
+    // WinDoesNot: the loading window is never shown. The app's window
+    // appears when Windows draws it, as a Linux app's does; a long wait
+    // (Windows still starting) has the desktop's own card. The placeholder
+    // still matches the app's first window to its launch (app id, icon,
+    // cancel, timeout).
+    Q_UNUSED(delayMs);
     return token;
 }
 

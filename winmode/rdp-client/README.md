@@ -91,6 +91,11 @@ their tile, drew a second title bar and lagged when dragged.
 - **Menus.** A popup whose first picture is still empty (Windows 11 menus)
   is checked again until something is drawn, so its see-through shadow and
   corners are not black.
+- **No loading window.** Wild OS's loading window is never shown: an app's
+  window appears when Windows draws it, as a Linux app's does, and a long
+  wait (Windows still starting) has the desktop's own card. The hidden
+  placeholder still ties the first window to its launch (app id, icon,
+  cancel, timeout).
 - **Limits.** Hyprland does not keep a tile at a window's smallest size.
   An app in a smaller tile is shown cut off, as a Linux app would be.
 - **Start-up.** `WaylandExtras` is set up right after the application. Set up
