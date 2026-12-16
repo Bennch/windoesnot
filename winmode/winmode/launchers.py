@@ -64,10 +64,8 @@ def exe_stem(windows_path):
 
 
 # Store (UWP) apps. Windows opens their windows hidden ("cloaked") and shows
-# them later; sdl-freerdp3 (3.33) ignores that and only shows a window once a
-# frame for it arrives, which for these comes with the next connection. The
-# agent watches for that (Agent.watch_on_screen). An app's "uwp" from
-# windoesnot-guest wins; these families are known without it.
+# them later. An app's "uwp" from windoesnot-guest wins; these families are
+# known without it.
 UWP_FAMILIES = {
     "microsoft.windowscalculator_8wekyb3d8bbwe", "microsoft.windowscamera_8wekyb3d8bbwe",
     "microsoft.windowsstore_8wekyb3d8bbwe", "microsoft.sechealthui_8wekyb3d8bbwe",
@@ -236,16 +234,11 @@ def _escape_exec(value):
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-# The window class Windows reports for a program's windows (RAIL "application
-# id"); FreeRDP uses it as the Wayland app_id and our own /wm-class loses.
-# Store apps report their AUMID, a few classic programs a fixed name.
-WINDOW_CLASSES = {"microsoft-edge": "MSEdge"}
-
-
 def wm_class(app):
     """The app_id the taskbar sees for this app's windows, so it finds the
-    entry and its icon."""
-    return WINDOW_CLASSES.get(app["id"]) or app.get("aumid") or PREFIX + app["id"]
+    entry and its icon: windoesnot-rdp names each window after its app's
+    desktop entry (the agent tells it which app a window is)."""
+    return PREFIX + app["id"]
 
 
 def entry_text(app, icon_name, hidden=False):

@@ -73,6 +73,25 @@ namespace WinDoesNot.Guest
                 Native.SMTO_ABORTIFHUNG, 1000, out result);
         }
 
+        // WinDoesNot: Windows 11's snap layouts (shown over the maximise
+        // button) and snap bar (at the top of the screen while a window is
+        // dragged) belong to the Windows desktop nobody sees: in Windows
+        // mode they came up as a black panel over the app, and the
+        // desktop here arranges the windows. Dragging and Aero Snap itself
+        // stay on: without them Windows hands no move to the desktop.
+        public static void ApplySnap()
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"))
+            {
+                k.SetValue("EnableSnapAssistFlyout", 0, RegistryValueKind.DWord);
+                k.SetValue("EnableSnapBar", 0, RegistryValueKind.DWord);
+                k.SetValue("SnapAssist", 0, RegistryValueKind.DWord);
+            }
+            UIntPtr result;
+            Native.SendMessageTimeout(Native.HWND_BROADCAST, Native.WM_SETTINGCHANGE, UIntPtr.Zero, "TraySettings",
+                Native.SMTO_ABORTIFHUNG, 1000, out result);
+        }
+
         public static bool ParseColour(string text, out int r, out int g, out int b)
         {
             r = g = b = 0;

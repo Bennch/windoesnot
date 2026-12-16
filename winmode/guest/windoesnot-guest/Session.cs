@@ -55,6 +55,7 @@ namespace WinDoesNot.Guest
             Log.Write("session helper connected");
             Send(Message("session-hello", "pid", (long)Process.GetCurrentProcess().Id));
             try { Theme.Apply(Theme.Load()); } catch (Exception e) { Log.Write("theme: " + e.Message); }
+            try { Theme.ApplySnap(); } catch (Exception e) { Log.Write("snap: " + e.Message); }
             pool = new WarmPool();
             new Thread(Watch) { IsBackground = true, Name = "windows" }.Start();
             try

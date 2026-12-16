@@ -115,7 +115,7 @@ def is_iso(path):
 
 def missing_runtime(guest_exe):
     """Image packaging must provide these; setup never changes host packages."""
-    binaries = ("virsh", "qemu-img", "sdl-freerdp3", "xorriso")
+    binaries = ("virsh", "qemu-img", "/usr/libexec/windoesnot/windoesnot-rdp", "xorriso")
     missing = [name for name in binaries if shutil.which(name) is None]
     if not os.path.isfile(guest_exe):
         missing.append("windoesnot-guest.exe")

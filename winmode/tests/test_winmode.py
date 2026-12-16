@@ -407,7 +407,7 @@ class RemoteApp(unittest.TestCase):
         self.assertEqual(len(start.pop("once")), 16)
         self.assertEqual(start, {"path": r"C:\O\WINWORD.EXE", "args": [r"Z:\Documents\a, b.docx"]})
         self.assertIn("/d:PC-W", args)
-        self.assertIn("/wm-class:windows.app", args)
+        self.assertFalse(any(a.startswith("/wm-class:") for a in args))
 
     def test_a_file_name_cannot_add_arguments(self):
         # Arguments go one per line on standard input.
@@ -423,39 +423,69 @@ NL = chr(10)
 
 
 class NativeClient(unittest.TestCase):
-    """SDL FreeRDP receives credentials on stdin and a stable Wayland class."""
+    """windoesnot-rdp: the app's window first, credentials on stdin after."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        self.client = os.path.join(self.dir, "sdl-freerdp3")
+        self.client = os.path.join(self.dir, "windoesnot-rdp")
         with open(self.client, "w") as f:
-            f.write('#!/bin/sh\nprintf "%s\\n" "$@" > "$0.argv"\ncat > "$0.stdin"\n')
+            f.write('#!/bin/sh\nprintf "%s\\n" "$@" > "$0.argv"\necho "logging=$QT_FORCE_STDERR_LOGGING" >&2\ncat > "$0.stdin"\n')
         os.chmod(self.client, 0o755)
+
+    def test_client_messages_go_to_the_log_file(self):
+        log = os.path.join(self.dir, "log", "q.log")
+        conn = rdp.Connection(lambda o: None, lambda: None, log)
+        conn.native_client = self.client
+        conn.start(["/v:h:3389"], "secret")
+        conn.proc.wait(5)
+        self.assertIn("logging=1", read(log))
 
     def test_connection_uses_args_from_stdin(self):
         conn = rdp.Connection(lambda o: None, lambda: None, os.path.join(self.dir, "log", "c.log"))
         conn.native_client = self.client
+        self.assertTrue(conn.spawn("windows.word", "Word", "windows.word", program=r"C:\O\WINWORD.EXE"))
+        self.assertTrue(conn.running)
+        self.assertFalse(conn.open)
         self.assertFalse(conn.spawn("windows.word", "Word", "windows.word"))
-        self.assertFalse(conn.running)
         args = rdp.arguments("192.168.207.10", 3389, "user", "PC", "Word", r"C:\O\WINWORD.EXE", [],
-                             app_id="windows.word", clipboard=True, printers=True, drive="/tmp/share")
+                             clipboard=True, printers=True, drive="/tmp/share")
         conn.start(args, "secret")
+        self.assertTrue(conn.open)
         conn.proc.wait(5)
-        self.assertEqual(read(self.client + ".argv").splitlines(), ["/args-from:stdin"])
+        argv = read(self.client + ".argv").splitlines()
+        self.assertEqual(argv, ["--app-id", "windows.word", "--title", "Word", "--icon", "windows.word",
+                                "--program", r"C:\O\WINWORD.EXE", "/args-from:stdin"])
         self.assertNotIn("secret", read(self.client + ".argv"))
         lines = read(self.client + ".stdin").splitlines()
-        self.assertIn("/wm-class:windows.word", lines)
         self.assertIn("/printer", lines)
         self.assertIn("+clipboard", lines)
         self.assertIn("/drive:windoesnot,/tmp/share", lines)
         self.assertEqual(lines[-1], "/p:secret")
+
+    def test_desktop_connection_asks_for_the_desktop(self):
+        conn = rdp.Connection(lambda o: None, lambda: None, os.path.join(self.dir, "log", "d.log"), desktop=True)
+        conn.native_client = self.client
+        self.assertFalse(conn.spawn("windows.word", "Word", "windows.word"))
+        conn.start(["/v:h:3389"], "secret")
+        conn.proc.wait(5)
+        self.assertEqual(read(self.client + ".argv").splitlines(), ["--desktop", "/args-from:stdin"])
+
+    def test_rail_progress_is_read_from_the_client_log(self):
+        log = os.path.join(self.dir, "r.log")
+        conn = rdp.Connection(lambda o: None, lambda: None, log)
+        self.assertEqual(conn.rail(), (False, False))
+        with open(log, "w") as f:
+            f.write("windoesnot-rdp: step app channel ready at 900 ms\n")
+        self.assertEqual(conn.rail(), (True, False))
+        with open(log, "a") as f:
+            f.write("windoesnot-rdp: step app asked for at 1917 ms\n")
+        self.assertEqual(conn.rail(), (True, True))
 
     def test_sharing_is_off_by_default(self):
         args = rdp.arguments("h", 3389, "user", "", "App", r"C:\a.exe", [])
         self.assertIn("-clipboard", args)
         self.assertFalse(any(a.startswith("/drive:") for a in args))
         self.assertNotIn("/printer", args)
-        self.assertEqual(rdp.safe_class("/printer"), "windows.app")
 
 
 class Reliability(unittest.TestCase):

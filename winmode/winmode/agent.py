@@ -117,21 +117,6 @@ RAIL_HELLO_WAIT = 3
 RAIL_AGAIN_MS = 2500
 RAIL_TRIES = 6
 
-# Agent.watch_on_screen: how often and how many times a Store app's window
-# is looked for on screen before the connection is renewed.
-ON_SCREEN_POLL_MS = 1500
-ON_SCREEN_TRIES = 2
-
-
-def screen_classes():
-    """The window classes on screen, from Hyprland; None when it can't say."""
-    try:
-        out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=3)
-        return {c.get("class") for c in json.loads(out.stdout)} if out.returncode == 0 else None
-    except (OSError, ValueError, subprocess.TimeoutExpired, AttributeError):
-        return None
-
-
 # Seconds after the agent starts before Windows apps kept as WinDoesNot shut
 # down are brought back.
 KEPT_DELAY = 5
@@ -378,7 +363,7 @@ class Agent:
         })
         system.signal_subscribe(config.BUS_NAME, config.HOST_INTERFACE, None, config.OBJECT_PATH, None,
                                 Gio.DBusSignalFlags.NONE, self.host_signal)
-        self.tagger = None  # SDL is native Wayland; no X11 window tagging.
+        self.tagger = None  # windoesnot-rdp is native Wayland and names its windows itself (RemoteApp bus).
         self.leaving = type("SessionAction", (), {"current": lambda self: "shutdown"})()
         # Asked before the first call is answered (none is until this
         # returns), so a just-started agent never reports "not set up" on a PC
@@ -401,18 +386,39 @@ class Agent:
         def done(reply):
             if isinstance(reply, dict) and reply.get("ok"):
                 log("Windows started ahead of time")
-                self.refresh_host()
+                self.refresh_host(self.prepare_session)
             elif isinstance(reply, dict) and reply.get("skipped"):
                 log("Windows not started ahead of time:", reply["skipped"])
         self.call_json("Prestart", done=done, timeout=300)
 
     def prestart(self):
-        """SDL has no sign-in-only mode; the first app starts the session."""
-        return
+        self.request_prestart()
 
     def prepare_session(self):
-        """Kept for lifecycle callers; SDL connects on the first launch."""
-        return
+        """Windows was started ahead of time: it is signed in to as well, and
+        the session left disconnected, so the first app takes it over in a
+        couple of seconds instead of waiting for Windows to sign in and start
+        its shell (about three seconds more, measured by Wild OS). Only while
+        no connection is open or opening."""
+        if self.conn.running or self.preparing is not None or self.activation:
+            return
+
+        def go(creds):
+            if not creds.get("password") or self.conn.running or self.preparing is not None:
+                return
+            args = rdp.prepare_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
+                                         creds.get("domain", ""), drive=self.drive_folder())
+
+            def ended(ok):
+                self.preparing = None
+                log("session prepared" if ok else "preparing the session didn't finish")
+            try:
+                self.preparing = rdp.prepare_session(args, creds["password"], os.path.join(config.user_data_dir(), "prepare.log"),
+                                                     ended, native=self.conn.native_client)
+            except OSError as e:
+                log("couldn't prepare the session:", e)
+        if self.host.get("guest_address"):
+            self.credentials(go)
 
     def end_preparing(self):
         """A launch needs the session now: the sign-in-only connection ends
@@ -557,34 +563,6 @@ class Agent:
         if rec and handle not in rec["known"]:
             del self.launches[app_id]
             self.record_launch(app_id, rec, now, how)
-            self.watch_on_screen(app_id)
-
-    def watch_on_screen(self, app_id):
-        """A Store (UWP) app's window that Windows lists but that never
-        reaches the screen: Windows opens these windows hidden and shows
-        them later, which sdl-freerdp3 (3.33) misses (launchers.UWP_FAMILIES).
-        A new connection sends every window afresh, so the connection is
-        renewed once when the window is still missing a few seconds on."""
-        app = self.registry.get(app_id)
-        if not app or not launchers.is_uwp(app) or self.desktop.running:
-            return
-        want = launchers.wm_class(dict(app, id=app_id))
-        tries = [ON_SCREEN_TRIES]
-
-        def check():
-            if not self.conn.open or not any(self.app_for(w) == app_id for w in self.windows):
-                return False
-            classes = screen_classes()
-            if classes is None or want in classes:
-                return False
-            tries[0] -= 1
-            if tries[0] > 0:
-                return True
-            log(f"{app_id}: its window isn't on screen; renewing the connection to show it")
-            self.conn.close()
-            self.reopen_windows()
-            return False
-        GLib.timeout_add(ON_SCREEN_POLL_MS, check)
 
     def connection_seen(self, now):
         """The first window of a new connection (RemoteApp's own) means the
@@ -1007,7 +985,7 @@ class Agent:
                 return
             rdp_args = rdp.arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
                                      creds.get("domain", ""), name, path, args, drive=self.drive_folder(),
-                                     app_id=launchers.PREFIX + app_id, clipboard=bool(self.options.get("clipboard")),
+                                     clipboard=bool(self.options.get("clipboard")),
                                      printers=bool(self.options.get("printers")))
             try:
                 self.conn.start(rdp_args, creds["password"])
@@ -1356,7 +1334,7 @@ class Agent:
         self.mark(app_id, "connection_started")
         rdp_args = rdp.arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"], creds.get("domain", ""),
                                  name, path, args, drive=self.drive_folder(),
-                                 app_id=launchers.PREFIX + app_id, clipboard=bool(self.options.get("clipboard")),
+                                 clipboard=bool(self.options.get("clipboard")),
                                  printers=bool(self.options.get("printers")))
         try:
             self.conn.start(rdp_args, creds["password"])

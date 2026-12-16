@@ -7,8 +7,9 @@ arch=('x86_64')
 url='https://github.com/Bennch/WinDoesNot'
 license=('GPL-3.0-or-later')
 depends=(python python-gobject python-pillow libvirt qemu-base qemu-img qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-gpu-pci qemu-hw-usb-host swtpm edk2-ovmf virt-firmware dnsmasq
-         nftables freerdp libisoburn libsecret dbus polkit)
-makedepends=(mono python)
+         nftables freerdp libisoburn libsecret dbus polkit
+         qt6-base qt6-wayland kwindowsystem wayland)
+makedepends=(mono python cmake ninja wayland-protocols)
 options=('!strip' '!debug')
 source=("windoesnot-winmode-${pkgver}.tar.gz")
 sha256sums=('@SHA256@')
@@ -16,6 +17,12 @@ sha256sums=('@SHA256@')
 build() {
     cd "$srcdir/windoesnot-winmode-$pkgver"
     make guest
+    # The window client (Wild OS's wildos-rdp, ported to Hyprland). It uses Qt's private API, so it is built here against
+    # the image's own Qt, like windoesnot-quickshell; a Qt update needs a rebuild of this package.
+    cmake -G Ninja -S rdp-client -B build/rdp -W no-dev -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr \
+        -D QT_NO_PRIVATE_MODULE_WARNING=ON -D BUILD_TESTING=ON
+    cmake --build build/rdp
+    ctest --test-dir build/rdp --output-on-failure
 }
 
 # The offline tests (make check) run in the source repository; they need desktop/bin/windoesnot-winmode, which ships in windoesnot-tools.
@@ -25,6 +32,7 @@ package() {
     install -d "$pkgdir/usr/lib/windoesnot/winmode"
     install -m644 winmode/*.py "$pkgdir/usr/lib/windoesnot/winmode/"
     install -Dm755 bin/winmoded "$pkgdir/usr/libexec/windoesnot/winmoded"
+    install -Dm755 build/rdp/windoesnot-rdp "$pkgdir/usr/libexec/windoesnot/windoesnot-rdp"
     install -d "$pkgdir/usr/share/windoesnot/winmode/templates" "$pkgdir/usr/share/windoesnot/winmode/guest" "$pkgdir/usr/share/windoesnot/compat"
     install -m644 data/templates/* "$pkgdir/usr/share/windoesnot/winmode/templates/"
     install -Dm644 -t "$pkgdir/usr/share/windoesnot/winmode/icons" data/icons/*.png

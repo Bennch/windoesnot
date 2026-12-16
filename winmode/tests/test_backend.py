@@ -70,10 +70,10 @@ class Contract(unittest.TestCase):
             self.assertIn("NoDisplay=true", open(path).read())
             self.assertFalse(self.run_backend("apps")["apps"][0]["visible"])
 
-    def test_rdp_app_id_cannot_become_an_option(self):
-        args = rdp.arguments("h", 3389, "user", "", "App", r"C:\\a.exe", [], app_id="windows.app\n/printer")
-        self.assertNotIn("/printer", args)
-        self.assertEqual(len([a for a in args if a.startswith("/wm-class:")]), 1)
+    def test_rdp_loading_window_text_stays_one_argument(self):
+        out = rdp.loading_arguments("windows.app\n/printer", "App\r\n/drive:all,/", "icon")
+        self.assertEqual(out[:2], ["--app-id", "windows.app /printer"])
+        self.assertTrue(all("\n" not in a and "\r" not in a for a in out))
 
 
 class OpenFiles(unittest.TestCase):

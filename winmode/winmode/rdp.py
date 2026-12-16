@@ -1,9 +1,17 @@
-# Port from Wild OS 36397e8 (GPLv3); WinDoesNot names and paths adapted.
-"""FreeRDP 3 SDL connection for a single Windows RemoteApp session.
+# Port from Wild OS 36397e8 / 2cc5da5 (GPLv3); WinDoesNot names and paths adapted.
+"""The one RemoteApp connection.
 
-The first app opens the connection; the guest helper starts later apps in that
-session. SDL has no Wild OS loading-window or per-window D-Bus API, so later
-windows cannot receive individual app_ids from this adapter.
+Windows gives each account one remote session, and a second connection
+takes it over, so all Windows apps share one FreeRDP 3 connection. It is
+opened with the first app; every later app is started inside the session
+by windoesnot-guest.
+
+The client is Wild OS's own, ported to Hyprland (winmode/rdp-client):
+windoesnot-rdp. Each Windows window is a native Wayland window at the
+screen's scale, follows the size Hyprland gives it (tiling), and the app's
+window is on screen with the loading W the moment the app is opened. It
+takes FreeRDP's arguments, one per line on standard input with the
+password last, and serves org.windoesnot.RemoteApp while it runs.
 """
 
 import base64
@@ -17,9 +25,13 @@ from gi.repository import Gio, GLib
 
 from . import config
 
-NATIVE_CLIENT = "sdl-freerdp3"
+NATIVE_CLIENT = "/usr/libexec/windoesnot/windoesnot-rdp"
+REMOTE_APP_BUS = ("org.windoesnot.RemoteApp", "/org/windoesnot/RemoteApp", "org.windoesnot.RemoteApp")
 GUEST_EXE = r"C:\Program Files\WinDoesNot\windoesnot-guest.exe"
-RAIL_LOG_FILTERS = "com.freerdp.channels.rail.client:DEBUG,com.freerdp.client.sdl.rail:DEBUG"
+# Set by the agent while Windows holds a graphics device: Windows then sends
+# app windows as full-colour video (AVC444), which took Wild OS's client from
+# 2.5 cores to 1.1 drawing a moving page on a 4K laptop.
+AVC444 = False
 AUTH_FAILED = ("LOGON_FAILURE", "AUTHENTICATION_FAILED", "ERRCONNECT_LOGON_FAILURE", "STATUS_LOGON_FAILURE",
                "ERRCONNECT_PASSWORD")
 
@@ -44,8 +56,16 @@ def plain(text):
 
 
 def display_scale():
-    """SDL creates native Wayland surfaces; leave compositor scaling to Hyprland."""
-    return 1.0
+    """The scale of the monitor apps open on (Hyprland's focused one), so
+    Windows lays its apps out at the same size as the rest of the desktop:
+    the client's windows are drawn at that scale, pixel for pixel."""
+    try:
+        out = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3)
+        monitors = json.loads(out.stdout) if out.returncode == 0 else []
+        chosen = next((m for m in monitors if m.get("focused")), monitors[0] if monitors else {})
+        return max(1.0, min(5.0, float(chosen.get("scale") or 1)))
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.TimeoutExpired):
+        return 1.0
 
 
 def scale_arguments(scale):
@@ -56,7 +76,7 @@ def scale_arguments(scale):
 
 
 def arguments(host, port, account, domain, name, path, args, cwd=None, drive=None,
-              app_id="windows.app", clipboard=False, printers=False):
+              clipboard=False, printers=False):
     """FreeRDP's arguments, without the password, which goes after them on
     standard input. Every argument goes on standard input (/args-from:stdin),
     so nothing secret is on a command line. The path and arguments travel
@@ -79,43 +99,10 @@ def arguments(host, port, account, domain, name, path, args, cwd=None, drive=Non
         "+auto-reconnect",
         *drive_arguments(drive),
         *(["/printer"] if printers else []),
-        f"/wm-class:{safe_class(app_id)}",
-        *connection_dialog_arguments(),
         *scale_arguments(display_scale()),
         "/log-level:WARN",
-        # Only the RemoteApp channel talks at debug level: Connection.rail()
-        # reads from it whether Windows is answering (see there).
-        f"/log-filters:{RAIL_LOG_FILTERS}",
     ]
     return out
-
-
-# Whether the installed client can leave out its own "Connecting to ..."
-# window (+/-sdl-connection-dialog, FreeRDP 3.33): None until asked.
-_connection_dialog_option = None
-
-
-def connection_dialog_arguments(client=NATIVE_CLIENT):
-    """FreeRDP's own connection window (a "Connecting to" box before every
-    app) is not shown: the agent has its own starting card. Older clients
-    don't know the option and would refuse to connect with it, so their
-    help is asked first, once."""
-    global _connection_dialog_option
-    if _connection_dialog_option is None:
-        try:
-            out = subprocess.run([client, "--help"], capture_output=True, text=True, timeout=10,
-                                 env=dict(os.environ, WLOG_LEVEL="OFF"))
-            _connection_dialog_option = "sdl-connection-dialog" in (out.stdout + out.stderr)
-        except (OSError, subprocess.SubprocessError):
-            _connection_dialog_option = False
-    return ["-sdl-connection-dialog"] if _connection_dialog_option else []
-
-
-def safe_class(value):
-    """Only a stable Wayland app_id, never an extra FreeRDP option."""
-    import re
-    name = re.sub(r"[^a-z0-9.-]", "-", str(value).lower()).strip(".-")[:80]
-    return name if name.startswith("windows.") else "windows.app"
 
 
 def prepare_arguments(host, port, account, domain, drive=None):
@@ -125,6 +112,29 @@ def prepare_arguments(host, port, account, domain, drive=None):
     cannot take the session back from the connection that opens an app."""
     out = arguments(host, port, account, domain, "Windows mode", GUEST_EXE, [], drive=drive)
     return [a for a in out if a != "+auto-reconnect"]
+
+
+def client_env(env=None):
+    """The client's environment: Qt writes its messages to the log file the
+    agent reads (Connection.rail), not to the journal, where Qt sends them
+    by default when standard error is not a terminal."""
+    env = dict(os.environ if env is None else env, QT_FORCE_STDERR_LOGGING="1")
+    if AVC444:
+        env["WINDOESNOT_RDP_AVC444"] = "1"
+    return env
+
+
+def prepare_session(args, password, log_path, done, native=NATIVE_CLIENT):
+    """Runs the sign-in-only connection; done(ok) when it ends. Returns the
+    process, so a launch that comes first can end it."""
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    with open(log_path, "wb") as log:
+        proc = subprocess.Popen([native, "--prepare-session", "/args-from:stdin"], stdin=subprocess.PIPE, stdout=log,
+                                stderr=subprocess.STDOUT, env=client_env(), start_new_session=True)
+    proc.stdin.write(("\n".join(args + [f"/p:{password}"]) + "\n").encode())
+    proc.stdin.close()
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, lambda pid, status: done(status == 0))
+    return proc
 
 
 def resume_arguments(host, port, account, domain, drive=None):
@@ -157,7 +167,6 @@ def desktop_arguments(host, port, account, domain, drive=None, title="Windows de
         *drive_arguments(drive),
         *(["+clipboard"] if clipboard else ["-clipboard"]),
         *(["/printer"] if printers else []),
-        "/wm-class:windows.desktop",
         "/sound:sys:pulse",
         *scale_arguments(display_scale()),
         "/log-level:WARN",
@@ -180,6 +189,22 @@ def forget_certificate(host, port, config_home=None):
         return True
     except OSError:
         return False
+
+
+def loading_arguments(app_id, title, icon, reason="", program=""):
+    """windoesnot-rdp's window for the app being opened, before the
+    connection's own arguments arrive on standard input. Nothing here is
+    secret: an app id, the app's name, its icon's name, why it may take a
+    while and the program in Windows whose first window becomes the app's
+    window. Each is one argument (no shell), kept to one line."""
+    def line(text):
+        return "".join(" " if ch < " " or ord(ch) == 127 else ch for ch in str(text))
+    out = []
+    for option, value in (("--app-id", app_id), ("--title", title), ("--icon", icon), ("--reason", reason),
+                          ("--program", program)):
+        if value:
+            out += [option, line(value)]
+    return out
 
 
 class Connection:
@@ -213,6 +238,7 @@ class Connection:
         return self.running and not self.waiting
 
     def _popen(self, cmd, env):
+        env = client_env(env)
         os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
         # The connection before this one is kept beside it: when a launch
         # fails, the client that ended is usually the one that says why.
@@ -224,23 +250,20 @@ class Connection:
         # line instead (stdbuf execs the client, the pid stays the same).
         if shutil.which("stdbuf"):
             cmd = ["stdbuf", "-oL", "-eL"] + list(cmd)
-        # SDL ends the client when its last window is closed (the close
-        # button of Hyprland's bar, the taskbar, a shortcut), before Windows
-        # has acted on the close the client sends: the app stayed open in
-        # Windows, out of sight, and the next connection to that session
-        # showed nothing. Without that, Windows closes the app and ends the
-        # connection itself once no app is left.
-        env = dict(os.environ if env is None else env, SDL_QUIT_ON_LAST_WINDOW_CLOSE="0")
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, env=env,
                                      start_new_session=True)
         log.close()
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.proc.pid, self._ended, self.proc)
 
     def spawn(self, app_id="", title="", icon="", reason="", program="", env=None):
-        """SDL cannot show a loading window before credentials are known."""
-        # SDL FreeRDP has no loading-window protocol. The real connection
-        # starts after Wake supplies credentials and a program.
-        return False
+        """Starts windoesnot-rdp now, the app's window up at once, the
+        connection's arguments to follow. False for the desktop, or when a
+        client is already running."""
+        if self.running or self.desktop:
+            return False
+        self.waiting = True
+        self._popen([self.native_client, *loading_arguments(app_id, title, icon, reason, program), "/args-from:stdin"], env)
+        return True
 
     def abandon(self):
         """The launch that spawned the client failed before it connected:
@@ -256,7 +279,7 @@ class Connection:
     def start(self, args, password, env=None):
         if not (self.waiting and self.running):
             self.waiting = False
-            self._popen([self.native_client, "/args-from:stdin"], env)
+            self._popen([self.native_client, *(["--desktop"] if self.desktop else []), "/args-from:stdin"], env)
         self.waiting = False
         self.proc.stdin.write(("\n".join(args + [f"/p:{password}"]) + "\n").encode())
         self.proc.stdin.close()
@@ -269,13 +292,14 @@ class Connection:
         connection to a session Windows has just taken over sometimes gets
         the hello and then nothing: the client waits for the server's
         desktop notice before it asks for the program or shows a window,
-        and that notice never comes. The two together say it is stuck."""
+        and that notice never comes. The two together say it is stuck.
+        windoesnot-rdp logs each step of the conversation (client.cpp step())."""
         try:
             with open(self.log_path, "rb") as f:
                 text = f.read(400000).decode("utf-8", "replace")
         except OSError:
             return False, False
-        return "Received TS_RAIL_ORDER_HANDSHAKE_EX" in text, "Sending TS_RAIL_ORDER_EXEC" in text
+        return "step app channel ready" in text, "step app asked for" in text
 
     def _ended(self, pid, status, proc):
         if proc is not self.proc:
@@ -333,20 +357,50 @@ class Connection:
 
 
 class RemoteApp:
-    """SDL FreeRDP has no per-window control bus; retain agent call shape."""
+    """windoesnot-rdp's org.windoesnot.RemoteApp while a connection is open:
+    the app's window for later launches, news for it, and each window's
+    taskbar group. Calls never wait, and do nothing when no windoesnot-rdp
+    is on the bus."""
 
-    def __init__(self, bus, **handlers):
-        self.handlers = handlers
+    def __init__(self, bus, on_window=None, on_window_gone=None, on_loading=None, on_details=None, on_close_stalled=None,
+                 on_retry=None):
+        self.bus = bus
+        name, path, iface = REMOTE_APP_BUS
+        handlers = {"WindowAdded": on_window, "WindowRemoved": on_window_gone, "LoadingFinished": on_loading,
+                    "DetailsRequested": on_details, "CloseStalled": on_close_stalled, "RetryRequested": on_retry}
+
+        def signal(conn, sender, obj, interface, member, params):
+            handler = handlers.get(member)
+            if handler:
+                handler(*params.unpack())
+
+        self.subscription = bus.signal_subscribe(name, iface, None, path, None, Gio.DBusSignalFlags.NONE, signal)
+
+    def call(self, method, signature, args, done=None):
+        name, path, iface = REMOTE_APP_BUS
+
+        def finished(conn, res):
+            try:
+                value = conn.call_finish(res).unpack()
+            except GLib.Error:
+                value = None
+            if done:
+                done(value[0] if value else None)
+
+        self.bus.call(name, path, iface, method, GLib.Variant(signature, args) if signature else None, None,
+                      Gio.DBusCallFlags.NO_AUTO_START, 2000, None, finished)
 
     def prepare(self, app_id, title, icon, program="", delay_ms=0, done=None):
-        if done:
-            done(0)
+        self.call("Prepare", "(ssssu)", (app_id or "", title or "", icon or "", program or "", delay_ms), done)
 
     def update(self, token, stage="", reason="", percent=-1, progress=""):
-        pass
+        """Token 0 is the loading window the client was started with (spawn),
+        which the agent has no token for."""
+        self.call("Update", "(ussis)", (token, stage, reason, percent, progress))
 
     def cancel(self, token):
-        pass
+        if token:
+            self.call("Cancel", "(u)", (token,))
 
     def set_window_app(self, window_id, app_id):
-        pass
+        self.call("SetWindowApp", "(ts)", (window_id, app_id))
