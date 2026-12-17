@@ -75,7 +75,8 @@ class OfficeSources(unittest.TestCase):
                 self.assertIn(step, script)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'catalog.json'
-            path.write_text(json.dumps([dict(rows[-2], url='http://untrusted.example/test.exe')]))
+            mt5 = next(row for row in rows if row['id'] == 'metatrader-5')
+            path.write_text(json.dumps([dict(mt5, url='http://untrusted.example/test.exe')]))
             with self.assertRaisesRegex(ValueError, 'download source'):
                 catalog.load(path)
 
