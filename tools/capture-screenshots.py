@@ -55,6 +55,9 @@ SCENES = [
     {"id": "volume-popup", "label": "Volume popup", "kind": "volume"},
     {"id": "network-popup", "label": "Network popup", "kind": "ipc", "handler": "network"},
     {"id": "task-manager", "label": "Task manager", "kind": "launch", "command": ["windoesnot-taskmanager"]},
+    {"id": "controller", "label": "Controller app", "kind": "launch", "command": ["windoesnot-controller"]},
+    {"id": "move", "label": "Umzug (move to WinDoesNot)", "kind": "launch", "command": ["windoesnot-move"]},
+    {"id": "settings-winmode", "label": "Settings / Windows mode", "kind": "settings", "category": "winmode"},
 ]
 
 
@@ -278,6 +281,12 @@ def read_json(vm_name: str, command: str, dry_run: bool, default):
     raw = guest(vm_name, command, dry_run)
     if dry_run:
         return default
+    try:
+        # hyprctl -j prints indented JSON over many lines; IPC calls print one
+        # line after possible log output.
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        pass
     try:
         return json.loads(raw.splitlines()[-1])
     except (IndexError, json.JSONDecodeError) as exc:

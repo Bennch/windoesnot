@@ -13,7 +13,13 @@
         "Installer und Umzug: Eine fremde EFI-Datei BOOTX64.EFI bleibt erhalten, eine getrennte Zielplatte ist erlaubt, das Wiederherstellungsabbild liegt auf einer eigenen /boot mit Vorabprüfung, der Ruhezustand-Hinweis erscheint nur, wenn NTFS ihn meldet, der Finder behält lose Symlinks und sichert Shell-Dateien unter Umzug-<Benutzer>/original.",
         "Installation neben einer kleinen Windows-/Linux-ESP: eigene FAT-/boot, ESP unter /boot/efi; ntfsprogs im Image, damit NTFS verkleinert werden kann.",
         "Kernel: keine doppelten Kernelparameter mehr, deutsche Fehlertexte; Controller-Dienste sind bei der Erstinstallation aktiv.",
-        "Windows-Modus (Vorschau): verbindet sich neu, wenn Windows nach dem Wiederverbinden kein vollständiges Hallo schickt (bis zu viermal); Fensteranzahl ohne Windows-eigene Shell-Fenster; beim Herunterfahren ohne Dialog wird Windows gespeichert statt weiterzulaufen; App-Fenster schweben in ihrer eigenen Größe und werden von Windows selbst verschoben (Titelleiste von Windows, kein doppelter Balken)."
+        "Windows-Modus: verbindet sich neu, wenn Windows nach dem Wiederverbinden kein vollständiges Hallo schickt (bis zu viermal); Fensteranzahl ohne Windows-eigene Shell-Fenster; beim Herunterfahren ohne Dialog wird Windows gespeichert statt weiterzulaufen; App-Fenster schweben in ihrer eigenen Größe und werden von Windows selbst verschoben (Titelleiste von Windows, kein doppelter Balken).",
+        "Windows-Modus: Programme öffnen als eigene Fenster (nativer Client), Warnung vor Herunterfahren, Neustart oder Abmelden, wenn in Windows noch Arbeit offen ist.",
+        "Windows-Modus: Laufzeiten kommen automatisch mit. Beim Einrichten Visual C++ 2015–2022 (64 und 32 Bit), .NET 8 Desktop und .NET Framework 3.5; beim Öffnen eines Programms werden fehlende Visual-C++-, .NET-, DirectX- und Java-Laufzeiten erkannt und nachinstalliert, nur aus Microsoft-Quellen oder winget.",
+        "Store: Seite „Für Windows“ mit kuratierten Windows-Programmen (Office 2016 bis 2024 und 365, Creative Cloud, SketchUp, StarMoney …), echte Symbole, in der Suche zu finden und vor dem Einrichten ausgegraut sichtbar; Office wahlweise über das Deployment Tool oder das Installationsabbild.",
+        "Store: Im Sofort-Modus verschwindet der Warteschlangen-Knopf; ein Hinweis bietet an, die Warteschlange abzuschalten.",
+        "Taskleiste: Drucker-Symbol, solange ein Druckauftrag wartet, mit Warteschlange pro Drucker und Abbrechen.",
+        "Einstellungen: Die Lizenzbestätigung für den Windows-Modus steht direkt über „Einrichten“."
       ],
       "en": [
         "Adaptive glass: panels open at the opacity they measured last and fade slowly; a dead band ignores measuring noise, all panels share one backdrop value, Lite Mode switches without a fade. Switch in Settings > Appearance.",
@@ -23,7 +29,13 @@
         "Installer and move: a foreign EFI file BOOTX64.EFI is kept, a separate target disk is allowed, the recovery image goes to its own /boot with a preflight check, the hibernation hint only appears when NTFS reports it, Finder keeps loose symlinks and backs up shell files under Umzug-<user>/original.",
         "Install alongside a small Windows/Linux ESP: own FAT /boot, ESP at /boot/efi; ntfsprogs in the image so NTFS can be shrunk.",
         "Kernel: no repeated kernel parameters, German error texts; controller services are enabled on first install.",
-        "Windows mode (preview): reconnects when Windows sends no complete hello after a reconnect (up to four times); window count leaves out Windows' own shell windows; shutdown without a dialog saves Windows instead of leaving it running; app windows float at their own size and Windows moves them itself (Windows' own title bar, no double bar)."
+        "Windows mode: reconnects when Windows sends no complete hello after a reconnect (up to four times); window count leaves out Windows' own shell windows; shutdown without a dialog saves Windows instead of leaving it running; app windows float at their own size and Windows moves them itself (Windows' own title bar, no double bar).",
+        "Windows mode: programs open as their own windows (native client); a warning before shutting down, restarting or signing out while work is still open in Windows.",
+        "Windows mode: runtimes come along automatically. Setup installs Visual C++ 2015–2022 (64 and 32 bit), .NET 8 Desktop and .NET Framework 3.5; opening a program detects missing Visual C++, .NET, DirectX and Java runtimes and installs them, only from Microsoft sources or winget.",
+        "Store: a \"For Windows\" page with curated Windows programs (Office 2016 to 2024 and 365, Creative Cloud, SketchUp, StarMoney …), real icons, found by search and shown greyed out before setup; Office from the Deployment Tool or the installation image.",
+        "Store: in immediate mode the queue button disappears; a hint offers to switch the queue off.",
+        "Taskbar: a printer icon while a print job waits, with the queue per printer and cancel.",
+        "Settings: the licence confirmation for Windows mode sits right above Set up."
       ]
     },
     {
