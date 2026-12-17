@@ -51,6 +51,8 @@ class FakeWindow:
     def show_done(self, title, text):
         self.done = title
     plan_text = staticmethod(opener.Window.plan_text)
+    def follow_progress(self):
+        pass
     open_store = opener.Window.open_store
     open_settings = opener.Window.open_settings
     open_web_app = opener.Window.open_web_app

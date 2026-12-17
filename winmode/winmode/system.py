@@ -118,6 +118,10 @@ XML = """
       <arg name="on" type="b" direction="in"/>
       <arg type="s" direction="out"/>
     </method>
+    <method name="Runtimes">
+      <arg name="names" type="s" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
     <method name="CatalogStatus"><arg type="s" direction="out"/></method>
     <method name="CatalogAction">
       <arg name="id" type="s" direction="in"/>
@@ -288,7 +292,12 @@ TRIM_AFTER = 60
 TRIM_SETTLE = 15
 # Guest scripts brought up to date in an existing Windows when windoesnot-guest
 # connects (guest_upkeep), in this order, each by the $version line inside it.
-UPKEEP_SCRIPTS = ("prompts", "opengl", "tune")
+UPKEEP_SCRIPTS = ("prompts", "opengl", "tune", "runtimes")
+# Where guest/runtimes.ps1 is put to run: it takes arguments, which a script
+# handed to PowerShell as a command can't.
+RUNTIMES_PS1 = r"C:\ProgramData\WinDoesNot\runtimes.ps1"
+# The names guest/runtimes.ps1 knows (compat.runtime_needs gives them).
+RUNTIME_NAME = re.compile(r"vc-(x64|x86)|vc(2005|2008|2010|2012|2013)-(x64|x86)|netfx3|directx|java|dotnet-(desktop-)?\d{1,2}-(x64|x86|arm64)")
 # Notepad's "When Notepad starts" choice lives in its app settings hive as
 # GhostFile, a boolean (Windows' typed value 0x5f5e10b: one byte, then
 # when it was written). 1 continues the last session, 0 starts a new one.
@@ -372,6 +381,7 @@ class Service:
             "Operation": (self.m_operation, "s", True),
             "InstallMachine": (self.m_install_machine, "s", True),
             "QuietElevation": (self.m_quiet_elevation, "s", True),
+            "Runtimes": (self.m_runtimes, "s", True),
             "CatalogStatus": (self.m_catalog_status, "s", True),
             "CatalogAction": (self.m_catalog_action, "s", True),
             "EndProgram": (self.m_end_program, "s", True),
@@ -901,7 +911,11 @@ class Service:
         self.life.hold(time.monotonic(), "upkeep", True)
 
         def work():
-            if name == "tune":
+            if name == "runtimes":
+                # Visual C++ and .NET for a Windows set up before setup
+                # brought them; the script's defaults, without arguments.
+                code, out, err = self.run_runtimes("")
+            elif name == "tune":
                 # Setup copies the script from its read-only disc, attribute
                 # and all, so the copy has to be made writable first.
                 qga.powershell(self.domain, f"New-Item -ItemType Directory -Force '{TUNE_DIR}' | Out-Null; "
@@ -2064,6 +2078,37 @@ class Service:
                 return install.result(code, err or out)
             except TimeoutError:
                 return {"ok": False, "error": "timeout", "interactive": True}
+            except Exception as e:
+                return {"ok": False, "error": str(e)}
+
+        dbusutil.in_thread(work, done=lambda result: defer.done(json.dumps(result if not isinstance(result, Exception)
+                                                                      else {"ok": False, "error": str(result)})))
+        return defer
+
+    def run_runtimes(self, names):
+        """guest/runtimes.ps1 in Windows, as SYSTEM: the default runtimes
+        when `names` is empty, else exactly those."""
+        with open(os.path.join(config.DATA, "guest", "runtimes.ps1"), encoding="utf-8") as f:
+            script = f.read()
+        qga.powershell(self.domain, "New-Item -ItemType Directory -Force 'C:\\ProgramData\\WinDoesNot' | Out-Null", 30)
+        qga.write_file(self.domain, RUNTIMES_PS1, script.encode("utf-8"))
+        args = f" -Need '{names}'" if names else ""
+        # .NET Framework 3.5 from Windows Update alone can take a quarter hour.
+        return qga.powershell(self.domain, f"& '{RUNTIMES_PS1}'{args}; exit $LASTEXITCODE", 1800)
+
+    def m_runtimes(self, sender, names, defer):
+        """Installs the runtimes a program about to be opened needs
+        (compat.runtime_needs in the agent), each only if missing."""
+        wanted = [n for n in names.split(",") if n]
+        if not wanted or len(wanted) > 12 or not all(RUNTIME_NAME.fullmatch(n) for n in wanted):
+            return json.dumps({"ok": False, "error": "invalid runtime names"})
+        defer = self.installing(defer)
+
+        def work():
+            try:
+                code, out, err = self.run_runtimes(",".join(wanted))
+                last = out.strip().splitlines()[-1] if out.strip() else ""
+                return {"ok": code == 0, "result": last, "error": "" if code == 0 else (last or err.strip()[-300:])}
             except Exception as e:
                 return {"ok": False, "error": str(e)}
 

@@ -287,6 +287,15 @@ Step 'opengl' $false {
     & "$here\opengl.ps1"
 }
 
+# Visual C++ 2015-2022, the .NET 8 Desktop Runtime and .NET Framework 3.5,
+# which many programs expect and Windows does not bring (runtimes.ps1). Not
+# critical: Windows mode works without them and installs what a program needs
+# when it is opened.
+Step 'runtimes' $false {
+    & "$here\runtimes.ps1"
+    if ($LASTEXITCODE) { throw "runtimes.ps1 exit code $LASTEXITCODE" }
+}
+
 # 8. WinDoesNot's light or dark look and accent colour (brief 5.4 step 8):
 # windoesnot-guest applies theme.json in each session and keeps it up to date.
 Step 'theme' $false {

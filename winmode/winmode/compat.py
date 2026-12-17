@@ -219,6 +219,148 @@ def requires_admin(data):
             "requireAdministrator".encode("utf-16-le") in sample)
 
 
+# The Visual C++ runtimes a program imports, by the year of their redistributable.
+VC_DLLS = {
+    "vcruntime140.dll": "vc", "vcruntime140_1.dll": "vc", "msvcp140.dll": "vc", "msvcp140_1.dll": "vc",
+    "msvcp140_2.dll": "vc", "concrt140.dll": "vc", "vccorlib140.dll": "vc", "mfc140.dll": "vc", "mfc140u.dll": "vc",
+    "msvcr120.dll": "vc2013", "msvcp120.dll": "vc2013", "mfc120u.dll": "vc2013",
+    "msvcr110.dll": "vc2012", "msvcp110.dll": "vc2012",
+    "msvcr100.dll": "vc2010", "msvcp100.dll": "vc2010", "mfc100u.dll": "vc2010",
+    "msvcr90.dll": "vc2008", "msvcp90.dll": "vc2008", "mfc90u.dll": "vc2008",
+    "msvcr80.dll": "vc2005", "msvcp80.dll": "vc2005", "mfc80u.dll": "vc2005",
+}
+# DirectX 9-11 extras Windows doesn't bring (the June 2010 redistributable).
+DIRECTX_DLL = re.compile(r"(d3dx9_\d+|d3dx10(_\d+)?|d3dx11_\d+|d3dcompiler_(3\d|4[0-3])|xinput1_[123]|xaudio2_[0-7]|x3daudio1_\d|xapofx1_\d)\.dll")
+MACHINES = {0x8664: "x64", 0x14C: "x86", 0xAA64: "arm64"}
+# A .NET runtimeconfig: the shared frameworks it runs on (framework-dependent
+# apps, single-file ones too, which carry it inside the .exe).
+FRAMEWORK = re.compile(rb'"name"\s*:\s*"Microsoft\.(WindowsDesktop|NETCore|AspNetCore)\.App"\s*,\s*"version"\s*:\s*"(\d+)\.')
+
+
+def _pe(data):
+    """Machine, sections, data directories of a PE file, or None."""
+    if data[:2] != b"MZ":
+        return None
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe:pe + 4] != b"PE\0\0":
+        return None
+    machine, nsec = struct.unpack_from("<HH", data, pe + 4)
+    opt_size = struct.unpack_from("<H", data, pe + 20)[0]
+    opt = pe + 24
+    magic = struct.unpack_from("<H", data, opt)[0]
+    dirs = opt + (96 if magic == 0x10B else 112)
+    count = struct.unpack_from("<I", data, dirs - 4)[0]
+    directories = [struct.unpack_from("<II", data, dirs + i * 8) for i in range(min(count, 16))]
+    sections = []
+    for i in range(nsec):
+        s = opt + opt_size + i * 40
+        vsize, va, rawsize, raw = struct.unpack_from("<IIII", data, s + 8)
+        sections.append((va, max(vsize, rawsize), raw))
+    return MACHINES.get(machine, "x64"), sections, directories
+
+
+def _cstring(data, off, limit=260):
+    end = data.find(b"\0", off, off + limit)
+    return bytes(data[off:end if end >= 0 else off + limit]).decode("ascii", "replace")
+
+
+def imported_dlls(data):
+    """The DLL names a PE file imports, lower case."""
+    pe = _pe(data)
+    if not pe or len(pe[2]) < 2:
+        return []
+    _, sections, dirs = pe
+    off = _rva_to_offset(sections, dirs[1][0]) if dirs[1][0] else None
+    names = []
+    while off is not None and off + 20 <= len(data) and len(names) < 512:
+        name_rva = struct.unpack_from("<I", data, off + 12)[0]
+        if not name_rva:
+            break
+        name_off = _rva_to_offset(sections, name_rva)
+        if name_off is not None:
+            names.append(_cstring(data, name_off).lower())
+        off += 20
+    return names
+
+
+def clr_version(data):
+    """The runtime a .NET assembly was built for ("v2.0.50727",
+    "v4.0.30319"), or "" for native code."""
+    pe = _pe(data)
+    if not pe or len(pe[2]) < 15 or not pe[2][14][0]:
+        return ""
+    _, sections, dirs = pe
+    cor = _rva_to_offset(sections, dirs[14][0])
+    if cor is None:
+        return ""
+    meta = _rva_to_offset(sections, struct.unpack_from("<I", data, cor + 8)[0])
+    if meta is None or data[meta:meta + 4] != b"BSJB":
+        return ""
+    length = struct.unpack_from("<I", data, meta + 12)[0]
+    return _cstring(data, meta + 16, min(length, 64))
+
+
+def runtime_needs(path):
+    """The runtimes (guest/runtimes.ps1 names) a Windows program needs to
+    start: the Visual C++ redistributable it imports unless it carries the
+    DLL itself, the .NET it runs on unless it brings its own, .NET Framework
+    3.5 for a program built for .NET 2.0-3.5 that does not allow 4.x."""
+    try:
+        with open(path, "rb") as f:
+            try:
+                data = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+            except ValueError:
+                return []
+            pe = _pe(data)
+            if not pe:
+                return []
+            arch = pe[0]
+            folder = os.path.dirname(path)
+            beside = {n.lower() for n in os.listdir(folder)} if folder and os.path.isdir(folder) else set()
+            needs = []
+            for dll in imported_dlls(data):
+                year = VC_DLLS.get(dll)
+                if year and dll not in beside:
+                    name = f"{year}-{'x64' if arch == 'arm64' else arch}"
+                    if name not in needs:
+                        needs.append(name)
+                elif DIRECTX_DLL.fullmatch(dll) and dll not in beside and "directx" not in needs:
+                    needs.append("directx")
+            stem = os.path.splitext(path)[0]
+            config = stem + ".runtimeconfig.json"
+            blob = b""
+            if os.path.isfile(config):
+                with open(config, "rb") as c:
+                    blob = c.read(65536)
+            elif len(data) > 64 and data.find(b'"runtimeOptions"') >= 0:
+                start = data.find(b'"runtimeOptions"')
+                blob = bytes(data[max(0, start - 16):start + 4096])
+            if blob and b'"includedFrameworks"' not in blob:
+                for kind, major in FRAMEWORK.findall(blob):
+                    name = ("dotnet-desktop-" if kind == b"WindowsDesktop" else "dotnet-") + f"{int(major)}-{arch}"
+                    if name not in needs:
+                        needs.append(name)
+            # A Java program in an .exe wrapper that looks for an installed
+            # Java (launch4j, WinRun4J, exe4j), unless it carries its own.
+            if (data.find(b"launch4j") >= 0 or data.find(b"WinRun4J") >= 0 or data.find(b"exe4j") >= 0) \
+                    and not {"jre", "runtime", "jdk"} & beside:
+                needs.append("java")
+            # The Desktop Runtime brings the .NET Runtime of its version along.
+            needs = [n for n in needs if not (n.startswith("dotnet-") and not n.startswith("dotnet-desktop-")
+                                              and "dotnet-desktop-" + n[len("dotnet-"):] in needs)]
+            version = clr_version(data)
+            if version.startswith(("v2.", "v1.")):
+                allowed = ""
+                if os.path.isfile(path + ".config"):
+                    with open(path + ".config", encoding="utf-8", errors="replace") as c:
+                        allowed = c.read(65536)
+                if 'version="v4' not in allowed:
+                    needs.append("netfx3")
+            return needs
+    except (OSError, struct.error, IndexError, ValueError):
+        return []
+
+
 def identify(path, check_signature=True):
     # Mapped rather than read: an installer can be gigabytes, and reading
     # it all into memory first kept App Bridge waiting on a slow PC until it

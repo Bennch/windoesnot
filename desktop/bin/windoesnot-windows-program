@@ -475,11 +475,41 @@ class Window(Adw.ApplicationWindow):
                        if self.answer.get('portable') or self.answer.get('silent') else
                        tr('Ist Windows aus, startet es jetzt, das dauert etwa eine halbe Minute.',
                           'If Windows is off, it starts now; that takes about half a minute.'))
+        self.follow_progress()
         def worker():
             option = '--portable' if self.answer.get('portable') else '--silent' if self.answer.get('silent') else None
             answer = winmode('open-file', option, self.filename) if option else winmode('open-file', self.filename)
             GLib.idle_add(self.windows_answered, answer)
         threading.Thread(target=worker, daemon=True).start()
+
+    def follow_progress(self):
+        """What Windows mode is doing with this file (its FileProgress
+        signal): while it installs what the program needs, the window says so."""
+        if getattr(self, 'progress_sub', None):
+            return
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except GLib.Error:
+            return
+        def changed(_bus, _sender, _path, _iface, _signal, params):
+            try:
+                info = json.loads(params.unpack()[0])
+            except (ValueError, TypeError, IndexError):
+                return
+            if info.get('file') != str(self.filename) or not hasattr(self, 'work_text'):
+                return
+            if info.get('phase') == 'runtimes':
+                self.work_title.set_text(tr('Wird vorbereitet …', 'Getting ready …'))
+                self.work_text.set_text(tr('Windows bekommt, was das Programm zum Laufen braucht (Visual C++ oder .NET). '
+                                           'Das dauert einmalig ein bis zwei Minuten.',
+                                           'Windows gets what the program needs to run (Visual C++ or .NET). '
+                                           'This takes a minute or two, once.'))
+            elif info.get('phase') == 'installing':
+                self.work_title.set_text(tr('Wird eingerichtet …', 'Setting it up …') if self.answer.get('portable')
+                                         else tr('Wird installiert …', 'Installing …'))
+                self.work_text.set_text(tr('Du musst nichts tun.', 'Nothing to do for you.'))
+        self.progress_sub = bus.signal_subscribe(None, 'org.windoesnot.WindowsMode1', 'FileProgress', None, None,
+                                                 Gio.DBusSignalFlags.NONE, changed)
 
     def windows_answered(self, answer):
         self.busy = False

@@ -68,7 +68,7 @@ AGENT_WAIT = 600
 RERUN_TASK = "WinDoesNot setup again"
 # setup.ps1's steps, in order (guest/setup.ps1), for the "tune" stage.
 GUEST_STEPS = ["guest-tools", "shared-folder", "windoesnot-guest", "remote-desktop", "account", "tuning", "updates",
-               "known-folders", "office-policies", "startup-trim", "opengl", "theme", "ready-task"]
+               "known-folders", "office-policies", "startup-trim", "opengl", "runtimes", "theme", "ready-task"]
 
 TOOL_AGENT = "windoesnot-winmode (+https://windoesnot.io)"
 VIRTIO_BASE = "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads"
@@ -1489,6 +1489,7 @@ class Setup:
         shutil.copy(os.path.join(guest, "setup.ps1"), os.path.join(work, "windoesnot", "setup.ps1"))
         shutil.copy(os.path.join(guest, "opengl.ps1"), os.path.join(work, "windoesnot", "opengl.ps1"))
         shutil.copy(os.path.join(guest, "tune.ps1"), os.path.join(work, "windoesnot", "tune.ps1"))
+        shutil.copy(os.path.join(guest, "runtimes.ps1"), os.path.join(work, "windoesnot", "runtimes.ps1"))
         shutil.copy(self.cfg["guest_exe"], os.path.join(work, "windoesnot", "windoesnot-guest.exe"))
         plan = (self.rec.get("options") or {}).get("officePlan", "personal")
         with open(os.path.join(work, "windoesnot", "office.xml"), "w", encoding="utf-8") as f:

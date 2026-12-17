@@ -1633,10 +1633,27 @@ class Agent:
                                "(s)", answered, timeout=960)
             attempt()
 
+        # What the program needs that Windows doesn't bring (Visual C++,
+        # .NET): installed first, so it starts (compat.runtime_needs).
+        needs = compat.runtime_needs(host_path)
+
         def ready(message):
             if message:
                 finish({"ok": False, "error": message})
                 return
+            if not needs:
+                go()
+                return
+            progress("runtimes")
+            def prepared(reply):
+                # Carried on either way: the program may still run, and
+                # the installer may bring what it needs itself.
+                if not reply.get("ok"):
+                    log("runtimes:", reply.get("error"))
+                go()
+            self.call_json("Runtimes", (",".join(needs),), "(s)", prepared, timeout=1900)
+
+        def go():
             if mode == "portable":
                 progress("installing")
                 operation(install.portable_script(guest, install.portable_name(info), whole), finish)
