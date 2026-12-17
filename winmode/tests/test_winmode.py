@@ -930,6 +930,28 @@ class InstallerShare(unittest.TestCase):
         self.assertEqual(d.out, ["failed"])
         self.assertEqual(os.listdir(paths.installer_folder(self.data)), [])
 
+    def test_silent_file_from_external_path_is_staged_and_cleaned(self):
+        from winmode import compat, launchers
+        external = os.path.join(self.data, "usb", "tool.msi")
+        os.makedirs(os.path.dirname(external))
+        with open(external, "wb") as f:
+            f.write(b"installer fixture")
+        self.a.registry = {}
+        self.a.changed = lambda: None
+        seen = []
+        def call_json(method, args=None, signature=None, done=None, timeout=None):
+            seen.append((method, args))
+            done({"apps": []} if method == "Apps" else {"ok": True, "code": 0})
+        self.a.call_json = call_json
+        d = Defer()
+        with mock.patch.object(compat, "identify", return_value={"installer": "msi", "portable": False}), \
+                mock.patch.object(launchers, "write_all", return_value={}), \
+                mock.patch.object(launchers, "set_defaults"):
+            self.a.m_run_file(None, external, "silent", d)
+        self.assertTrue(json.loads(d.out[0])["ok"])
+        self.assertEqual([x[0] for x in seen], ["Operation", "InstallMachine", "Operation", "Apps"])
+        self.assertEqual(os.listdir(paths.installer_folder(self.data)), [])
+
 class WindowsAppProblems(unittest.TestCase):
     """Windows' records of hung and crashed apps reach the log (issue 93)."""
 

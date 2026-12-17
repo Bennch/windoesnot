@@ -140,6 +140,17 @@ def main(argv):
         out = status()
     elif cmd == 'versions':
         out = {'demo': True, 'versions': VERSIONS}
+    elif cmd == 'catalog':
+        catalog_file = Path(__file__).resolve().parents[2] / 'winmode/data/catalog.json'
+        rows = json.loads(catalog_file.read_text()) if catalog_file.is_file() else []
+        out = {'demo': True, 'ok': True, 'apps': [dict(row, installed=row['id'] in data.get('catalog_installed', [])) for row in rows]}
+    elif cmd in ('install-catalog', 'uninstall-catalog') and len(args) == 1:
+        need_ready(data)
+        installed = set(data.get('catalog_installed', []))
+        (installed.add if cmd == 'install-catalog' else installed.discard)(args[0])
+        data['catalog_installed'] = sorted(installed)
+        save(data)
+        out = {'demo': True, 'ok': True, 'id': args[0], 'state': 'done'}
     elif cmd == 'apps':
         out = apps()
     elif cmd == 'setup' and args:
@@ -169,13 +180,16 @@ def main(argv):
                 files.append(str(path))
         need_ready(data); data.update(state='running', open_windows=data['open_windows'] + 1); save(data); out = {'ok': True, 'launched': args[0]}
     elif cmd == 'open-file' and args:
+        mode = args[0] if args[0] in ('--silent', '--portable') else None
+        if mode:
+            args = args[1:]
         need_ready(data)
         if Path(args[0]).suffix.lower() not in ('.exe', '.msi', '.msix', '.appx', '.msixbundle', '.appxbundle'):
             raise SystemExit(json.dumps({'ok': False, 'error': 'not_a_windows_program'}))
         data['state'] = 'running'
         if args[0] not in data['installed']:
             data['installed'].append(args[0])
-        save(data); out = {'ok': True, 'file': args[0]}
+        save(data); out = {'ok': True, 'file': args[0], 'mode': mode}
     elif cmd == 'set' and len(args) == 2:
         key, value = args
         if key in ('ram_gb', 'cpus'): data[key] = int(value)
@@ -225,6 +239,8 @@ if __name__ == '__main__':
             sys.exit(agent.main())
         from winmode import backend
         try:
+            if len(sys.argv) == 3 and sys.argv[1] in ('install-catalog', 'uninstall-catalog'):
+                print(json.dumps({'id': sys.argv[2], 'state': 'running', 'phase': 'install' if sys.argv[1] == 'install-catalog' else 'uninstall'}), flush=True)
             print(json.dumps(backend.run(sys.argv[1:], VERSIONS, enabled, host_facts)))
         except (backend.BackendError, ValueError) as exc:
             print(json.dumps({'ok': False, 'error': str(exc)}))

@@ -296,6 +296,15 @@ namespace WinDoesNot.Guest
                     case "launch":
                         reply = LaunchWarm(m) ?? Launch(m);
                         break;
+                    case "operation":
+                        ThreadPool.QueueUserWorkItem(delegate {
+                            Dictionary<string, object> answer;
+                            try { answer = Operation(m); }
+                            catch (Exception e) { answer = Message("error", "error", e.Message); }
+                            answer["id"] = id;
+                            Send(answer);
+                        });
+                        return;
                     case "warm":
                         pool.SetWanted(Json.List(m, "apps"), (int)Json.Num(m, "limit", 0));
                         reply = Message("warm", "ok", true);
@@ -329,6 +338,43 @@ namespace WinDoesNot.Guest
             }
             reply["id"] = id;
             Send(reply);
+        }
+
+        static Dictionary<string, object> Operation(Dictionary<string, object> m)
+        {
+            // The session helper has the person's token and access to their
+            // redirected drive. It must not put per-user apps in SYSTEM's profile.
+            string script = Json.Str(m, "script");
+            if (string.IsNullOrEmpty(script)) return Message("operation", "ok", false, "error", "empty script");
+            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+            var start = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded);
+            start.UseShellExecute = false;
+            start.CreateNoWindow = true;
+            // PowerShell's error output goes back with the answer, so a
+            // failed step says why (7-Zip's MSI ended with only "code 1").
+            start.RedirectStandardError = true;
+            var errors = new StringBuilder();
+            using (var p = new Process())
+            {
+                p.StartInfo = start;
+                p.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) lock (errors) { if (errors.Length < 4000) errors.AppendLine(e.Data); }
+                };
+                if (!p.Start()) return Message("operation", "ok", false, "error", "powershell failed");
+                p.BeginErrorReadLine();
+                if (!p.WaitForExit(900000))
+                {
+                    try { p.Kill(); } catch (Exception) { }
+                    return Message("operation", "ok", false, "error", "timeout");
+                }
+                p.WaitForExit();
+                string detail;
+                lock (errors) detail = errors.ToString().Trim();
+                bool ok = p.ExitCode == 0 || p.ExitCode == 3010 || p.ExitCode == 1641;
+                return Message("operation", "ok", ok, "code", p.ExitCode, "restart", p.ExitCode == 3010 || p.ExitCode == 1641,
+                               "error", ok ? "" : detail);
+            }
         }
 
         // Asked by the service, which can't see the account's packages. It

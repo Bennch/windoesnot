@@ -24,7 +24,7 @@ import time
 
 from gi.repository import Gio, GLib
 
-from . import activation, config, dbusutil, documents, firewall, guestlink, hostinfo, lifecycle, paths, qga, setup, virsh
+from . import activation, catalog, config, dbusutil, documents, firewall, guestlink, hostinfo, install, lifecycle, paths, qga, setup, virsh
 
 XML = """
 <node>
@@ -105,6 +105,26 @@ XML = """
       <arg name="message" type="s" direction="in"/>
       <arg type="s" direction="out"/>
     </method>
+    <method name="Operation">
+      <arg name="message" type="s" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="InstallMachine">
+      <arg name="path" type="s" direction="in"/>
+      <arg name="kind" type="s" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="QuietElevation">
+      <arg name="on" type="b" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="CatalogStatus"><arg type="s" direction="out"/></method>
+    <method name="CatalogAction">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="action" type="s" direction="in"/>
+      <arg name="language" type="s" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
     <method name="Remove"><arg type="s" direction="out"/></method>
     <method name="SetUsbDevice">
       <arg name="port" type="s" direction="in"/>
@@ -114,6 +134,7 @@ XML = """
     <signal name="Changed"/>
     <signal name="WindowsChanged"><arg name="windows" type="s"/></signal>
     <signal name="UsbChanged"/>
+    <signal name="CatalogProgress"><arg name="progress" type="s"/></signal>
   </interface>
 </node>
 """
@@ -127,6 +148,9 @@ LICENCE_HOLD = "licence"
 # limit when the last try didn't finish.
 MEMORY_RETRY = 600
 PRESTART_HOLD = "prestart"
+# A silent install keeps Windows awake: with no app window open, the idle
+# timer paused Windows in the middle of 7-Zip's MSI (17.12.2026).
+INSTALL_HOLD = "install"
 # How long Windows started ahead of time stays up for the agent to sign in
 # to it (measured: about 6 seconds just after a boot).
 PRESTART_SIGN_IN_SECONDS = 45
@@ -344,6 +368,11 @@ class Service:
             "Credentials": (self.m_credentials, "s", True),
             "InstallGuestHelper": (self.m_install_guest, "s", True),
             "GuestRequest": (self.m_guest_request, "s", True),
+            "Operation": (self.m_operation, "s", True),
+            "InstallMachine": (self.m_install_machine, "s", True),
+            "QuietElevation": (self.m_quiet_elevation, "s", True),
+            "CatalogStatus": (self.m_catalog_status, "s", True),
+            "CatalogAction": (self.m_catalog_action, "s", True),
             "EndProgram": (self.m_end_program, "s", True),
             "EndIdleSession": (self.m_end_idle_session, "s", True),
             "SetupStart": (self.m_setup_start, "s", True),
@@ -1990,6 +2019,116 @@ class Service:
         if not isinstance(msg, dict) or not isinstance(msg.get("type"), str):
             return json.dumps({"type": "error", "error": "not a request"})
         return self.guest_request(msg, defer, 30)
+
+    def installing(self, defer):
+        """Holds Windows awake until this install step has answered."""
+        self.install_steps = getattr(self, "install_steps", 0) + 1
+        self.life.hold(time.monotonic(), INSTALL_HOLD, True)
+        answer = defer.done
+
+        def done(value):
+            self.install_steps = max(0, self.install_steps - 1)
+            if not self.install_steps:
+                self.life.hold(time.monotonic(), INSTALL_HOLD, False)
+            answer(value)
+        defer.done = done
+        return defer
+
+    def m_operation(self, sender, message, defer):
+        try:
+            msg = json.loads(message)
+        except ValueError:
+            return json.dumps({"ok": False, "error": "invalid request"})
+        if not isinstance(msg, dict) or msg.get("type") != "operation" or not isinstance(msg.get("script"), str):
+            return json.dumps({"ok": False, "error": "invalid operation"})
+        defer = self.installing(defer)
+        answer = self.guest_request(msg, defer, 960)
+        if answer is not defer:
+            # Answered at once (no session): release the hold through done.
+            defer.done(answer)
+        return defer
+
+    def m_install_machine(self, sender, path, kind, defer):
+        account = self.cfg["account"]
+        prefix = f"C:\\Users\\{account}\\AppData\\Local\\WinDoesNot\\Stage\\"
+        if (kind not in install.SILENT_TYPES - {"squirrel", "msix"}
+                or not path.lower().startswith(prefix.lower())
+                or ".." in path or not re.fullmatch(r"[A-Za-z0-9 :._()\\-]+", path)):
+            return json.dumps({"ok": False, "error": "invalid staged installer"})
+        defer = self.installing(defer)
+
+        def work():
+            try:
+                code, out, err = qga.powershell(self.domain, install.machine_script(path, kind), 900)
+                return install.result(code, err or out)
+            except TimeoutError:
+                return {"ok": False, "error": "timeout", "interactive": True}
+            except Exception as e:
+                return {"ok": False, "error": str(e)}
+
+        dbusutil.in_thread(work, done=lambda result: defer.done(json.dumps(result if not isinstance(result, Exception)
+                                                                      else {"ok": False, "error": str(result)})))
+        return defer
+
+    def m_quiet_elevation(self, sender, on, defer):
+        """Lets an installer in the person's session become administrator
+        without asking, for as long as it runs (install.quiet_elevation_script)."""
+        def work():
+            try:
+                code, out, err = qga.powershell(self.domain, install.quiet_elevation_script(bool(on)), 60)
+                return {"ok": code == 0, "error": (err or out).strip()[-300:] if code else ""}
+            except Exception as e:
+                return {"ok": False, "error": str(e)}
+
+        dbusutil.in_thread(work, done=lambda result: defer.done(json.dumps(result if not isinstance(result, Exception)
+                                                                      else {"ok": False, "error": str(result)})))
+        return defer
+
+    def m_catalog_status(self, sender, defer):
+        def work():
+            code, out, err = qga.powershell(self.domain, catalog.status_script(), 90)
+            if code:
+                return {"ok": False, "error": (err or out)[-500:]}
+            parsed = json.loads(out)
+            office = set((parsed.get("office") or "").split(","))
+            listed = parsed.get("winget") or ""
+            return {"ok": True, "installed": [row["id"] for row in catalog.load()
+                    if (row.get("product") in office if row["source"] == "odt"
+                        else row.get("wingetId", "\0") in listed)]}
+        dbusutil.in_thread(work, done=lambda result: defer.done(json.dumps(
+            result if not isinstance(result, Exception) else {"ok": False, "error": str(result)})))
+        return defer
+
+    def m_catalog_action(self, sender, item_id, action, language, defer):
+        row = catalog.get(item_id)
+        if row is None or action not in ("install", "uninstall"):
+            return json.dumps({"ok": False, "error": "unknown catalog action"})
+        self.export.emit("CatalogProgress", "(s)", json.dumps({"id": item_id, "action": action, "state": "running"}))
+        defer = self.installing(defer)
+
+        def work():
+            if row["source"] == "odt":
+                remove = action == "uninstall"
+                dest = "C:\\ProgramData\\WinDoesNot\\odt\\" + ("remove.xml" if remove else "configure.xml")
+                qga.powershell(self.domain, "New-Item -ItemType Directory -Force 'C:\\ProgramData\\WinDoesNot\\odt' | Out-Null", 30)
+                qga.write_file(self.domain, dest, catalog.office_xml(row["product"], language, remove).encode())
+                code, out, err = qga.powershell(self.domain, catalog.office_script(remove), 5400)
+            else:
+                code, out, err = qga.powershell(self.domain, catalog.winget_script(row["wingetId"], action), 3600)
+                if (action == "install" and code and
+                        any(s in (out + err).lower() for s in ("no applicable installer", "scope is not supported",
+                                                             "scope not supported", "kein zutreffendes install", "bereich wird nicht unterstützt"))):
+                    code, out, err = qga.powershell(self.domain, catalog.winget_script(row["wingetId"], action, False), 3600)
+            return install.result(code, err or out)
+
+        def finished(result):
+            answer = dict(result if not isinstance(result, Exception) else {"ok": False, "error": str(result)},
+                          id=item_id, action=action,
+                          state="done" if not isinstance(result, Exception) and result.get("ok") else "failed")
+            self.export.emit("CatalogProgress", "(s)", json.dumps(answer))
+            defer.done(json.dumps(answer))
+        dbusutil.in_thread(work, done=finished)
+        return defer
 
     def m_remove(self, sender, defer):
         """Settings' Remove Windows mode, through the person's agent: after an

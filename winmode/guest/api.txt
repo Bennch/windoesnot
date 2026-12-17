@@ -587,3 +587,23 @@ type [mscorlib]System.UIntPtr
 type [mscorlib]System.UnhandledExceptionEventArgs
 type [mscorlib]System.UnhandledExceptionEventHandler
 type [mscorlib]System.ValueType
+member [System]System.Diagnostics.Process.Kill :: instance void()
+member [mscorlib]System.IO.Directory.Delete :: void(string, bool)
+member [mscorlib]System.IO.Directory.GetFileSystemEntries :: string[](string)
+member [mscorlib]System.IO.File.GetAttributes :: valuetype [mscorlib]System.IO.FileAttributes(string)
+member [mscorlib]System.IO.Path.Combine :: string(string, string, string)
+member [mscorlib]System.IO.Path.DirectorySeparatorChar :: char
+member [mscorlib]System.String.Equals :: instance bool(string, valuetype [mscorlib]System.StringComparison)
+member [mscorlib]System.Text.Encoding.get_Unicode :: class [mscorlib]System.Text.Encoding()
+member [System]System.Diagnostics.DataReceivedEventArgs.get_Data :: instance string()
+member [System]System.Diagnostics.DataReceivedEventHandler..ctor :: instance void(object, native int)
+member [System]System.Diagnostics.Process..ctor :: instance void()
+member [System]System.Diagnostics.Process.BeginErrorReadLine :: instance void()
+member [System]System.Diagnostics.Process.Start :: instance bool()
+member [System]System.Diagnostics.Process.WaitForExit :: instance void()
+member [System]System.Diagnostics.Process.add_ErrorDataReceived :: instance void(class [System]System.Diagnostics.DataReceivedEventHandler)
+member [System]System.Diagnostics.Process.set_StartInfo :: instance void(class [System]System.Diagnostics.ProcessStartInfo)
+member [System]System.Diagnostics.ProcessStartInfo.set_RedirectStandardError :: instance void(bool)
+member [mscorlib]System.Text.StringBuilder.AppendLine :: instance class [mscorlib]System.Text.StringBuilder(string)
+type [System]System.Diagnostics.DataReceivedEventArgs
+type [System]System.Diagnostics.DataReceivedEventHandler

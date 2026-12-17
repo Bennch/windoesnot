@@ -67,6 +67,24 @@ def copy_into(host_path, folder):
     return target
 
 
+def copy_program_folder(host_path, folder):
+    """Stage a portable app's dedicated directory, excluding host symlinks."""
+    source = os.path.dirname(os.path.realpath(host_path))
+    os.makedirs(folder, exist_ok=True)
+    base = os.path.basename(source)
+    target = os.path.join(folder, base)
+    n = 2
+    while os.path.lexists(target):
+        target = os.path.join(folder, f"{base} ({n})")
+        n += 1
+
+    def ignore(directory, names):
+        return [name for name in names if os.path.islink(os.path.join(directory, name))]
+
+    shutil.copytree(source, target, ignore=ignore)
+    return os.path.join(target, os.path.basename(host_path)), target
+
+
 def used_bytes(path):
     """What a file really takes on disk (Windows' disk image is sparse), or 0
     when it isn't there."""
@@ -113,12 +131,14 @@ def installer_folder(data_dir):
 
 
 def clear_installer_folder(data_dir):
-    """Remove only staged files, never a person's shared folders."""
+    """Remove staged files and portable folders, never personal shares."""
     folder = installer_folder(data_dir)
     for name in os.listdir(folder):
         path = os.path.join(folder, name)
         if os.path.isfile(path) or os.path.islink(path):
             os.unlink(path)
+        elif os.path.isdir(path):
+            shutil.rmtree(path)
 
 
 # What Windows keeps in folders it can see (its recycle bin on a redirected

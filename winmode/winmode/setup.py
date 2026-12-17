@@ -88,6 +88,11 @@ OFFICE_PRODUCTS = {"personal": "O365HomePremRetail", "family": "O365HomePremReta
                    # and Home and Business 2024 is the retail edition with
                    # Outlook that most keys are sold for.
                    "key": "HomeBusiness2024Retail"}
+CATALOG_OFFICE_PRODUCTS = frozenset((
+    "Home2024Retail", "HomeBusiness2024Retail", "ProPlus2024Retail", "Access2024Retail",
+    "Excel2024Retail", "Outlook2024Retail", "PowerPoint2024Retail", "ProjectPro2024Retail",
+    "ProjectStd2024Retail", "VisioPro2024Retail", "VisioStd2024Retail", "Word2024Retail",
+    "O365HomePremRetail"))
 # Setup runs on whatever the PC isn't using (boards 9.5 and 9.12): the
 # worker thread and the virtual PC get the smallest share of the processor
 # and the disk while it lasts, so the desktop always comes first.
@@ -430,18 +435,23 @@ OFFICE_LANGUAGES = {
 def office_config(plan, lang):
     """Microsoft 365 in the host's language, with its spelling and grammar
     tools, rather than the US English MatchOS alone gave on a UK PC."""
-    product = OFFICE_PRODUCTS.get(plan, "O365HomePremRetail")
+    product = OFFICE_PRODUCTS.get(plan, plan if plan in CATALOG_OFFICE_PRODUCTS else "O365HomePremRetail")
     excluded = ["Access", "Bing", "Groove", "Lync", "OneDrive", "OutlookForWindows", "Publisher", "Teams"]
     office_lang = lang.lower() if lang.lower() in OFFICE_LANGUAGES else ""
     languages = (f'      <Language ID="{office_lang}"/>\n' if office_lang else "") + '      <Language ID="MatchOS"/>\n'
     proofing = ('    <Product ID="ProofingTools">\n'
                 f'      <Language ID="{office_lang}"/>\n'
                 "    </Product>\n") if office_lang else ""
+    suites = ("O365HomePremRetail", "O365BusinessRetail", "O365ProPlusRetail",
+              "Home2024Retail", "HomeBusiness2024Retail", "ProPlus2024Retail")
+    selected_exclusions = excluded if product.startswith("O365") else [x for x in excluded if x not in ("Access", "Outlook")]
+    excluded_xml = ("".join(f'      <ExcludeApp ID="{a}"/>\n' for a in selected_exclusions)
+                    if product in suites else "")
     return ("<Configuration>\n"
             '  <Add OfficeClientEdition="64" Channel="Current">\n'
             f'    <Product ID="{product}">\n'
             + languages
-            + "".join(f'      <ExcludeApp ID="{a}"/>\n' for a in excluded)
+            + excluded_xml
             + "    </Product>\n"
             + proofing
             + "  </Add>\n"

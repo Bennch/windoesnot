@@ -20,6 +20,24 @@ namespace WinDoesNot.Guest
         public static Dictionary<string, object> Run(string path, string account)
         {
             var result = new Dictionary<string, object>();
+            string profile = Path.Combine((Environment.GetEnvironmentVariable("SystemDrive") ?? "C:") + @"\", "Users", account);
+            string portableRoot = Path.Combine(profile, @"AppData\Local\Programs\WinDoesNot");
+            string full = null;
+            try { full = Path.GetFullPath(path ?? ""); } catch (Exception) { }
+            if (full != null && full.StartsWith(portableRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                string folder = Path.GetDirectoryName(full);
+                if (folder != null && Path.GetDirectoryName(folder).Equals(portableRoot, StringComparison.OrdinalIgnoreCase)
+                    && Directory.Exists(folder) && !ContainsReparsePoint(folder))
+                {
+                    string link = Path.Combine(profile, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs",
+                                               Path.GetFileName(folder) + ".lnk");
+                    if (File.Exists(link)) File.Delete(link);
+                    Directory.Delete(folder, true);
+                    result["type"] = "uninstalled";
+                    return result;
+                }
+            }
             string aumid = Packages.AumidFor(path ?? "");
             if (aumid != null)
             {
@@ -49,6 +67,17 @@ namespace WinDoesNot.Guest
             result["program"] = program;
             result["arguments"] = rest;
             return result;
+        }
+
+        static bool ContainsReparsePoint(string folder)
+        {
+            if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return true;
+            foreach (string entry in Directory.GetFileSystemEntries(folder))
+            {
+                if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0) return true;
+                if (Directory.Exists(entry) && ContainsReparsePoint(entry)) return true;
+            }
+            return false;
         }
 
         // Removed for every account, as the service runs as LocalSystem; the

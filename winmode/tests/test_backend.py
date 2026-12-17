@@ -68,6 +68,23 @@ class Contract(unittest.TestCase):
                     self.assertTrue(self.run_backend("open-file", str(path))["ok"])
                 self.assertEqual(call.call_args.args[:3], ("agent", "RunInstaller", (str(path),)))
 
+    def test_explicit_silent_and_portable_modes_use_json_result(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "thing.exe"
+            path.write_bytes(b"MZ")
+            for mode in ("--silent", "--portable"):
+                with self.subTest(mode), mock.patch.object(backend, "_call", return_value='{"ok":true,"app":"x"}') as call:
+                    result = self.run_backend("open-file", mode, str(path))
+                self.assertEqual(result["app"], "x")
+                self.assertEqual(call.call_args.args[:3], ("agent", "RunFile", (str(path), mode[2:])))
+
+    def test_catalog_lists_guest_install_state(self):
+        with mock.patch.object(backend, "_call", side_effect=['{"ok":true}', '{"ok":true,"installed":["word-2024"]}']):
+            result = self.run_backend("catalog")
+        self.assertTrue(result["status_available"])
+        self.assertTrue(next(x for x in result["apps"] if x["id"] == "word-2024")["installed"])
+        self.assertFalse(next(x for x in result["apps"] if x["id"] == "excel-2024")["installed"])
+
     def test_hidden_launcher_survives_refresh(self):
         with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, {"XDG_DATA_HOME": temp, "XDG_CONFIG_HOME": temp}):
             app = {"name": "Word", "target": r"C:\\WINWORD.EXE"}

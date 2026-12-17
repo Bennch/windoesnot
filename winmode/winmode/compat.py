@@ -155,6 +155,70 @@ def signer(path):
     return re.sub(r"\\(?=.)", "", m.group(1).strip()) if m else None
 
 
+def installer_type(data, names, filename):
+    """Use PE sections and vendor markers, never a generic 'setup' filename
+    alone to choose a silent command line."""
+    lower = filename.lower()
+    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        return "msi", False
+    if lower.endswith((".msix", ".appx", ".msixbundle", ".appxbundle")):
+        return "msix", False
+    if data[:2] != b"MZ":
+        return None, False
+    try:
+        pe = struct.unpack_from("<I", data, 0x3c)[0]
+        count = struct.unpack_from("<H", data, pe + 6)[0]
+        opt = pe + 24
+        size = struct.unpack_from("<H", data, pe + 20)[0]
+        sections = [bytes(data[opt + size + i * 40:opt + size + i * 40 + 8]).rstrip(b"\0").lower()
+                    for i in range(min(count, 96))]
+        # A PE overlay may hold the installer payload. Sample both ends without
+        # converting a multi-gigabyte download to bytes.
+        sample = bytes(data[:min(len(data), 2 * 1024 * 1024)])
+        if len(data) > 2 * 1024 * 1024:
+            sample += bytes(data[-2 * 1024 * 1024:])
+        marker = sample.lower()
+        if b".wixburn" in sections:
+            return "burn", False
+        if b"inno setup" in marker or b"inno setup".decode().encode("utf-16-le") in marker:
+            return "inno", False
+        if (b"nullsoft install system" in marker or b"nsis error" in marker
+                or "nullsoft install system".encode("utf-16-le") in marker):
+            return "nsis", False
+        if b"advanced installer" in marker and b"installer" in marker:
+            return "advanced", False
+        if b"installshield" in marker and (b"setup launcher" in marker or b"installshield setup" in marker):
+            return "installshield", False
+        desc = " ".join(str(names.get(k, "")) for k in ("ProductName", "FileDescription", "OriginalFilename")).lower()
+        if lower == "update.exe" and ("squirrel" in desc or b"squirrel" in marker):
+            return "squirrel", False
+        # Squirrel's Setup.exe stub (GitHub Desktop, Discord, Slack ...)
+        # keeps its strings in UTF-16 and unpacks to SquirrelTemp; Velopack,
+        # its successor, takes the same --silent (17.12.2026: GitHub Desktop
+        # went unrecognised and opened its window).
+        if any(m.encode("utf-16-le") in marker for m in ("squirreltemp", "squirrel_temp", "squirrelsetup.log")):
+            return "squirrel", False
+        if b"velopack" in marker or "velopack".encode("utf-16-le") in marker:
+            return "squirrel", False
+        if b"7-zip sfx" in marker or b"7zs.sfx" in marker:
+            return "7zip-sfx", False
+        subsystem = struct.unpack_from("<H", data, opt + 68)[0]
+        portable = (subsystem == 2 and bool(names.get("ProductName") or names.get("FileDescription"))
+                    and not re.search(r"\b(setup|install|installer|uninstall|update)\b", lower + " " + desc))
+        return None, bool(portable)
+    except (struct.error, IndexError):
+        return None, False
+
+
+def requires_admin(data):
+    """A manifest's explicit elevation request chooses the machine path."""
+    sample = bytes(data[:min(len(data), 2 * 1024 * 1024)])
+    if len(data) > 2 * 1024 * 1024:
+        sample += bytes(data[-2 * 1024 * 1024:])
+    return (b"requireadministrator" in sample.lower() or
+            "requireAdministrator".encode("utf-16-le") in sample)
+
+
 def identify(path, check_signature=True):
     # Mapped rather than read: an installer can be gigabytes, and reading
     # it all into memory first kept App Bridge waiting on a slow PC until it
@@ -181,6 +245,8 @@ def identify(path, check_signature=True):
     info["description"] = names.get("FileDescription", "")
     info["version"] = names.get("ProductVersion", "")
     info["signer"] = signer(path) if check_signature and info["kind"] in ("exe", "msi") else None
+    info["installer"], info["portable"] = installer_type(data, names, info["file"])
+    info["requires_admin"] = requires_admin(data) if info["kind"] == "exe" else False
     return info
 
 

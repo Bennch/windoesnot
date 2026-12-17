@@ -40,6 +40,7 @@ package() {
     install -Dm644 -t "$pkgdir/usr/share/windoesnot/winmode/icons" data/icons/*.png
     install -Dm644 data/icons/generic.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/windoesnot-windows-app.png"
     install -m644 data/compat/*.json "$pkgdir/usr/share/windoesnot/compat/"
+    install -Dm644 data/catalog.json "$pkgdir/usr/share/windoesnot/winmode/catalog.json"
     install -Dm644 data/mimeapps.list "$pkgdir/usr/share/windoesnot/winmode/mimeapps.list"
     install -m644 guest/*.ps1 "$pkgdir/usr/share/windoesnot/winmode/guest/"
     install -Dm644 build/windoesnot-guest.exe "$pkgdir/usr/share/windoesnot/winmode/guest/windoesnot-guest.exe"

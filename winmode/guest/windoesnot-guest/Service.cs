@@ -278,6 +278,7 @@ namespace WinDoesNot.Guest
                 case "window":
                 case "running":
                 case "launch":
+                case "operation":
                 case "warm-list":
                 case "documents":
                     var target = Target(m);

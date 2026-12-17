@@ -20,10 +20,11 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 
 from gi.repository import Gio, GLib
 
-from . import config, dbusutil, documents, launchers, msdl, paths, rdp, theme
+from . import compat, config, dbusutil, documents, install, launchers, msdl, paths, rdp, theme
 
 XML = """
 <node>
@@ -45,6 +46,11 @@ XML = """
     </method>
     <method name="RunInstaller">
       <arg name="path" type="s" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="RunFile">
+      <arg name="path" type="s" direction="in"/>
+      <arg name="mode" type="s" direction="in"/>
       <arg type="s" direction="out"/>
     </method>
     <method name="OutsideSharedFolders">
@@ -96,6 +102,7 @@ XML = """
     <method name="Firmware"><arg type="s" direction="out"/></method>
     <method name="ShowSetupProgress"/>
     <signal name="Changed"/>
+    <signal name="FileProgress"><arg name="progress" type="s"/></signal>
   </interface>
 </node>
 """
@@ -343,6 +350,7 @@ class Agent:
             "Launch": (self.m_launch, "s", False),
             "LaunchProgram": (self.m_launch_program, "s", False),
             "RunInstaller": (self.m_run_installer, "s", False),
+            "RunFile": (self.m_run_file, "s", False),
             "UninstallApp": (self.m_uninstall_app, "s", False),
             "OutsideSharedFolders": (self.m_outside, "as", False),
             "CopyIntoDocuments": (self.m_copy, "as", False),
@@ -1547,6 +1555,140 @@ class Agent:
                         name, "installer", launched)
         else:
             self.launch(guest[0], [], name, "installer", launched)
+        return defer
+
+    def m_run_file(self, sender, host_path, mode, defer):
+        """Complete a quiet install or portable import before answering JSON."""
+        def progress(phase):
+            if hasattr(self, "export"):
+                self.export.emit("FileProgress", "(s)", json.dumps({"file": host_path, "phase": phase}))
+
+        if mode not in ("silent", "portable") or not os.path.isfile(host_path):
+            return json.dumps({"ok": False, "error": "invalid file or mode"})
+        info = compat.identify(host_path, check_signature=False)
+        kind = info.get("installer")
+        if mode == "silent" and kind not in install.SILENT_TYPES:
+            return json.dumps({"ok": False, "error": "unknown installer", "interactive": True})
+        if mode == "portable" and not info.get("portable"):
+            return json.dumps({"ok": False, "error": "not a portable program"})
+        folder = paths.installer_folder(config.user_data_dir())
+        progress("staging")
+        whole = mode == "portable" and install.portable_folder(
+            host_path, os.path.expanduser("~"), list(paths.user_dirs().values()))
+        try:
+            if whole:
+                copy, cleanup = paths.copy_program_folder(host_path, folder)
+                guest = f"{self.host.get('drive', 'Z')}:\\Installer\\{os.path.basename(cleanup)}\\{os.path.basename(copy)}"
+            else:
+                copy = cleanup = paths.copy_into(host_path, folder)
+                guest = f"{self.host.get('drive', 'Z')}:\\Installer\\{os.path.basename(copy)}"
+        except OSError:
+            return json.dumps({"ok": False, "error": "The installer couldn't be copied. Check there's space on this PC."})
+        before_apps = set(self.registry)
+
+        def finish(reply):
+            try:
+                if reply.get("error") != "timeout":
+                    if os.path.isdir(cleanup):
+                        shutil.rmtree(cleanup)
+                    else:
+                        os.unlink(cleanup)
+            except OSError as e:
+                log("installer cleanup:", e)
+            if reply.get("ok"):
+                progress("refreshing")
+                def got(apps_reply):
+                    apps = apps_reply.get("apps")
+                    if isinstance(apps, list):
+                        self.registry = launchers.write_all(apps)
+                        launchers.set_defaults(self.registry, bool(self.options.get("open_files")))
+                        new_apps = [x for x in self.registry if x not in before_apps]
+                        if new_apps:
+                            reply["app"] = new_apps[0]
+                        else:
+                            label = install.portable_name(info).casefold()
+                            matching = [x for x, app in self.registry.items()
+                                        if app.get("name", "").casefold() == label]
+                            if matching:
+                                reply["app"] = matching[0]
+                        self.changed()
+                    progress("done")
+                    defer.done(json.dumps(reply))
+                self.call_json("Apps", (True,), "(b)", got, timeout=180)
+                return
+            else:
+                reply.setdefault("interactive", mode == "silent")
+                progress("failed")
+            defer.done(json.dumps(reply))
+
+        def operation(script, callback):
+            deadline = time.monotonic() + 90
+            def attempt():
+                def answered(reply):
+                    if reply.get("error") in ("no-session", "not-connected") and time.monotonic() < deadline:
+                        GLib.timeout_add_seconds(2, lambda: (attempt(), False)[1])
+                    else:
+                        callback(reply)
+                self.call_json("Operation", (json.dumps({"type": "operation", "script": script}),),
+                               "(s)", answered, timeout=960)
+            attempt()
+
+        def ready(message):
+            if message:
+                finish({"ok": False, "error": message})
+                return
+            if mode == "portable":
+                progress("installing")
+                operation(install.portable_script(guest, install.portable_name(info), whole), finish)
+            elif kind in ("msix", "squirrel"):
+                progress("installing")
+                operation(install.user_script(guest, kind), finish)
+            elif kind in ("inno", "nsis"):
+                # Elevated in the person's session, without a question
+                # while it runs (install.quiet_elevation_script).
+                progress("installing")
+                def raised(reply):
+                    if not reply.get("ok"):
+                        finish({"ok": False, "error": reply.get("error") or "Windows didn't allow the installation.",
+                                "interactive": True})
+                        return
+                    # An elevated process doesn't see the session's
+                    # redirected drive, so the installer is copied to local
+                    # storage first, as for SYSTEM installs below.
+                    target = (f"C:\\Users\\{self.host.get('account', 'windoesnot')}\\AppData\\Local\\WinDoesNot\\Stage\\"
+                              f"{uuid.uuid4().hex}\\installer{os.path.splitext(copy)[1].lower()}")
+                    stage = install.stage_script(guest, target)
+                    def installed(result):
+                        def lowered(_):
+                            operation(f"Remove-Item -LiteralPath (Split-Path {install.ps_quote(target)}) -Recurse -Force -ErrorAction SilentlyContinue; exit 0",
+                                      lambda _: finish(result))
+                        self.call_json("QuietElevation", (False,), "(b)", lowered, timeout=90)
+                    def staged(copied):
+                        if not copied.get("ok"):
+                            installed(copied)
+                            return
+                        operation(install.user_script(target, kind, elevate=True), installed)
+                    operation(stage, staged)
+                self.call_json("QuietElevation", (True,), "(b)", raised, timeout=90)
+            else:
+                target = (f"C:\\Users\\{self.host.get('account', 'windoesnot')}\\AppData\\Local\\WinDoesNot\\Stage\\"
+                          f"{uuid.uuid4().hex}\\installer{os.path.splitext(copy)[1].lower()}")
+                stage = install.stage_script(guest, target)
+                def staged(reply):
+                    if not reply.get("ok"):
+                        finish(reply)
+                        return
+                    def installed(result):
+                        operation(f"Remove-Item -LiteralPath (Split-Path {install.ps_quote(target)}) -Recurse -Force -ErrorAction SilentlyContinue; exit 0",
+                                  lambda _: finish(result))
+                    self.call_json("InstallMachine", (target, kind), "(ss)", installed, timeout=960)
+                    progress("installing")
+                operation(stage, staged)
+
+        # Establish the RemoteApp session and its redirected Installer drive.
+        # The short lived command has no visible installer window.
+        progress("starting")
+        self.launch(r"C:\Windows\System32\cmd.exe", ["/c", "exit"], "Windows", "installer", ready)
         return defer
 
     def m_outside(self, sender, files):

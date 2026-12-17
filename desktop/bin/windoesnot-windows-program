@@ -3,6 +3,7 @@
 """Open Windows programs through the WinDoesNot App Bridge."""
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -41,7 +42,7 @@ def installer_error(text):
 
 def command_json(*args):
     try:
-        result = subprocess.run(args, capture_output=True, text=True, timeout=600)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=2200)
         # A refusal comes as JSON with a non-zero exit code ({"ok": false,
         # "error": ...}): read it too, so the reason reaches the window.
         if result.stdout.strip().startswith('{'):
@@ -118,6 +119,7 @@ CSS = b"""
 BADGES = {
     'native': ('good', 'Linux-App verfügbar', 'Linux app available'),
     'windows-mode': ('accent', 'Läuft im Windows-Modus', 'Runs in Windows mode'),
+    'portable': ('accent', 'Ohne Installation', 'No installation needed'),
     'setup': ('warn', 'Windows-Modus noch nicht eingerichtet', 'Windows mode not set up yet'),
     'unsupported': ('bad', 'Läuft hier nicht', "Doesn't run here"),
     'home': ('bad', 'Läuft hier nicht', "Doesn't run here"),
@@ -168,7 +170,10 @@ class Window(Adw.ApplicationWindow):
         self.add_controller(keys)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=220, vhomogeneous=False, interpolate_size=True)
-        self.set_content(self.stack)
+        # Without a clamp the one-line texts of the progress and done pages
+        # widened the window to 700 px (17.12.2026).
+        clamp = Adw.Clamp(maximum_size=440, tightening_threshold=440, child=self.stack)
+        self.set_content(clamp)
 
         # Checking: the decision takes a moment for a large installer.
         checking = self.page()
@@ -220,6 +225,8 @@ class Window(Adw.ApplicationWindow):
         done.append(self.done_title)
         self.done_text = self.label('', 'dim-label')
         done.append(self.done_text)
+        self.done_buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER, margin_top=6)
+        done.append(self.done_buttons)
         self.stack.add_named(done, 'done')
 
         if filename:
@@ -307,6 +314,56 @@ class Window(Adw.ApplicationWindow):
         self.stack.set_visible_child_name('done')
         GLib.timeout_add(2600, lambda: self.close() or False)
 
+    @staticmethod
+    def plan_text(answer):
+        """What happens on the main button, for Windows-mode programs."""
+        if (answer or {}).get('action') != 'windows-mode':
+            return ''
+        if answer.get('portable'):
+            return tr('Dieses Programm braucht keine Installation. Es wird im Windows-Modus abgelegt, '
+                      'startet sofort und steht danach bei deinen Apps.',
+                      "This program needs no installation. It is put into Windows mode, starts at once "
+                      "and is among your apps from then on.")
+        if answer.get('silent'):
+            return tr('Wird ohne weitere Fragen im Windows-Modus installiert und steht danach bei deinen Apps.',
+                      'Installs in Windows mode without further questions and is among your apps afterwards.')
+        return tr('Der Installer öffnet sich im Windows-Modus. Folge seinen Schritten, '
+                  'danach steht das Programm bei deinen Apps.',
+                  "The installer opens in Windows mode. Follow its steps; the program is among your apps afterwards.")
+
+    def show_installed(self, answer):
+        """Done without questions: say so, and offer to open the new app."""
+        self.done_title.set_text(tr(f'{self.heading.get_text()} ist bereit', f'{self.heading.get_text()} is ready')
+                                 if self.answer.get('portable') else
+                                 tr(f'{self.heading.get_text()} ist installiert', f'{self.heading.get_text()} is installed'))
+        if self.answer.get('portable'):
+            text = tr('Es ist schon offen und steht ab jetzt bei deinen Apps.', "It's open already and among your apps from now on.")
+        elif answer.get('restart'):
+            text = tr('Windows möchte einmal neu starten, damit alles fertig wird. Das passiert beim nächsten Herunterfahren.',
+                      'Windows would like to restart once to finish. That happens the next time it shuts down.')
+        elif answer.get('app'):
+            text = tr('Du findest es im Startmenü bei deinen Apps.', 'You find it in Start among your apps.')
+        else:
+            # A runtime or a component (Visual C++, .NET) has no app of its own.
+            text = tr('Die Installation ist abgeschlossen.', 'The installation is complete.')
+        self.done_text.set_text(text)
+        while child := self.done_buttons.get_first_child():
+            self.done_buttons.remove(child)
+        app_id = answer.get('app')
+        if app_id and not self.answer.get('portable'):
+            open_button = Gtk.Button(label=tr('Öffnen', 'Open'))
+            for name in ('pill', 'suggested-action', 'wdn-main'):
+                open_button.add_css_class(name)
+            open_button.connect('clicked', lambda *_: (subprocess.Popen(['windoesnot-winmode', 'launch', app_id]), self.close()))
+            self.done_buttons.append(open_button)
+        close_button = Gtk.Button(label=tr('Schließen', 'Close'))
+        close_button.add_css_class('flat' if app_id and not self.answer.get('portable') else 'pill')
+        close_button.add_css_class('wdn-second')
+        close_button.connect('clicked', lambda *_: self.close())
+        self.done_buttons.append(close_button)
+        self.stack.set_visible_child_name('done')
+        (self.done_buttons.get_first_child() or close_button).grab_focus()
+
     def stop_waiting(self, *_):
         self.waiting_for_setup = False
         self.stack.set_visible_child_name('decide')
@@ -328,14 +385,14 @@ class Window(Adw.ApplicationWindow):
         if not answer:
             self.description.set_text(tr('Die Datei konnte nicht geprüft werden.', 'The file could not be checked.'))
             return False
-        name = answer.get('name') or ''
+        name = re.sub(r'\s+-\s+v?\d[\d.]*$|\s*\((x64|x86|64-bit|32-bit|arm64)\)', '', answer.get('name') or '', flags=re.I).strip()
         self.heading.set_text(readable_name(self.filename) if not name or name == Path(self.filename).name else name)
         action = answer.get('action')
         if hasattr(self, 'stack'):
-            self.show_badge(action)
+            self.show_badge('portable' if action == 'windows-mode' and answer.get('portable') else action)
             self.show_hero(answer)
             self.update_file_line((answer.get('program') or {}).get('signer'))
-        self.description.set_text(reason_for(answer))
+        self.description.set_text(self.plan_text(answer) or reason_for(answer))
         alternative = answer.get('alternative') or {}
         store_id = alternative.get('storeId')
         if action == 'native':
@@ -353,7 +410,9 @@ class Window(Adw.ApplicationWindow):
         elif action == 'setup':
             self.add_button(tr('Windows-Modus einrichten', 'Set up Windows mode'), self.open_settings, True)
         elif action == 'windows-mode':
-            self.add_button(tr('Im Windows-Modus installieren', 'Install in Windows mode'), self.open_in_windows, True)
+            self.add_button(tr('Im Windows-Modus öffnen' if answer.get('portable') else 'Im Windows-Modus installieren',
+                               'Open in Windows mode' if answer.get('portable') else 'Install in Windows mode'),
+                            self.open_in_windows, True)
         elif action in ('home', 'cannot', 'unsupported') and store_id:
             self.add_button(tr('Im Store öffnen', 'Open in Store'), self.open_store)
         return False
@@ -405,17 +464,29 @@ class Window(Adw.ApplicationWindow):
         if self.busy:
             return
         self.busy = True
-        self.show_work(tr('Wird an Windows übergeben …', 'Handing over to Windows …'),
+        if self.answer.get('portable'):
+            title = tr('Wird eingerichtet …', 'Setting it up …')
+        elif self.answer.get('silent'):
+            title = tr('Wird installiert …', 'Installing …')
+        else:
+            title = tr('Wird an Windows übergeben …', 'Handing over to Windows …')
+        self.show_work(title, tr('Du musst nichts tun. Ist Windows aus, startet es zuerst, das dauert etwa eine halbe Minute.',
+                                 "Nothing to do for you. If Windows is off, it starts first; that takes about half a minute.")
+                       if self.answer.get('portable') or self.answer.get('silent') else
                        tr('Ist Windows aus, startet es jetzt, das dauert etwa eine halbe Minute.',
                           'If Windows is off, it starts now; that takes about half a minute.'))
         def worker():
-            answer = winmode('open-file', self.filename)
+            option = '--portable' if self.answer.get('portable') else '--silent' if self.answer.get('silent') else None
+            answer = winmode('open-file', option, self.filename) if option else winmode('open-file', self.filename)
             GLib.idle_add(self.windows_answered, answer)
         threading.Thread(target=worker, daemon=True).start()
 
     def windows_answered(self, answer):
         self.busy = False
-        if answer and answer.get('ok'):
+        if answer and answer.get('ok') and hasattr(self, 'stack') and (self.answer.get('silent') or self.answer.get('portable')) \
+                and not getattr(self, 'interactive_run', False):
+            self.show_installed(answer)
+        elif answer and answer.get('ok'):
             self.show_done(tr('Geschafft', 'Done'),
                            tr('Das Programm öffnet sich gleich in einem eigenen Fenster.', 'The program opens in its own window in a moment.'))
         else:
@@ -424,7 +495,22 @@ class Window(Adw.ApplicationWindow):
             error = (answer or {}).get('error')
             self.show_error(installer_error(str(error)) if error else tr('Der Windows-Modus hat nicht geantwortet. Starte den PC neu und versuche es erneut.',
                                                         "Windows mode didn't answer. Restart the PC, then try again."))
+            if answer and answer.get('interactive'):
+                while child := self.buttons.get_first_child():
+                    self.buttons.remove(child)
+                self.add_button(tr('Mit dem Installationsassistenten', 'With the setup wizard'), self.open_interactive, True)
         return False
+
+    def open_interactive(self, *_):
+        if self.busy:
+            return
+        self.busy = True
+        self.interactive_run = True
+        self.show_work(tr('Wird an Windows übergeben …', 'Handing over to Windows …'),
+                       tr('Der Installationsassistent öffnet sich gleich.', 'The setup wizard opens in a moment.'))
+        def worker():
+            GLib.idle_add(self.windows_answered, winmode('open-file', self.filename))
+        threading.Thread(target=worker, daemon=True).start()
 
 
 class App(Adw.Application):

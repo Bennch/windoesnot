@@ -50,10 +50,12 @@ class FakeWindow:
         self.work = (title, cancel)
     def show_done(self, title, text):
         self.done = title
+    plan_text = staticmethod(opener.Window.plan_text)
     open_store = opener.Window.open_store
     open_settings = opener.Window.open_settings
     open_web_app = opener.Window.open_web_app
     open_in_windows = opener.Window.open_in_windows
+    open_interactive = opener.Window.open_interactive
     windows_answered = opener.Window.windows_answered
     setup_checked = opener.Window.setup_checked
     check_setup = opener.Window.check_setup
@@ -102,6 +104,24 @@ class OpenerTest(unittest.TestCase):
         window.windows_answered({'ok': True})
         # Success shows a tick, then the window closes on its own.
         self.assertTrue(window.done)
+
+    def test_silent_portable_and_interactive_calls(self):
+        for flags, option in (({'silent': True}, '--silent'), ({'portable': True}, '--portable')):
+            window = FakeWindow()
+            window.answer = flags
+            with mock.patch.object(opener.threading, 'Thread') as thread, mock.patch.object(opener, 'winmode') as winmode, \
+                    mock.patch.object(opener.GLib, 'idle_add'):
+                window.open_in_windows()
+                thread.call_args.kwargs['target']()
+            winmode.assert_called_once_with('open-file', option, window.filename)
+            window.busy = False
+            window.windows_answered({'ok': False, 'error': 'failed', 'interactive': True})
+            self.assertIn('open_interactive', [x[1] for x in window.calls])
+            with mock.patch.object(opener.threading, 'Thread') as thread, mock.patch.object(opener, 'winmode') as winmode, \
+                    mock.patch.object(opener.GLib, 'idle_add'):
+                window.open_interactive()
+                thread.call_args.kwargs['target']()
+            winmode.assert_called_once_with('open-file', window.filename)
 
     def test_known_installer_errors_are_translated_only_in_german(self):
         error = "The installer couldn't be copied. Check there's space on this PC."

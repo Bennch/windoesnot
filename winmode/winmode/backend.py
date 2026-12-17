@@ -6,9 +6,10 @@ in the GPLv3 Wild OS port. No command silently accepts Windows licence terms.
 
 import json
 import os
+import locale
 from pathlib import Path
 
-from . import cli, config, launchers, paths
+from . import catalog, cli, config, launchers, paths
 
 
 class BackendError(Exception):
@@ -95,6 +96,34 @@ def run(argv, versions, enabled, host_facts):
     if not argv:
         raise BackendError("missing_command")
     command, args = argv[0], argv[1:]
+    if command == "catalog" and not args:
+        rows = [dict(row, installed=False) for row in catalog.load()]
+        try:
+            wake = json.loads(_call("host", "Wake", timeout=180))
+            if not wake.get("ok"):
+                return {"ok": True, "apps": rows, "status_available": False}
+            state = json.loads(_call("host", "CatalogStatus", timeout=120))
+            installed = set(state.get("installed") or [])
+            for row in rows:
+                row["installed"] = row["id"] in installed
+            return {"ok": True, "apps": rows, "status_available": bool(state.get("ok"))}
+        except (BackendError, ValueError):
+            return {"ok": True, "apps": rows, "status_available": False}
+    if command in ("install-catalog", "uninstall-catalog") and len(args) == 1:
+        if catalog.get(args[0]) is None:
+            raise BackendError("unknown_catalog_app")
+        wake = json.loads(_call("host", "Wake", timeout=180))
+        if not wake.get("ok"):
+            return {"ok": False, "error": wake.get("message") or wake.get("error")}
+        language = (locale.getlocale()[0] or "").replace("_", "-")
+        action = "install" if command == "install-catalog" else "uninstall"
+        result = json.loads(_call("host", "CatalogAction", (args[0], action, language), "(sss)", timeout=5600))
+        if result.get("ok"):
+            try:
+                _call("agent", "RefreshApps", timeout=180)
+            except BackendError:
+                pass
+        return result
     if command == "status" and not args:
         return status(enabled, host_facts)
     if command == "versions" and not args:
@@ -139,13 +168,19 @@ def run(argv, versions, enabled, host_facts):
         out = _result("agent", "Launch", (args[0], files), "(sas)")
         out["launched"] = args[0]
         return out
-    if command == "open-file" and len(args) == 1:
-        path = Path(args[0]).expanduser().resolve()
+    if command == "open-file" and len(args) in (1, 2):
+        mode = args[0] if len(args) == 2 else None
+        if mode not in (None, "--silent", "--portable"):
+            raise BackendError("invalid_mode")
+        path = Path(args[-1]).expanduser().resolve()
         if path.suffix.lower() not in (".exe", ".msi", ".msix", ".appx", ".msixbundle", ".appxbundle"):
             raise BackendError("not_a_windows_program")
         if not path.is_file():
             raise BackendError("file_not_found")
-        out = _result("agent", "RunInstaller", (str(path),), "(s)")
+        if mode:
+            out = json.loads(_call("agent", "RunFile", (str(path), mode[2:]), "(ss)", timeout=2200))
+        else:
+            out = _result("agent", "RunInstaller", (str(path),), "(s)")
         out["file"] = str(path)
         return out
     if command == "set" and len(args) == 2:

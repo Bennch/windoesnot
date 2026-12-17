@@ -15,7 +15,9 @@ namespace WinDoesNot.Guest
     static class Apps
     {
         static readonly Regex skip = new Regex(
-            "uninstall|setup|readme|help|documentation|license|licence|website|support|release notes|administrative tools|windows tools|" +
+            // "setup" only as a whole name or its last word ("Office Setup"):
+            // as any part it hid "Inno Setup Compiler" (17.12.2026).
+            "uninstall|^setup$|\\ssetup$|readme|help|documentation|license|licence|website|support|release notes|administrative tools|windows tools|" +
             "accessibility|system tools|database compare|spreadsheet compare|telemetry|language preferences|office tools",
             RegexOptions.IgnoreCase);
 

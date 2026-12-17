@@ -53,6 +53,9 @@ def decision(path):
     entry = compat.lookup(info, compat.load_db())
     out = compat.decide(info, entry, host_facts())
     out["program"] = info
+    out["installer"] = info["installer"]
+    out["portable"] = info["portable"]
+    out["silent"] = info["installer"] in ("msi", "msix", "inno", "nsis", "burn", "installshield", "squirrel", "advanced")
     return out
 
 
