@@ -185,7 +185,8 @@ class Nearby(unittest.TestCase):
 
         with (patch.object(m.socket, 'if_nameindex', return_value=[(1, name) for name in addresses]),
               patch.object(m.socket, 'socket', return_value=probe),
-              patch.object(m.fcntl, 'ioctl', side_effect=ioctl)):
+              patch.object(m.fcntl, 'ioctl', side_effect=ioctl),
+              patch.object(m, 'default_route_address', return_value=None)):
             self.assertEqual(m.local_ipv4_addresses(), ['10.0.0.2', '192.168.77.10'])
 
     def test_https_pins_the_discovered_certificate(self):

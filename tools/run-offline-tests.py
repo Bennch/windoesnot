@@ -24,11 +24,24 @@ SKIP = {
     'tools/test-live-preferences.py': 'requires a running live desktop session in the disposable VM',
 }
 
+# These inputs are separate, ignored repositories or build output. A local
+# checkout can contain them, but the GitHub checkout never does.
+CI_SKIP = {
+    'tests/test-aur-updater.py': 'requires the built Store CLI from the ignored store/ repository',
+    'tests/test-calamares-language.py': 'requires the ignored upstream/cachyos-calamares checkout',
+    'tests/test-controller-package.py': 'requires the ignored controller/ checkout and its Git history',
+    'tests/test-iso-languages.py': 'requires the ignored upstream/cachyos-live-iso checkout',
+    'tests/test-user-dirs.py': 'requires CachyOS xdg-user-dirs locale defaults; the official Arch package generates English folders for de_DE',
+    'tests/test-website-apps-in-catalog.py': 'requires the ignored website/ repository',
+}
+
 
 def requirement(path: str) -> str | None:
     """Return an explicit skip reason for fixtures/binaries unavailable locally."""
     if path in SKIP:
         return SKIP[path]
+    if os.environ.get('GITHUB_ACTIONS') == 'true' and path in CI_SKIP:
+        return CI_SKIP[path]
     if path.endswith('.cpp'):
         if os.environ.get('WINDOESNOT_SKIP_CPP_TESTS') == '1':
             return 'C++ compilation disabled by WINDOESNOT_SKIP_CPP_TESTS'
@@ -94,6 +107,9 @@ def run_cpp(path: Path, env: dict[str, str], timeout: int) -> subprocess.Complet
 
 def main() -> int:
     env = os.environ.copy()
+    qt_bin = Path('/usr/lib/qt6/bin')
+    if qt_bin.is_dir():
+        env['PATH'] = f"{qt_bin}:{env.get('PATH', '')}"
     env.update({
         'QT_QPA_PLATFORM': 'offscreen',
         'QT_QUICK_BACKEND': 'software',

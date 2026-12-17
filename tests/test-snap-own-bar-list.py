@@ -17,6 +17,9 @@ is_pattern = lambda name: any(c in name for c in '\\.+*?[')
 lua_patterns = {c for c in lua_classes if is_pattern(c)}
 lua_classes = lua_classes - lua_patterns
 qml_patterns = set(re.search(r'ownBarPatterns:\s*\[([^\]]*)\]', qml).group(1).replace('"', '').replace(' ', '').split(','))
+# A plain class can also sit in the regex list; an exact expression matches it.
+qml_list |= {name for name in qml_patterns if not is_pattern(name)}
+qml_patterns = {name for name in qml_patterns if is_pattern(name)}
 assert qml_list == lua_classes, (sorted(qml_list), sorted(lua_classes))
 assert qml_patterns == lua_patterns, (sorted(qml_patterns), sorted(lua_patterns))
 print('PASS: snap manager own-bar list matches the hyprbars:no_bar rules (%s)' % ', '.join(sorted(lua_classes)))
