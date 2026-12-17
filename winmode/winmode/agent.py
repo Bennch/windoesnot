@@ -292,6 +292,8 @@ class Agent:
         # windows have all closed, Windows' Start menu is read again so the
         # new app gets its Start entry.
         self.installers = {}
+        self.installer_copies = {}
+        self.installer_cleanup_pending = True
         # An installer was run since the Start menu was last read. Some hand
         # over to a second program and close, so their own windows never
         # show; the menu is then read once every Windows app has closed.
@@ -496,6 +498,16 @@ class Agent:
     def refresh_host(self, then=None):
         def got(st):
             if isinstance(st, dict) and "state" in st:
+                # After a stopped Windows, no installer can still need its
+                # staged file. This also clears leftovers from an agent crash.
+                vm = st.get("vm")
+                old_vm = self.host.get("vm")
+                if vm in ("shut off", "") and not self.installer_copies and (self.installer_cleanup_pending or old_vm != vm):
+                    try:
+                        paths.clear_installer_folder(config.user_data_dir())
+                        self.installer_cleanup_pending = False
+                    except OSError as e:
+                        log("installer cleanup:", e)
                 was = (self.host.get("setup") or {}).get("running")
                 self.host = st
                 if was and not (st.get("setup") or {}).get("running") and st.get("state") != "NotInstalled":
@@ -544,6 +556,11 @@ class Agent:
                 self.installers[stem] = True
             elif seen:
                 del self.installers[stem]
+                for copy in self.installer_copies.pop(stem, []):
+                    try:
+                        os.unlink(copy)
+                    except OSError as e:
+                        log("installer copy:", e)
                 GLib.timeout_add_seconds(5, lambda: (self.m_refresh(None), False)[1])
         if self.installed_since_refresh and not any(self.app_for(w) != "" for w in ws):
             self.installed_since_refresh = False
@@ -1047,8 +1064,6 @@ class Agent:
         attempt()
 
     def drive_folder(self):
-        if not self.shared_folders():
-            return None
         try:
             return paths.drive_folder(self.shared_folders(), config.user_data_dir())
         except OSError as e:
@@ -1495,35 +1510,43 @@ class Agent:
 
     def m_run_installer(self, sender, host_path, defer):
         """App Bridge and wild-run hand Windows installers here: the file is
-        copied into the shared Downloads folder unless Windows can already
-        see it, then run in Windows mode."""
+        staged in the internal RDP drive unless Windows can already see it."""
         if not os.path.isfile(host_path):
             return "That file isn't there any more."
-        guest, mapping = self.guest_paths([host_path])
+        guest, _ = self.guest_paths([host_path])
+        copy = None
         if guest[0] is None:
-            downloads = mapping.get("Downloads")
-            if not downloads:
-                return "Windows mode can't see your Downloads folder. Check the shared folders in Settings."
             try:
-                copy = paths.copy_into(host_path, downloads)
+                copy = paths.copy_into(host_path, paths.installer_folder(config.user_data_dir()))
             except OSError:
-                return "The installer couldn't be copied to Downloads. Check there's space on this PC."
-            guest = [paths.to_guest(copy, mapping, self.host.get("drive", "Z"))]
+                return "The installer couldn't be copied. Check there's space on this PC."
+            guest = [f"{self.host.get('drive', 'Z')}:\\Installer\\{os.path.basename(copy)}"]
         name = os.path.basename(host_path)
         is_appx = name.lower().endswith((".msix", ".appx", ".msixbundle", ".appxbundle"))
-        self.installers["msiexec" if name.lower().endswith(".msi") else "powershell" if is_appx else launchers.exe_stem(name)] = False
+        stem = "msiexec" if name.lower().endswith(".msi") else "powershell" if is_appx else launchers.exe_stem(name)
+        self.installers[stem] = False
+        if copy:
+            self.installer_copies.setdefault(stem, []).append(copy)
         self.installed_since_refresh = True
+        def launched(message):
+            if message and copy:
+                self.installer_copies[stem].remove(copy)
+                try:
+                    os.unlink(copy)
+                except OSError as e:
+                    log("installer copy:", e)
+            defer.done(message)
         if name.lower().endswith(".msi"):
-            self.launch(r"C:\Windows\System32\msiexec.exe", ["/i", guest[0]], name, "installer", defer.done)
+            self.launch(r"C:\Windows\System32\msiexec.exe", ["/i", guest[0]], name, "installer", launched)
         elif is_appx:
             # PowerShell installs AppX/MSIX packages; quote apostrophes for its
             # single-quoted string syntax. The path was mapped into the guest.
             quoted = guest[0].replace("'", "''")
             self.launch(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
                         ["-NoProfile", "-Command", f"Add-AppxPackage -Path '{quoted}'"],
-                        name, "installer", defer.done)
+                        name, "installer", launched)
         else:
-            self.launch(guest[0], [], name, "installer", defer.done)
+            self.launch(guest[0], [], name, "installer", launched)
         return defer
 
     def m_outside(self, sender, files):

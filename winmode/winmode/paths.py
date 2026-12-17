@@ -60,7 +60,7 @@ def copy_into(host_path, folder):
     stem, ext = os.path.splitext(base)
     target = os.path.join(folder, base)
     n = 2
-    while os.path.exists(target):
+    while os.path.lexists(target):
         target = os.path.join(folder, f"{stem} ({n}){ext}")
         n += 1
     shutil.copy2(host_path, target)
@@ -84,6 +84,9 @@ def drive_folder(folders, data_dir, home=None, config_home=None):
     running as root."""
     root = os.path.join(data_dir, "drive")
     os.makedirs(root, mode=0o700, exist_ok=True)
+    # This is the actual share root of the current RDP connection. Keep an
+    # internal staging folder even when the person shares no personal folders.
+    installer_folder(data_dir)
     mapping = folder_map(folders, None, home, config_home)
     for name in os.listdir(root):
         if name not in mapping and os.path.islink(os.path.join(root, name)):
@@ -97,6 +100,25 @@ def drive_folder(folders, data_dir, home=None, config_home=None):
             os.unlink(link)
         os.symlink(target, link)
     return root
+
+
+def installer_folder(data_dir):
+    root = os.path.join(data_dir, "drive")
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    folder = os.path.join(root, "Installer")
+    if os.path.islink(folder):
+        raise OSError("Installer staging folder must not be a symlink")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    return folder
+
+
+def clear_installer_folder(data_dir):
+    """Remove only staged files, never a person's shared folders."""
+    folder = installer_folder(data_dir)
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path) or os.path.islink(path):
+            os.unlink(path)
 
 
 # What Windows keeps in folders it can see (its recycle bin on a redirected

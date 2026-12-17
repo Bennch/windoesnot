@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from unittest import mock
 
 from winmode import compat, config, firewall, ovmf, guestlink, launchers, lifecycle, paths, rdp, theme
 
@@ -822,7 +823,7 @@ class SharedFolders(unittest.TestCase):
             a, drive = self.agent(home)
             self.assertEqual(a.m_set_option(None, "folders", "Videos,Documents,Music", None), "")
             self.assertEqual(a.shared_folders(), ["Documents", "Music", "Videos"])
-            self.assertEqual(sorted(os.listdir(drive)), ["Documents", "Music", "Videos"])
+            self.assertEqual(sorted(os.listdir(drive)), ["Documents", "Installer", "Music", "Videos"])
             self.assertEqual(json.loads(read(self.cfg))["folders"], ["Documents", "Music", "Videos"])
 
     def test_sharing_nothing_is_a_choice(self):
@@ -830,7 +831,7 @@ class SharedFolders(unittest.TestCase):
             a, drive = self.agent(home)
             self.assertEqual(a.m_set_option(None, "folders", "", None), "")
             self.assertEqual(a.shared_folders(), [])
-            self.assertEqual(os.listdir(drive), [])
+            self.assertEqual(os.listdir(drive), ["Installer"])
 
     def test_only_the_offered_folders(self):
         with tempfile.TemporaryDirectory() as home:
@@ -838,6 +839,96 @@ class SharedFolders(unittest.TestCase):
             self.assertNotEqual(a.m_set_option(None, "folders", "Documents,../..", None), "")
             self.assertNotIn("folders", a.options)
 
+
+class InstallerShare(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.data = self.tmp.name
+        self.home = os.path.join(self.data, "home")
+        os.makedirs(self.home)
+        self.source = os.path.join(self.home, "Werkzeug.msi")
+        with open(self.source, "wb") as f:
+            f.write(b"installer fixture")
+        from winmode import agent, config
+        self.a = agent.Agent.__new__(agent.Agent)
+        self.a.host = {"share_root": "/var/lib/windoesnot/winmode/share", "drive": "Z", "folders": []}
+        self.a.options = {"folders": []}
+        self.a.installers = {}
+        self.a.installer_copies = {}
+        self.a.installed_since_refresh = False
+        self.a.launched = []
+        self.a.launch = lambda path, args, name, app, done: (self.a.launched.append((path, args)), done(""))
+        self.patch_data = mock.patch.object(config, "user_data_dir", return_value=self.data)
+        self.patch_data.start()
+        self.addCleanup(self.patch_data.stop)
+
+    def test_installer_reaches_windows_without_shared_downloads(self):
+        d = Defer()
+        self.assertIs(self.a.m_run_installer(None, self.source, d), d)
+        self.assertEqual(d.out, [""])
+        self.assertEqual(self.a.launched, [(r"C:\Windows\System32\msiexec.exe", ["/i", r"Z:\Installer\Werkzeug.msi"])])
+        with open(os.path.join(self.data, "drive", "Installer", "Werkzeug.msi"), "rb") as f:
+            self.assertEqual(f.read(), b"installer fixture")
+        self.assertEqual(paths.drive_folder([], self.data), os.path.join(self.data, "drive"))
+        self.assertEqual(os.listdir(os.path.join(self.data, "drive")), ["Installer"])
+
+    def test_copy_is_removed_after_installer_window_closes(self):
+        from winmode import agent
+        self.a.m_run_installer(None, self.source, Defer())
+        copy = self.a.installer_copies["msiexec"][0]
+        self.a.tagger = None
+        self.a.starting = None
+        self.a.app_for = lambda w: "installer"
+        self.a.window_appeared = lambda *args: None
+        self.a.reopen_if_needed = lambda: None
+        self.a.m_refresh = lambda sender: None
+        with mock.patch.object(agent.GLib, "timeout_add_seconds"):
+            self.a.set_windows([{"image": "msiexec.exe", "hwnd": 1}])
+            self.a.set_windows([])
+        self.assertFalse(os.path.exists(copy))
+        self.assertEqual(self.a.installer_copies, {})
+
+    def test_stale_copy_is_removed_after_stopped_windows(self):
+        folder = paths.installer_folder(self.data)
+        stale = os.path.join(folder, "old.exe")
+        with open(stale, "wb") as f:
+            f.write(b"old")
+        self.a.installer_cleanup_pending = True
+        self.a.call_json = lambda method, done=None, **kw: done({"state": "Stopped", "vm": "shut off"})
+        self.a.set_windows = lambda ws: None
+        self.a.end_connection_if_gone = lambda st: None
+        self.a.changed = lambda: None
+        self.a.refresh_host()
+        self.assertFalse(os.path.exists(stale))
+
+    def test_visible_installer_stays_in_shared_folder(self):
+        shared = os.path.join(self.home, "Downloads")
+        os.makedirs(shared)
+        source = os.path.join(shared, "Setup.exe")
+        with open(source, "wb") as f:
+            f.write(b"fixture")
+        self.a.options["folders"] = ["Downloads"]
+        with mock.patch.object(paths, "user_dirs", return_value={"Downloads": shared}):
+            self.a.m_run_installer(None, source, Defer())
+        self.assertEqual(self.a.launched[0][0], r"Z:\Downloads\Setup.exe")
+        self.assertEqual(self.a.installer_copies, {})
+
+    def test_msix_uses_staged_path_in_powershell(self):
+        source = os.path.join(self.home, "App.msix")
+        with open(source, "wb") as f:
+            f.write(b"fixture")
+        self.a.m_run_installer(None, source, Defer())
+        path, args = self.a.launched[0]
+        self.assertTrue(path.endswith(r"\powershell.exe"))
+        self.assertIn(r"Z:\Installer\App.msix", args[-1])
+
+    def test_failed_launch_removes_its_copy(self):
+        self.a.launch = lambda path, args, name, app, done: done("failed")
+        d = Defer()
+        self.a.m_run_installer(None, self.source, d)
+        self.assertEqual(d.out, ["failed"])
+        self.assertEqual(os.listdir(paths.installer_folder(self.data)), [])
 
 class WindowsAppProblems(unittest.TestCase):
     """Windows' records of hung and crashed apps reach the log (issue 93)."""

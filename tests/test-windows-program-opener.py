@@ -103,6 +103,14 @@ class OpenerTest(unittest.TestCase):
         # Success shows a tick, then the window closes on its own.
         self.assertTrue(window.done)
 
+    def test_known_installer_errors_are_translated_only_in_german(self):
+        error = "The installer couldn't be copied. Check there's space on this PC."
+        with mock.patch.object(opener, 'GERMAN', True):
+            self.assertIn('Speicherplatz', opener.installer_error(error))
+            self.assertEqual(opener.installer_error('unexpected'), 'unexpected')
+        with mock.patch.object(opener, 'GERMAN', False):
+            self.assertEqual(opener.installer_error(error), error)
+
     def test_reasons_and_no_windows_action(self):
         for action in ('unsupported', 'home', 'cannot', 'not-windows'):
             with self.subTest(action=action):

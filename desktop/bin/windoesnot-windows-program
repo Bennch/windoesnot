@@ -20,6 +20,25 @@ def tr(de, en):
     return de if GERMAN else en
 
 
+INSTALLER_ERRORS_DE = {
+    "That file isn't there any more.": "Die Datei ist nicht mehr vorhanden.",
+    "The installer couldn't be copied. Check there's space on this PC.":
+        "Das Installationsprogramm konnte nicht kopiert werden. Prüfe, ob auf diesem PC genug Speicherplatz frei ist.",
+    "That Windows app didn't open. Try again.": "Die Windows-App konnte nicht geöffnet werden. Versuche es erneut.",
+    "Windows mode couldn't start. Try again, or restart the PC.":
+        "Der Windows-Modus konnte nicht gestartet werden. Versuche es erneut oder starte den PC neu.",
+    "Windows mode is still being set up. Windows apps open once it's finished.":
+        "Der Windows-Modus wird noch eingerichtet. Danach können Windows-Apps geöffnet werden.",
+    "Windows mode is being removed.": "Der Windows-Modus wird gerade entfernt.",
+    "Windows is open for activation. Finish in the Windows desktop, or press Cancel in Settings, then try again.":
+        "Windows ist zur Aktivierung geöffnet. Schließe sie auf dem Windows-Desktop ab oder wähle in den Einstellungen „Abbrechen“ und versuche es erneut.",
+}
+
+
+def installer_error(text):
+    return INSTALLER_ERRORS_DE.get(text, text) if GERMAN else text
+
+
 def command_json(*args):
     try:
         result = subprocess.run(args, capture_output=True, text=True, timeout=600)
@@ -403,7 +422,7 @@ class Window(Adw.ApplicationWindow):
             if hasattr(self, 'stack'):
                 self.stack.set_visible_child_name('decide')
             error = (answer or {}).get('error')
-            self.show_error(str(error) if error else tr('Der Windows-Modus hat nicht geantwortet. Starte den PC neu und versuche es erneut.',
+            self.show_error(installer_error(str(error)) if error else tr('Der Windows-Modus hat nicht geantwortet. Starte den PC neu und versuche es erneut.',
                                                         "Windows mode didn't answer. Restart the PC, then try again."))
         return False
 
