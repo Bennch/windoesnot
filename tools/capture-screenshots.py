@@ -55,6 +55,8 @@ SCENES = [
     {"id": "volume-popup", "label": "Volume popup", "kind": "volume"},
     {"id": "network-popup", "label": "Network popup", "kind": "ipc", "handler": "network"},
     {"id": "task-manager", "label": "Task manager", "kind": "launch", "command": ["windoesnot-taskmanager"]},
+    {"id": "winmode-panel", "label": "Windows mode widget", "kind": "panel", "handler": "winmode"},
+    {"id": "controller-panel", "label": "Controller widget", "kind": "panel", "handler": "controller"},
     {"id": "controller", "label": "Controller app", "kind": "launch", "command": ["windoesnot-controller"]},
     {"id": "move", "label": "Umzug (move to WinDoesNot)", "kind": "launch", "command": ["windoesnot-move"]},
     {"id": "settings-winmode", "label": "Settings / Windows mode", "kind": "settings", "category": "winmode"},
