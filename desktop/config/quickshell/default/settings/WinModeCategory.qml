@@ -174,6 +174,18 @@ Column {
                         font.pixelSize: UiI.UiScale.px(12); font.bold: true; color: "#e5484d"
                     }
                 }
+                // The licence confirmation right above the button it unlocks
+                // (Benni, 17.12.2026: otherwise it is unclear why Set up is grey).
+                Column {
+                    visible: page.state === "not_setup"
+                    width: parent.width; spacing: 6; topPadding: 8
+                    Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+                    Row {
+                        spacing: 12
+                        Toggle { anchors.verticalCenter: parent.verticalCenter; scale: 0.8; on: page.termsOk; onToggled: page.termsOk = !page.termsOk }
+                        Text { anchors.verticalCenter: parent.verticalCenter; width: parent.parent.width - 70; text: page.tr("terms"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor }
+                    }
+                }
                 Flow {
                     width: parent.width; spacing: 8; topPadding: 8
                     Tools.SystemToolsButton { visible: page.state === "not_setup"; settingsMenu: page.settingsMenu; primary: true; enabled: page.chosen !== "" && page.st.kvm !== false && page.termsOk
@@ -200,12 +212,6 @@ Column {
         visible: page.state === "not_setup"
         width: parent.width; spacing: 10
         Heading { text: page.tr("versions.title") }
-        Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
-        Row {
-            spacing: 12
-            Toggle { anchors.verticalCenter: parent.verticalCenter; scale: 0.8; on: page.termsOk; onToggled: page.termsOk = !page.termsOk }
-            Text { anchors.verticalCenter: parent.verticalCenter; width: page.width - 90; text: page.tr("terms"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor }
-        }
         Row {
             spacing: 12
             Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: page.tr("iso.choose"); onClicked: { page.settingsMenu.fileDialogOpen = true; isoPick.open() } }
