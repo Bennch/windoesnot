@@ -59,6 +59,15 @@ class Contract(unittest.TestCase):
         with self.assertRaisesRegex(backend.BackendError, "bad_folder"):
             self.run_backend("set", "folders", "Home")
 
+    def test_windows_package_types_reach_installer(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for suffix in (".exe", ".msi", ".appx", ".msix", ".appxbundle", ".msixbundle"):
+                path = Path(temp) / ("setup" + suffix)
+                path.write_bytes(b"fixture")
+                with mock.patch.object(backend, "_call", return_value="") as call:
+                    self.assertTrue(self.run_backend("open-file", str(path))["ok"])
+                self.assertEqual(call.call_args.args[:3], ("agent", "RunInstaller", (str(path),)))
+
     def test_hidden_launcher_survives_refresh(self):
         with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, {"XDG_DATA_HOME": temp, "XDG_CONFIG_HOME": temp}):
             app = {"name": "Word", "target": r"C:\\WINWORD.EXE"}

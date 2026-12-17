@@ -170,7 +170,7 @@ def main(argv):
         need_ready(data); data.update(state='running', open_windows=data['open_windows'] + 1); save(data); out = {'ok': True, 'launched': args[0]}
     elif cmd == 'open-file' and args:
         need_ready(data)
-        if Path(args[0]).suffix.lower() not in ('.exe', '.msi'):
+        if Path(args[0]).suffix.lower() not in ('.exe', '.msi', '.msix', '.appx', '.msixbundle', '.appxbundle'):
             raise SystemExit(json.dumps({'ok': False, 'error': 'not_a_windows_program'}))
         data['state'] = 'running'
         if args[0] not in data['installed']:

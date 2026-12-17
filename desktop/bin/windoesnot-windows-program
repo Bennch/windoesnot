@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""A safe starting point for opening Windows programs."""
+# Port from Wild OS 36397e8 (GPLv3); App Bridge flow adapted for GTK4/Adw.
+"""Open Windows programs through the WinDoesNot App Bridge."""
+import json
 import os
 import subprocess
 import sys
 import threading
 from pathlib import Path
-from urllib.parse import quote
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -13,125 +14,256 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gio, GLib, Gtk
 
 GERMAN = (os.environ.get('LANGUAGE') or os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or '').startswith('de')
-def tr(de, en): return de if GERMAN else en
+
+
+def tr(de, en):
+    return de if GERMAN else en
+
+
+def command_json(*args):
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, timeout=600)
+        if result.returncode == 0:
+            return json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
+
 
 def winmode(*args):
-    """JSON answer of `windoesnot-winmode`, or None when it is missing or the feature is not enabled."""
-    try:
-        out = subprocess.run(['windoesnot-winmode', *args], capture_output=True, text=True, timeout=20).stdout
-        import json
-        return json.loads(out)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+    return command_json('windoesnot-winmode', *args)
 
-def winmode_ready():
-    status = winmode('status')
-    return bool(status and status.get('enabled') and status.get('state') not in (None, 'not_setup', 'setting_up'))
+
+def decision(filename):
+    return command_json('windoesnot-run', '--json', filename)
+
+
+def reason_for(answer):
+    action = answer.get('action')
+    if action == 'unsupported':
+        if GERMAN:
+            reasons = {
+                'riot-client': 'Riot-Spiele verwenden einen Anti-Cheat-Schutz, der im Windows-Modus nicht läuft.',
+                'anti-cheat': 'Anti-Cheat-Software läuft im Windows-Modus nicht. Spiele, die sie benötigen, können hier nicht gestartet werden.',
+                'nvidia-drivers': 'Windows-Treiber funktionieren hier nicht. WinDoesNot enthält bereits Treiber für die Grafikkarte.',
+                'drivers': 'Windows-Treiber funktionieren hier nicht. WinDoesNot enthält bereits Treiber für die meiste Hardware.',
+            }
+            if answer.get('entry') in reasons:
+                return reasons[answer['entry']]
+        return answer.get('reason') or tr('Dieses Programm läuft im Windows-Modus nicht.', 'This program cannot run in Windows mode.')
+    if action == 'home':
+        return tr('Dieser PC hat Windows Home. Windows-Apps können damit im Windows-Modus noch nicht ausgeführt werden. Ein Upgrade auf Windows Pro oder eine native App kann helfen.',
+                  'This PC has Windows Home, which cannot run Windows apps in Windows mode yet. Upgrading to Windows Pro or using a native app may help.')
+    if action == 'cannot':
+        return tr('Der Windows-Modus benötigt mindestens 6 GB Arbeitsspeicher.', 'Windows mode needs at least 6 GB of memory.')
+    if action == 'not-windows':
+        return tr('Diese Datei ist kein Windows-Programm oder sie ist beschädigt. Prüfe, woher sie stammt, und lade sie erneut herunter.',
+                  "This file isn't a Windows program, or it's damaged. Check where it came from and download it again.")
+    if action == 'setup':
+        return tr('Dies ist eine Windows-App. Richte zuerst den Windows-Modus ein.',
+                  'This is a Windows app. Set up Windows mode first.')
+    if action == 'windows-mode':
+        return tr('Diese Windows-App wird im Windows-Modus installiert und öffnet sich anschließend in einem eigenen Fenster.',
+                  'This Windows app installs in Windows mode, then opens in its own window.')
+    alternative = answer.get('alternative') or {}
+    if GERMAN and action == 'native':
+        name = answer.get('name') or tr('Diese App', 'This app')
+        if answer.get('calls'):
+            return f'{name} funktioniert als native App am besten. Anrufe, Bildschirmfreigabe und Benachrichtigungen funktionieren direkt.'
+        if alternative.get('storeId'):
+            return f'Für {name} gibt es eine native App im Store.'
+        if alternative.get('webApp'):
+            return f'{name} kann als Web-App geöffnet werden.'
+        return f'{name} ist in WinDoesNot bereits verfügbar.'
+    return alternative.get('text') or tr('Für diese App gibt es eine native Möglichkeit.', 'A native option is available for this app.')
+
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app, filename):
-        super().__init__(application=app, title=tr('Windows-Programm öffnen', 'Open Windows program'), default_width=540, default_height=440)
+        super().__init__(application=app, title=tr('Windows-Programm öffnen', 'Open Windows program'), default_width=500)
         self.filename = filename
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=20, margin_bottom=20, margin_start=20, margin_end=20)
+        self.answer = {}
+        self.waiting_for_setup = False
+        self.busy = False
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=24, margin_bottom=24, margin_start=24, margin_end=24)
         self.set_content(box)
-        heading = Gtk.Label(label=tr('Windows-Programme unter Linux', 'Windows programs on Linux'), xalign=0)
-        heading.add_css_class('title-2'); box.append(heading)
-        label = Gtk.Label(label=tr('Windows-Programme laufen unter Linux nicht immer. Bottles kann manche Programme in einer eigenen Umgebung starten. Eine Garantie gibt es nicht.', 'Windows programs do not always work on Linux. Bottles can run some programs in a separate environment. There is no guarantee.'), xalign=0, wrap=True)
-        box.append(label)
+        icon = Gtk.Image.new_from_icon_name('windoesnot-windows-app')
+        icon.set_pixel_size(64)
+        box.append(icon)
+        self.heading = Gtk.Label(xalign=0, wrap=True)
+        self.heading.add_css_class('title-2')
+        box.append(self.heading)
+        self.description = Gtk.Label(xalign=0, wrap=True)
+        box.append(self.description)
+        self.status = Gtk.Label(xalign=0, wrap=True)
+        self.status.add_css_class('dim-label')
+        box.append(self.status)
+        self.buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.append(self.buttons)
+        self.heading.set_text(Path(filename).name if filename else tr('Windows-Programm', 'Windows program'))
+        self.description.set_text(tr('Programm wird geprüft …', 'Checking program …'))
         if filename:
-            label = Gtk.Label(label=tr('Ausgewählte Datei: ', 'Selected file: ') + Path(filename).name, xalign=0, wrap=True); box.append(label)
-        self.status = Gtk.Label(xalign=0, wrap=True); box.append(self.status)
-        if filename and winmode_ready():
-            button = Gtk.Button(label=tr('In Windows öffnen (Windows-Modus)', 'Open in Windows (Windows mode)')); button.add_css_class('suggested-action')
-            button.connect('clicked', self.open_in_windows); box.append(button)
-        for text, callback in [(tr('Bottles installieren / öffnen', 'Install / open Bottles'), self.bottles), (tr('ProtonDB durchsuchen', 'Search ProtonDB'), lambda *_: self.search('https://www.protondb.com/search?q=')), (tr('WineHQ AppDB durchsuchen', 'Search WineHQ AppDB'), lambda *_: self.search('https://appdb.winehq.org/objectManager.php?sClass=application&sTitle=')), (tr('Linux-Alternative im Store suchen', 'Find a Linux alternative in the Store'), self.store)]:
-            button = Gtk.Button(label=text); button.connect('clicked', callback); box.append(button)
-
-    def open_in_windows(self, *_):
-        answer = winmode('open-file', self.filename)
-        if answer and answer.get('ok'):
-            self.close()
+            self.load_decision()
         else:
-            self.status.set_text(tr('Das Programm konnte nicht in Windows geöffnet werden.', 'The program could not be opened in Windows.'))
+            self.description.set_text(tr('Wähle eine Windows-Datei zum Öffnen.', 'Choose a Windows file to open.'))
 
-    def search(self, base):
-        term = Path(self.filename).stem if self.filename else ''
-        Gio.AppInfo.launch_default_for_uri(base + quote(term), None)
+    def add_button(self, label, callback, primary=False):
+        button = Gtk.Button(label=label)
+        if primary:
+            button.add_css_class('suggested-action')
+        button.connect('clicked', callback)
+        self.buttons.append(button)
+        return button
 
-    def store(self, *_):
+    def load_decision(self):
+        def worker():
+            answer = decision(self.filename)
+            GLib.idle_add(self.show_decision, answer)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def show_decision(self, answer):
+        while child := self.buttons.get_first_child():
+            self.buttons.remove(child)
+        self.answer = answer or {}
+        self.status.set_text('')
+        if not answer:
+            self.description.set_text(tr('Die Datei konnte nicht geprüft werden.', 'The file could not be checked.'))
+            return False
+        self.heading.set_text(answer.get('name') or Path(self.filename).name)
+        action = answer.get('action')
+        self.description.set_text(reason_for(answer))
+        alternative = answer.get('alternative') or {}
+        store_id = alternative.get('storeId')
+        if action == 'native':
+            if store_id:
+                self.add_button(tr('Im Store öffnen', 'Open in Store'), self.open_store, True)
+            elif alternative.get('webApp'):
+                self.add_button(tr('Web-App öffnen', 'Open web app'), self.open_web_app, True)
+            windows = answer.get('windows')
+            if windows == 'windows-mode':
+                self.add_button(tr('Trotzdem im Windows-Modus', 'Use Windows mode anyway'), self.open_in_windows)
+            elif windows == 'setup':
+                self.add_button(tr('Windows-Modus einrichten', 'Set up Windows mode'), self.open_settings)
+            elif windows in ('home', 'cannot'):
+                self.status.set_text(reason_for({'action': windows}))
+        elif action == 'setup':
+            self.add_button(tr('Windows-Modus einrichten', 'Set up Windows mode'), self.open_settings, True)
+        elif action == 'windows-mode':
+            self.add_button(tr('Im Windows-Modus installieren', 'Install in Windows mode'), self.open_in_windows, True)
+        elif action in ('home', 'cannot', 'unsupported') and store_id:
+            self.add_button(tr('Im Store öffnen', 'Open in Store'), self.open_store)
+        return False
+
+    def open_store(self, *_):
+        store_id = (self.answer.get('alternative') or {}).get('storeId')
         try:
-            subprocess.Popen(['windoesnot-store'])
-            self.status.set_text(tr('Suche im Store nach dem Namen des Programms oder seiner Aufgabe.', 'Search the Store for the program name or what it does.'))
+            subprocess.Popen(['windoesnot-store', '--app', store_id])
+            self.close()
         except OSError:
             self.status.set_text(tr('Der Store konnte nicht geöffnet werden.', 'The Store could not be opened.'))
 
-    def bottles(self, *_):
-        def check():
-            try: installed = subprocess.run(['flatpak', 'info', 'com.usebottles.bottles'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-            except OSError: installed = False
-            GLib.idle_add(self.after_check, installed)
-        threading.Thread(target=check, daemon=True).start()
+    def open_web_app(self, *_):
+        url = (self.answer.get('alternative') or {}).get('webApp')
+        if url:
+            Gio.AppInfo.launch_default_for_uri(url, None)
+            self.close()
 
-    def after_check(self, installed):
-        if installed:
-            try:
-                subprocess.Popen(['flatpak', 'run', 'com.usebottles.bottles'])
-                self.status.set_text(tr('Wähle die Datei anschließend in Bottles aus.', 'Select the file in Bottles afterwards.'))
-            except OSError: self.status.set_text(tr('Bottles konnte nicht geöffnet werden.', 'Could not open Bottles.'))
+    def open_settings(self, *_):
+        try:
+            subprocess.Popen(['qs', 'ipc', 'call', 'windoesnot-welcome', 'settings', 'winmode'])
+        except OSError:
+            self.status.set_text(tr('Die Einstellungen konnten nicht geöffnet werden.', 'Settings could not be opened.'))
             return
-        dialog = Adw.MessageDialog(transient_for=self, heading=tr('Bottles installieren?', 'Install Bottles?'), body=tr('Bottles und benötigte Laufzeitpakete werden von Flathub für dein Benutzerkonto heruntergeladen.', 'Bottles and required runtimes will be downloaded from Flathub for your user account.'))
-        dialog.add_response('cancel', tr('Abbrechen', 'Cancel')); dialog.add_response('install', tr('Installieren', 'Install'))
-        dialog.set_default_response('cancel'); dialog.set_close_response('cancel')
-        dialog.connect('response', self.confirm); dialog.present()
+        self.waiting_for_setup = True
+        self.status.set_text(tr('Nach der Einrichtung wird diese Datei automatisch geöffnet.',
+                                'This file will open automatically after setup finishes.'))
+        GLib.timeout_add_seconds(3, self.check_setup)
 
-    def confirm(self, _dialog, response):
-        if response != 'install': return
-        self.status.set_text(tr('Installation läuft …', 'Installing …'))
-        def install():
-            try:
-                result = subprocess.run(['flatpak', 'install', '--user', '--noninteractive', 'flathub', 'com.usebottles.bottles'], capture_output=True, text=True)
-                message = tr('Installation abgeschlossen. Klicke erneut auf Bottles öffnen.', 'Installation complete. Click Open Bottles again.') if result.returncode == 0 else tr('Installation fehlgeschlagen: ', 'Installation failed: ') + result.stderr.strip()
-            except OSError as error: message = str(error)
-            GLib.idle_add(self.status.set_text, message)
-        threading.Thread(target=install, daemon=True).start()
+    def check_setup(self):
+        if not self.waiting_for_setup or self.busy:
+            return self.waiting_for_setup
+        self.busy = True
+        def worker():
+            answer = decision(self.filename)
+            GLib.idle_add(self.setup_checked, answer)
+        threading.Thread(target=worker, daemon=True).start()
+        return self.waiting_for_setup
+
+    def setup_checked(self, answer):
+        self.busy = False
+        if self.waiting_for_setup and answer and answer.get('windows') == 'windows-mode':
+            self.waiting_for_setup = False
+            self.open_in_windows()
+        return False
+
+    def open_in_windows(self, *_):
+        if self.busy:
+            return
+        self.busy = True
+        self.status.set_text(tr('Datei wird an den Windows-Modus übergeben …', 'Handing the file to Windows mode …'))
+        def worker():
+            answer = winmode('open-file', self.filename)
+            GLib.idle_add(self.windows_answered, answer)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def windows_answered(self, answer):
+        self.busy = False
+        if answer and answer.get('ok'):
+            self.close()
+        else:
+            error = (answer or {}).get('error')
+            self.status.set_text(str(error) if error else tr('Der Windows-Modus hat nicht geantwortet. Starte den PC neu und versuche es erneut.',
+                                                            "Windows mode didn't answer. Restart the PC, then try again."))
+        return False
+
 
 class App(Adw.Application):
     def __init__(self, filename):
         super().__init__(application_id='me.windoesnot.WindowsProgram', flags=Gio.ApplicationFlags.NON_UNIQUE)
         self.filename = filename
-    def do_activate(self): Window(self, self.filename).present()
+    def do_activate(self):
+        Window(self, self.filename).present()
+
 
 class Picker(Adw.Application):
-    """Settings > Windows mode > "Choose file ...": pick an .exe/.msi and open it in Windows."""
+    """Settings > Windows mode > Choose file: pick an .exe/.msi."""
     def __init__(self):
         super().__init__(application_id='me.windoesnot.WindowsProgramPicker', flags=Gio.ApplicationFlags.NON_UNIQUE)
     def do_activate(self):
         self.hold()
         dialog = Gtk.FileDialog(title=tr('Windows-Programm wählen', 'Choose a Windows program'))
-        filt = Gtk.FileFilter(); filt.set_name(tr('Windows-Programme (.exe, .msi)', 'Windows programs (.exe, .msi)'))
-        for pattern in ('*.exe', '*.EXE', '*.msi', '*.MSI'): filt.add_pattern(pattern)
-        filters = Gio.ListStore.new(Gtk.FileFilter); filters.append(filt); dialog.set_filters(filters)
+        filt = Gtk.FileFilter()
+        filt.set_name(tr('Windows-Programme (.exe, .msi)', 'Windows programs (.exe, .msi)'))
+        for pattern in ('*.exe', '*.EXE', '*.msi', '*.MSI'):
+            filt.add_pattern(pattern)
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(filt)
+        dialog.set_filters(filters)
         dialog.open(None, None, self.chosen)
     def chosen(self, dialog, result):
         try:
             file = dialog.open_finish(result)
-            if file: winmode('open-file', file.get_path())
+            if file:
+                winmode('open-file', file.get_path())
         except GLib.Error:
             pass
         self.release()
 
+
 class FolderPicker(Picker):
-    """Settings > Windows mode > "Add folder ...": share one more folder with Windows."""
+    """Settings > Windows mode > Add folder: share one more folder with Windows."""
     def do_activate(self):
         self.hold()
         Gtk.FileDialog(title=tr('Ordner für Windows freigeben', 'Share a folder with Windows')).select_folder(None, None, self.chosen)
     def chosen(self, dialog, result):
         try:
             folder = dialog.select_folder_finish(result)
-            if folder: winmode('folder-add', folder.get_path())
+            if folder:
+                winmode('folder-add', folder.get_path())
         except GLib.Error:
             pass
         self.release()
+
 
 if __name__ == '__main__':
     if '--winmode-pick-folder' in sys.argv[1:]:

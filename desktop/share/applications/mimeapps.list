@@ -1,0 +1,8 @@
+[Default Applications]
+application/x-ms-dos-executable=windoesnot-windows-program.desktop
+application/x-msi=windoesnot-windows-program.desktop
+application/x-msdownload=windoesnot-windows-program.desktop
+application/vnd.microsoft.portable-executable=windoesnot-windows-program.desktop
+application/x-ms-installer=windoesnot-windows-program.desktop
+application/vnd.ms-appx=windoesnot-windows-program.desktop
+application/msix=windoesnot-windows-program.desktop

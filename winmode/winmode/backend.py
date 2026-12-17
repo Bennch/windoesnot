@@ -141,7 +141,7 @@ def run(argv, versions, enabled, host_facts):
         return out
     if command == "open-file" and len(args) == 1:
         path = Path(args[0]).expanduser().resolve()
-        if path.suffix.lower() not in (".exe", ".msi"):
+        if path.suffix.lower() not in (".exe", ".msi", ".msix", ".appx", ".msixbundle", ".appxbundle"):
             raise BackendError("not_a_windows_program")
         if not path.is_file():
             raise BackendError("file_not_found")

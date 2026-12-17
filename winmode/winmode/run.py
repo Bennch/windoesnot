@@ -3,9 +3,9 @@
 section 7). It decides where a Windows program runs; App Bridge's dialog
 shows that decision and acts on it.
 
-  wild-run <file>           open a Windows program (the file type handler)
-  wild-run --json <file>    print the decision, for App Bridge and tests
-  wild-run --install <file> hand it straight to Windows mode
+  windoesnot-run <file>           open a Windows program (the file type handler)
+  windoesnot-run --json <file>    print the decision, for App Bridge and tests
+  windoesnot-run --install <file> hand it straight to Windows mode
 """
 
 import json
@@ -15,7 +15,7 @@ import sys
 
 from . import compat
 
-APPBRIDGE = "windoesnot-appbridge"
+APPBRIDGE = "windoesnot-windows-program"
 
 
 def host_facts():
@@ -61,19 +61,27 @@ def main(argv):
         print(__doc__.strip())
         return 0 if argv else 2
     if argv[0] == "--json" and len(argv) == 2:
-        print(json.dumps(decision(argv[1]), indent=1))
+        try:
+            result = decision(argv[1])
+        except (OSError, ValueError) as error:
+            print(str(error), file=sys.stderr)
+            return 1
+        print(json.dumps(result, indent=1))
         return 0
     if argv[0] == "--install" and len(argv) == 2:
-        os.execvp("windoesnot-winmode", ["windoesnot-winmode", "run-installer", argv[1]])
+        os.execvp("windoesnot-winmode", ["windoesnot-winmode", "open-file", argv[1]])
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
     path = argv[0]
     if path.startswith("file://"):
         from urllib.parse import unquote, urlparse
         path = unquote(urlparse(path).path)
-    # The dialog reads the same decision (wild-run --json) and shows it.
+    # The dialog reads the same decision (windoesnot-run --json) and shows it.
     if shutil.which(APPBRIDGE):
         os.execvp(APPBRIDGE, [APPBRIDGE, path])
     d = decision(path)
     if d["action"] == "windows-mode":
-        os.execvp("windoesnot-winmode", ["windoesnot-winmode", "run-installer", path])
+        os.execvp("windoesnot-winmode", ["windoesnot-winmode", "open-file", path])
     print(d.get("reason") or "Windows mode isn't set up on this PC.", file=sys.stderr)
     return 1

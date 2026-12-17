@@ -2,8 +2,9 @@
 Type=Application
 Name=Open Windows Program
 Name[de]=Windows-Programm öffnen
-Exec=windoesnot-windows-program %f
+Exec=windoesnot-run %f
 Icon=windoesnot-windows-program
 Terminal=false
 Categories=Utility;
-MimeType=application/x-ms-dos-executable;application/x-msi;application/vnd.microsoft.portable-executable;
+MimeType=application/x-ms-dos-executable;application/x-msi;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-ms-installer;application/vnd.ms-appx;application/msix;
+NoDisplay=true

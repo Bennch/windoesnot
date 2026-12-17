@@ -31,6 +31,7 @@ package() {
     cd "$srcdir/windoesnot-winmode-$pkgver"
     install -d "$pkgdir/usr/lib/windoesnot/winmode"
     install -m644 winmode/*.py "$pkgdir/usr/lib/windoesnot/winmode/"
+    install -Dm755 bin/windoesnot-run "$pkgdir/usr/bin/windoesnot-run"
     install -Dm755 bin/windoesnot-system-dialogs "$pkgdir/usr/bin/windoesnot-system-dialogs"
     install -Dm755 bin/winmoded "$pkgdir/usr/libexec/windoesnot/winmoded"
     install -Dm755 build/rdp/windoesnot-rdp "$pkgdir/usr/libexec/windoesnot/windoesnot-rdp"

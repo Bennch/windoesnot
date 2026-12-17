@@ -1510,10 +1510,18 @@ class Agent:
                 return "The installer couldn't be copied to Downloads. Check there's space on this PC."
             guest = [paths.to_guest(copy, mapping, self.host.get("drive", "Z"))]
         name = os.path.basename(host_path)
-        self.installers["msiexec" if name.lower().endswith(".msi") else launchers.exe_stem(name)] = False
+        is_appx = name.lower().endswith((".msix", ".appx", ".msixbundle", ".appxbundle"))
+        self.installers["msiexec" if name.lower().endswith(".msi") else "powershell" if is_appx else launchers.exe_stem(name)] = False
         self.installed_since_refresh = True
         if name.lower().endswith(".msi"):
             self.launch(r"C:\Windows\System32\msiexec.exe", ["/i", guest[0]], name, "installer", defer.done)
+        elif is_appx:
+            # PowerShell installs AppX/MSIX packages; quote apostrophes for its
+            # single-quoted string syntax. The path was mapped into the guest.
+            quoted = guest[0].replace("'", "''")
+            self.launch(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+                        ["-NoProfile", "-Command", f"Add-AppxPackage -Path '{quoted}'"],
+                        name, "installer", defer.done)
         else:
             self.launch(guest[0], [], name, "installer", defer.done)
         return defer

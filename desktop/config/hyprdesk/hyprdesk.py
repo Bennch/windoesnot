@@ -712,15 +712,31 @@ def launch_command(cmd):
             if path.is_dir():
                 mime_type = "inode/directory"
             else:
-                r = subprocess.run(["xdg-mime", "query", "filetype", str(path)],
-                                   capture_output=True, text=True)
-                mime_type = r.stdout.strip().split(";")[0]
+                # The type and its app as Nautilus sees them (GIO: name and
+                # content). xdg-mime read the content alone: a Windows program
+                # was "application/x-dosexec", which no app opens, so a
+                # double-click on a .exe on the desktop did nothing (17.12.2026).
+                mime_type = ""
+                try:
+                    info = Gio.File.new_for_path(str(path)).query_info("standard::content-type", Gio.FileQueryInfoFlags.NONE, None)
+                    mime_type = info.get_content_type() or ""
+                    app = Gio.AppInfo.get_default_for_type(mime_type, False) if mime_type else None
+                    if app and app.get_id():
+                        cmd = ["gtk-launch", app.get_id(), str(path)]
+                        debug(f"opening {path.name} ({mime_type}) with {app.get_id()}")
+                        mime_type = ""
+                except GLib.Error:
+                    pass
+                if not mime_type and cmd[0] == "xdg-open":
+                    r = subprocess.run(["xdg-mime", "query", "filetype", str(path)],
+                                       capture_output=True, text=True)
+                    mime_type = r.stdout.strip().split(";")[0]
                 # xdg-mime uses content sniffing; fall back to extension if too generic
-                if not mime_type or mime_type == "application/octet-stream":
+                if cmd[0] == "xdg-open" and (not mime_type or mime_type == "application/octet-stream"):
                     guessed, _ = mimetypes.guess_type(str(path))
                     if guessed:
                         mime_type = guessed
-            if mime_type:
+            if mime_type and cmd[0] == "xdg-open":
                 r2 = subprocess.run(["xdg-mime", "query", "default", mime_type],
                                     capture_output=True, text=True)
                 desktop_file = r2.stdout.strip()

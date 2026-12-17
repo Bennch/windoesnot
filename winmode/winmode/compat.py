@@ -238,7 +238,9 @@ def decide(info, entry, host):
     # PCs where it was set up and running.
     if host.get("edition") == "home":
         windows = "home"
-    elif host.get("memory", 0) and host["memory"] < 7.5 * 1024 ** 3:
+    # WinDoesNot gives Windows 4 GB at least (system.py set_memory); a 6 GB
+    # PC (about 5.7 GiB usable) runs it. Wild OS asked for 8 GB here.
+    elif host.get("memory", 0) and host["memory"] < 5.5 * 1024 ** 3:
         windows = "cannot"
     elif not host.get("installed") or host.get("state") not in ("ready", "", "unknown"):
         # A state that couldn't be read (Windows mode busy on a slow PC)
@@ -254,5 +256,5 @@ def decide(info, entry, host):
     else:
         out["action"] = windows
     if windows == "cannot" and not out.get("reason"):
-        out["reason"] = "Windows mode needs at least 8 GB of memory, and this PC has less."
+        out["reason"] = "Windows mode needs at least 6 GB of memory, and this PC has less."
     return out
