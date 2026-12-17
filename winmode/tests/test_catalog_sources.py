@@ -63,6 +63,22 @@ class OfficeSources(unittest.TestCase):
             backend.run(['install-catalog', 'acrobat-reader', '--source', 'img'], [],
                         lambda: True, lambda: {})
 
+    def test_manufacturer_downloads_are_validated_and_cleaned_up(self):
+        rows = catalog.load(catalog.SOURCE)
+        for item_id in ('metatrader-4', 'metatrader-5'):
+            row = next(row for row in rows if row['id'] == item_id)
+            self.assertEqual(row['source'], 'download')
+            script = catalog.download_script(item_id)
+            self.assertIn(row['url'], script)
+            for step in ('Start-BitsTransfer', 'Invoke-WebRequest', 'Get-AuthenticodeSignature',
+                         "-ArgumentList '/auto'", 'finally { Remove-Item $file'):
+                self.assertIn(step, script)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'catalog.json'
+            path.write_text(json.dumps([dict(rows[-2], url='http://untrusted.example/test.exe')]))
+            with self.assertRaisesRegex(ValueError, 'download source'):
+                catalog.load(path)
+
 
 if __name__ == '__main__':
     unittest.main()

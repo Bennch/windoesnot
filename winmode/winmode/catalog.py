@@ -2,6 +2,8 @@
 
 import json
 import os
+import re
+from urllib.parse import urlsplit
 
 from . import install, setup
 
@@ -27,6 +29,18 @@ def load(path=None):
         if (row.get("source") == "odt" and row.get("product") not in setup.CATALOG_OFFICE_PRODUCTS) or (
                 row.get("source") == "winget" and not isinstance(row.get("wingetId"), str)):
             raise ValueError("invalid catalog item")
+        if row.get("source") == "download":
+            url = row.get("url", "")
+            parsed = urlsplit(url)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                    or not re.fullmatch(r"[a-z0-9.-]+", parsed.hostname)
+                    or row.get("installer") not in (*install.SILENT_TYPES, "metaquotes")
+                    or (row.get("installer") == "metaquotes" and not row.get("installed_exe"))
+                    or (row.get("installed_exe") and not re.fullmatch(r"[A-Za-z]:\\[^\r\n]+\.exe", row["installed_exe"]))
+                    or (row.get("sha256") and not re.fullmatch(r"[a-fA-F0-9]{64}", row["sha256"]))):
+                raise ValueError("invalid download source")
+        elif row.get("source") not in ("odt", "winget"):
+            raise ValueError("unknown catalog source")
     return rows
 
 
@@ -58,6 +72,50 @@ def winget_script(package_id, action, machine=True):
             "if (-not $app) { throw 'App Installer is missing' }; "
             "$exe=Join-Path $app.InstallLocation 'winget.exe'; "
             f"$wingetArgs={command}; & $exe @wingetArgs 2>&1 | Out-String; exit $LASTEXITCODE")
+
+
+def download_script(item_id):
+    """Fetch one curated manufacturer's installer inside Windows and remove it."""
+    row = get(item_id)
+    if not row or row.get("source") != "download":
+        raise ValueError("unknown download")
+    suffix = ".msi" if row["installer"] == "msi" else ".exe"
+    path = rf"C:\ProgramData\WinDoesNot\Downloads\{item_id}{suffix}"
+    digest = row.get("sha256", "")
+    if row["installer"] == "metaquotes":
+        launch = (f"$p=Start-Process -FilePath {install.ps_quote(path)} -ArgumentList '/auto' -Wait -PassThru; "
+                  f"if (-not (Test-Path -LiteralPath {install.ps_quote(row['installed_exe'])})) "
+                  "{ throw 'MetaTrader terminal missing after setup' }; $code=0; ")
+    elif row["installer"] == "msi":
+        launch = (f"$msiArgs='/i \"{path}\" /qn /norestart'; "
+                  "$p=Start-Process msiexec.exe -ArgumentList $msiArgs -Wait -PassThru; $code=$p.ExitCode; ")
+    else:
+        args = ",".join(install.ps_quote(arg) for arg in install.SILENT_ARGS[row["installer"]])
+        launch = (f"$p=Start-Process -FilePath {install.ps_quote(path)} -ArgumentList @({args}) "
+                  "-Wait -PassThru; $code=$p.ExitCode; ")
+    return ("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; "
+            f"$url={install.ps_quote(row['url'])}; $file={install.ps_quote(path)}; "
+            "New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; "
+            "try { "
+            "try { Import-Module BitsTransfer -ErrorAction Stop; Start-BitsTransfer -Source $url -Destination $file -ErrorAction Stop } "
+            "catch { Remove-Item $file -Force -ErrorAction SilentlyContinue; Invoke-WebRequest -UseBasicParsing $url -OutFile $file -ErrorAction Stop }; "
+            "if ((Get-Item $file).Length -lt 100000) { throw 'download too small' }; "
+            + (f"if ((Get-FileHash $file -Algorithm SHA256).Hash -ne '{digest.upper()}') {{ throw 'SHA-256 mismatch' }}; " if digest else "")
+            + "if ((Get-AuthenticodeSignature $file).Status -ne 'Valid') { throw 'installer signature invalid' }; "
+            + launch + " } catch { Write-Output $_.Exception.Message; $code=1 } "
+            "finally { Remove-Item $file -Force -ErrorAction SilentlyContinue }; exit $code")
+
+
+def download_uninstall_script(item_id):
+    row = get(item_id)
+    if not row or row.get("source") != "download":
+        raise ValueError("unknown download")
+    name = install.ps_quote(row["name"])
+    return ("$ErrorActionPreference='Stop'; "
+            "$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1; "
+            "if (-not $app) { throw 'App Installer is missing' }; "
+            "$exe=Join-Path $app.InstallLocation 'winget.exe'; "
+            f"& $exe uninstall --name {name} --exact --silent --disable-interactivity 2>&1 | Out-String; exit $LASTEXITCODE")
 
 
 def office_script(remove=False):
@@ -114,9 +172,13 @@ def office_image_script(product, language):
 
 
 def status_script():
+    direct = "".join(f"if (Test-Path -LiteralPath {install.ps_quote(row['installed_exe'])}) "
+                     f"{{ $direct += {install.ps_quote(row['id'])} }}; "
+                     for row in load() if row.get("source") == "download" and row.get("installed_exe"))
     return ("$ids=(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Office\\ClickToRun\\Configuration' "
             "-ErrorAction SilentlyContinue).ProductReleaseIds; "
+            "$direct=@(); " + direct +
             "$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1; "
             "$list=''; if ($app) { $exe=Join-Path $app.InstallLocation 'winget.exe'; "
             "$list=(& $exe list --accept-source-agreements 2>&1 | Out-String) }; "
-            "@{office=$ids;winget=$list} | ConvertTo-Json -Compress")
+            "@{office=$ids;winget=$list;direct=$direct} | ConvertTo-Json -Compress")
