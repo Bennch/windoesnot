@@ -16,6 +16,9 @@ Commands (all print one JSON object, exit code 0 on success):
   set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean | printers
   app-visible <app-id> <on|off>
   uninstall-app <app-id>       open the app's uninstaller or remove it in Windows
+  catalog                      list Windows applications and available sources
+  install-catalog <id> [--source odt|img]  install with the selected Office source
+  uninstall-catalog <id>       remove a catalog application
   folder <id> <on|off> | folder-add <path> | folder-remove <id>   shared folders (default: none)
   reset | remove               remove Windows mode (demo: clear fake state)
 
@@ -144,7 +147,14 @@ def main(argv):
         catalog_file = Path(__file__).resolve().parents[2] / 'winmode/data/catalog.json'
         rows = json.loads(catalog_file.read_text()) if catalog_file.is_file() else []
         out = {'demo': True, 'ok': True, 'apps': [dict(row, installed=row['id'] in data.get('catalog_installed', [])) for row in rows]}
-    elif cmd in ('install-catalog', 'uninstall-catalog') and len(args) == 1:
+    elif cmd in ('install-catalog', 'uninstall-catalog') and (len(args) == 1 or
+            (cmd == 'install-catalog' and len(args) == 3 and args[1] == '--source' and args[2] in ('odt', 'img'))):
+        catalog_file = Path(__file__).resolve().parents[2] / 'winmode/data/catalog.json'
+        rows = json.loads(catalog_file.read_text()) if catalog_file.is_file() else []
+        row = next((item for item in rows if item['id'] == args[0]), None)
+        source = args[2] if len(args) == 3 else None
+        if row is None or (source and source not in row.get('sources', [row['source']])):
+            raise SystemExit(json.dumps({'ok': False, 'error': 'invalid_catalog_source'}))
         need_ready(data)
         installed = set(data.get('catalog_installed', []))
         (installed.add if cmd == 'install-catalog' else installed.discard)(args[0])
@@ -239,7 +249,7 @@ if __name__ == '__main__':
             sys.exit(agent.main())
         from winmode import backend
         try:
-            if len(sys.argv) == 3 and sys.argv[1] in ('install-catalog', 'uninstall-catalog'):
+            if len(sys.argv) >= 3 and sys.argv[1] in ('install-catalog', 'uninstall-catalog'):
                 print(json.dumps({'id': sys.argv[2], 'state': 'running', 'phase': 'install' if sys.argv[1] == 'install-catalog' else 'uninstall'}), flush=True)
             print(json.dumps(backend.run(sys.argv[1:], VERSIONS, enabled, host_facts)))
         except (backend.BackendError, ValueError) as exc:

@@ -25,6 +25,7 @@ agent itself.
   windoesnot-winmode check-iso <file>          whether a Windows 11 ISO can be used instead of the download
   windoesnot-winmode install-guest             put this package's windoesnot-guest into Windows
   windoesnot-winmode guest '<json>'            send windoesnot-guest one request (troubleshooting)
+  windoesnot-winmode install-catalog <id> [--source odt|img]  install a catalog app
 """
 
 import json
