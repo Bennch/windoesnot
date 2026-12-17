@@ -394,17 +394,21 @@ class Agent:
     def prestart(self):
         self.request_prestart()
 
-    def prepare_session(self):
+    def prepare_session(self, then=None):
         """Windows was started ahead of time: it is signed in to as well, and
         the session left disconnected, so the first app takes it over in a
         couple of seconds instead of waiting for Windows to sign in and start
         its shell (about three seconds more, measured by Wild OS). Only while
-        no connection is open or opening."""
+        no connection is open or opening. then(ok), if given, runs once the
+        sign-in has ended or could not start."""
+        finish = then or (lambda ok: None)
         if self.conn.running or self.preparing is not None or self.activation:
+            finish(False)
             return
 
         def go(creds):
             if not creds.get("password") or self.conn.running or self.preparing is not None:
+                finish(False)
                 return
             args = rdp.prepare_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
                                          creds.get("domain", ""), drive=self.drive_folder())
@@ -412,13 +416,17 @@ class Agent:
             def ended(ok):
                 self.preparing = None
                 log("session prepared" if ok else "preparing the session didn't finish")
+                finish(ok)
             try:
                 self.preparing = rdp.prepare_session(args, creds["password"], os.path.join(config.user_data_dir(), "prepare.log"),
                                                      ended, native=self.conn.native_client)
             except OSError as e:
                 log("couldn't prepare the session:", e)
+                finish(False)
         if self.host.get("guest_address"):
             self.credentials(go)
+        else:
+            finish(False)
 
     def end_preparing(self):
         """A launch needs the session now: the sign-in-only connection ends
@@ -1855,7 +1863,15 @@ class Agent:
 
         def refreshed(message):
             self.notify_ready(bool(options.get("office")))
-        GLib.timeout_add_seconds(5, lambda: (self.m_refresh(None, Answer(refreshed)), False)[1])
+
+        # Windows lists its Store apps (Notepad, Paint, Calculator, Terminal
+        # ...) only from inside the account's session, and setup ends before
+        # anyone has signed in: listed now, Start would get Edge alone, which
+        # is hidden, until the first app opened. So the account is signed in
+        # to first (the session left ready for the first app), then listed.
+        def signed_in(ok):
+            GLib.timeout_add_seconds(5, lambda: (self.m_refresh(None, Answer(refreshed)), False)[1])
+        self.prepare_session(then=signed_in)
 
     def m_set_option(self, sender, key, value, defer):
         if key in ("printers", "clipboard"):

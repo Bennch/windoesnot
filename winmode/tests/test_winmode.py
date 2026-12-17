@@ -662,6 +662,25 @@ class Desktop(unittest.TestCase):
         self.assertEqual(a.desktop.closed, 1)
         self.assertEqual(a.conn.closed, 1)
 
+    def test_apps_are_listed_after_the_first_sign_in_when_setup_ends(self):
+        # Windows lists its Store apps (Notepad, Paint ...) only from inside
+        # the account's session; listed before anyone signed in, Start got
+        # Edge alone (hidden) until the first app opened (17.12.2026).
+        from unittest import mock
+        from winmode import agent
+        a, order, timers = self.agent(), [], []
+        a.host = {"setup": {"options": {"openFiles": True}}}
+        a.prepare_session = lambda then=None: (order.append("sign in"), then(True))
+        a.m_refresh = lambda sender, defer=None: (order.append("list apps"), defer.done(""))
+        a.notify_ready = lambda office: order.append("notify")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}), \
+                mock.patch.object(agent.GLib, "timeout_add_seconds", lambda s, fn: timers.append(fn)), \
+                mock.patch.object(agent.GLib, "idle_add", lambda fn: fn()):
+            a.setup_finished()
+            self.assertEqual(order, ["sign in"])
+            timers.pop()()
+        self.assertEqual(order, ["sign in", "list apps", "notify"])
+
     def test_removing_forgets_the_apps_password_and_certificate(self):
         from unittest import mock
         from winmode import agent
