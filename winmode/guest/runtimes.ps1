@@ -11,7 +11,7 @@
 # programs wrapped in an .exe by launch4j and the like),
 # dotnet-desktop-<major>-<arch>, dotnet-<major>-<arch>.
 param([string]$Need = '')
-$version = '3'
+$version = '4'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $dir = 'C:\ProgramData\WinDoesNot\Runtimes'
@@ -98,8 +98,15 @@ foreach ($name in $wanted) {
             # else from Windows Update.
             $sxs = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root 'sources\sxs' } |
                 Where-Object { Test-Path (Join-Path $_ '*netfx3*') } | Select-Object -First 1
-            if ($sxs) { Enable-WindowsOptionalFeature -Online -FeatureName NetFx3 -All -Source $sxs -LimitAccess -NoRestart | Out-Null }
-            else { Enable-WindowsOptionalFeature -Online -FeatureName NetFx3 -All -NoRestart | Out-Null }
+            if ($sxs) {
+                try { Enable-WindowsOptionalFeature -Online -FeatureName NetFx3 -All -Source $sxs -LimitAccess -NoRestart -ErrorAction Stop | Out-Null }
+                catch {
+                    # The drive may have a CAB from another Windows build (or
+                    # a disc with shortened Joliet names). Let Microsoft fetch
+                    # the matching Feature-on-Demand payload in that case.
+                    Enable-WindowsOptionalFeature -Online -FeatureName NetFx3 -All -NoRestart -ErrorAction Stop | Out-Null
+                }
+            } else { Enable-WindowsOptionalFeature -Online -FeatureName NetFx3 -All -NoRestart -ErrorAction Stop | Out-Null }
         } elseif ($name -match '^dotnet-(desktop-)?(\d+)-(x64|x86|arm64)$') {
             $kind = if ($Matches[1]) { 'desktop' } else { 'core' }
             $major = $Matches[2]; $arch = $Matches[3]
