@@ -122,7 +122,6 @@ libebur128
 rnnoise
 pipewire-audio
 lsp-plugins-lv2
-lsp-plugins-ladspa
 calf
 soundtouch
 libbs2b

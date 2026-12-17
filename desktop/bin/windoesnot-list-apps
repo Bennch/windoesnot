@@ -32,7 +32,7 @@ TECHNICAL_CATEGORIES = {'Settings', 'DesktopSettings', 'HardwareSettings', 'X-GN
 # WinDoesNot's own apps (settings, device manager, audio, ...) are real programs
 OWN_APP_PREFIXES = ('me.windoesnot.', 'windoesnot-')
 TECHNICAL_ID_PATTERN = re.compile(
-    r'^(electron\d+|jconsole|jshell|yad-|nwg-|qdbusviewer|qv4l2|qvidcap|lstopo|xgps|vamt|vrrtest|vmware-netcfg|hplip|cups\b|gnome-nettool|org\.cachyos\.(KernelManager|scx-manager)|kde4-webapp-manager)'
+    r'^(electron\d+|jconsole|jshell|yad-|nwg-|qdbusviewer|qv4l2|qvidcap|lstopo|xgps|vamt|vrrtest|vkcube|vmware-netcfg|hplip|cups\b|gnome-nettool|org\.cachyos\.(KernelManager|scx-manager)|kde4-webapp-manager)'
     r'|(^|[-_.])(uninstall|readme|license|licence|changelog)([-_. ]|$)'
     r'|[-_.](notifier|cachecleaner|repoeditor|settings-daemon|autostart|helper|agent|daemon|netcfg|speedtest|setup|configurator)(\.desktop)?$'
     r'|(^|[-_.])(ColorProfileViewer|extensionmanager|tweaks|tour)(\.desktop)?$', re.IGNORECASE)
