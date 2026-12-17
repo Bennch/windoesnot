@@ -281,7 +281,24 @@ def pro_image(found):
     return pro[0]
 
 
-def check(path):
+def edition_image(found, version="11"):
+    """Select the exact x64 setup image for a supported Windows variant."""
+    if version in ("11", "11t", "11c"):
+        return pro_image(found)
+    wanted = {"10": "Professional", "11e": "Enterprise", "11l": "EnterpriseS"}.get(version)
+    if not wanted:
+        raise Unusable("Unsupported Windows version.")
+    images_for_version = [i for i in found if i["major"] == 10 and
+                          (i["build"] < WIN11_BUILD if version == "10" else i["build"] >= WIN11_BUILD) and
+                          i["arch"] == AMD64 and not is_server(i)]
+    editions = ("EnterpriseS", "IoTEnterpriseS") if version == "11l" else (wanted,)
+    match = next((i for i in images_for_version if i["edition"] in editions), None)
+    if match is None:
+        raise Unusable(f"This ISO doesn't include the required {wanted} x64 edition.")
+    return match
+
+
+def check(path, version="11"):
     """What the file at path is, when it is Windows 11 Pro for x64:
     {"ok": True, "name", "index", "build", "bytes", "file", "languages"}.
     Unusable with the sentence to show when it isn't."""
@@ -306,7 +323,7 @@ def check(path):
             if extents is None:
                 raise Unusable(UNREADABLE)
             udf.check_extents(extents)
-            image = pro_image(images(wim_xml(udf, extents)))
+            image = edition_image(images(wim_xml(udf, extents)), version)
         except OSError:
             raise Unusable(CANT_OPEN) from None
         except (struct.error, IndexError):

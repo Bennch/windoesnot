@@ -1642,7 +1642,7 @@ class MicrosoftAccountActivation(unittest.TestCase):
         self.assertIn("if (-not $activation -or $activation.LastWriteTime -lt (Get-Date).AddDays(-1)) {", tune[gate:policy])
         # The new version reaches Windows through upkeep, but the long
         # capabilities check stays keyed to its own version.
-        self.assertIn("$version = '5'", tune)
+        self.assertIn("$version = '6'", tune)
         self.assertIn("$featuresVersion = '2'", tune)
         self.assertIn('$state.features -ne "$featuresVersion/$buildId"', tune)
 

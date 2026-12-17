@@ -166,6 +166,8 @@ class OpenFiles(unittest.TestCase):
         instance.count_launch = lambda app_id: None
         launched = []
         instance.launch = lambda *args: launched.append(args)
+        # The runtime check before a launch needs a running Windows; skip it here.
+        instance.launch_installed = lambda target, args, name, app_id, done: instance.launch(target, args, name, app_id, done)
         class Defer:
             done = lambda self, result: None
         with mock.patch.object(agent.paths, "user_dirs", return_value={"Documents": str(self.shared)}):
@@ -198,3 +200,19 @@ class OpenFiles(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TinyLevels(unittest.TestCase):
+    def test_tiny_versions_can_be_set_up(self):
+        from winmode import backend
+        self.assertEqual(backend.SETUP_VERSIONS, ("11", "11t", "11c"))
+
+    def test_tune_knows_the_levels(self):
+        text = (Path(__file__).resolve().parents[1] / "guest" / "tune.ps1").read_text()
+        self.assertIn("[ValidateSet('', 'normal', 'tiny', 'core')]", text)
+        self.assertIn("level.txt", text)
+        self.assertIn("if ($Level -eq 'core')", text)
+
+    def test_setup_passes_the_level_to_tune(self):
+        text = (Path(__file__).resolve().parents[1] / "guest" / "setup.ps1").read_text()
+        self.assertIn('-Install -Level $level', text)

@@ -278,7 +278,9 @@ Step 'startup-trim' $false {
             }
         }
     }
-    & "$here\tune.ps1" -Install
+    # Windows 11 Tiny / Tiny Core: setup.py leaves the level beside this script.
+    $level = if (Test-Path "$here\level.txt") { (Get-Content "$here\level.txt" -Raw).Trim() } else { 'normal' }
+    & "$here\tune.ps1" -Install -Level $level
 }
 
 # OpenGL past 1.1 for the programs that need it (opengl.ps1 says why). Not

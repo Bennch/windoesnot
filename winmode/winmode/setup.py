@@ -665,6 +665,8 @@ class Setup:
             "openFiles": bool(o.get("openFiles", True)),
             "whenIdle": o.get("whenIdle") if o.get("whenIdle") in ("automatic", "memory", "disk") else "automatic",
             "memoryGb": max(4, min(int(o.get("memoryGb") or 4), 32)),
+            # Windows 11 Tiny (11t) or Tiny Core (11c): the same ISO, leaner (tune.ps1 -Level).
+            "version": o.get("version") if o.get("version") in ("11", "11t", "11c") else "11",
         }
         own = None
         if request.get("iso"):
@@ -1490,6 +1492,9 @@ class Setup:
         shutil.copy(os.path.join(guest, "opengl.ps1"), os.path.join(work, "windoesnot", "opengl.ps1"))
         shutil.copy(os.path.join(guest, "tune.ps1"), os.path.join(work, "windoesnot", "tune.ps1"))
         shutil.copy(os.path.join(guest, "runtimes.ps1"), os.path.join(work, "windoesnot", "runtimes.ps1"))
+        level = {"11t": "tiny", "11c": "core"}.get((self.rec.get("options") or {}).get("version"), "normal")
+        with open(os.path.join(work, "windoesnot", "level.txt"), "w", encoding="ascii") as f:
+            f.write(level)
         shutil.copy(self.cfg["guest_exe"], os.path.join(work, "windoesnot", "windoesnot-guest.exe"))
         plan = (self.rec.get("options") or {}).get("officePlan", "personal")
         with open(os.path.join(work, "windoesnot", "office.xml"), "w", encoding="utf-8") as f:

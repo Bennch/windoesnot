@@ -92,6 +92,12 @@ def apps():
         for app_id, app in sorted(registry.items())]}
 
 
+# Versions setup can install today. 11t and 11c use the same Microsoft
+# Windows 11 ISO as 11, with tune.ps1 at -Level tiny or core. Windows 10,
+# Enterprise and LTSC need their own download and edition first.
+SETUP_VERSIONS = ("11", "11t", "11c")
+
+
 def run(argv, versions, enabled, host_facts):
     if not argv:
         raise BackendError("missing_command")
@@ -139,16 +145,16 @@ def run(argv, versions, enabled, host_facts):
     if command == "status" and not args:
         return status(enabled, host_facts)
     if command == "versions" and not args:
-        return {"demo": False, "versions": [dict(v, available=v["id"] == "11") for v in versions]}
+        return {"demo": False, "versions": [dict(v, available=v["id"] in SETUP_VERSIONS) for v in versions]}
     if command == "apps" and not args:
         return apps()
     if command == "setup" and len(args) == 1:
-        if args[0] != "11":
+        if args[0] not in SETUP_VERSIONS:
             raise BackendError("version_not_supported")
         if os.environ.get("WINDOESNOT_WINMODE_TERMS_ACCEPTED") != "1":
             raise BackendError("licence_terms_required")
         req = {"terms": {"windows": True}, "licence": {"source": "none"},
-               "options": {"office": False, "openFiles": False, "memoryGb": 4}, "background": True}
+               "options": {"office": False, "openFiles": False, "memoryGb": 4, "version": args[0]}, "background": True}
         if os.environ.get("WINDOESNOT_WINMODE_ISO"):
             req["iso"] = str(Path(os.environ["WINDOESNOT_WINMODE_ISO"]).expanduser().resolve())
         return _result("agent", "StartSetup", (json.dumps(req),), "(s)")

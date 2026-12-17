@@ -16,9 +16,9 @@
 # build 26300 in November 2026: disk 22.4 GB to 15.5 GB, a cumulative update
 # installed on top without errors and left every setting in place.
 
-param([switch]$Install)
+param([switch]$Install, [ValidateSet('', 'normal', 'tiny', 'core')][string]$Level = '')
 
-$version = '5'
+$version = '6'
 # The capabilities and features list below, which takes a while to check.
 $featuresVersion = '2'
 $ErrorActionPreference = 'Continue'
@@ -29,6 +29,18 @@ $stateFile = "$stateDir\tune.json"
 $taskName = 'Keep Windows lean'
 New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
 $changes = New-Object System.Collections.Generic.List[string]
+# How lean: normal (Windows 11), tiny (Windows 11 Tiny: more apps gone,
+# CompactOS, no hibernation; updates, Defender, WinRE and the Store stay) or
+# core (Windows 11 Tiny Core: also no Windows Update, Defender or WinRE).
+# Setup passes it once; the boot run and upkeep read it from level.txt.
+$levelFile = "$dir\level.txt"
+if ($Level) {
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Set-Content -Path $levelFile -Value $Level -Encoding ASCII
+} elseif (Test-Path $levelFile) {
+    $Level = (Get-Content $levelFile -Raw).Trim()
+}
+if ($Level -notin 'normal', 'tiny', 'core') { $Level = 'normal' }
 
 function Log($line) {
     Add-Content -Path "$stateDir\tune.log" -Value "$((Get-Date).ToString('s')) $line"
@@ -203,6 +215,60 @@ foreach ($pkg in Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue) {
     }
 }
 
+# Windows 11 Tiny and Tiny Core: our own list on top of the above (written
+# here, not taken from tiny11builder). Edge stays: WebView2 comes with it and
+# many programs need it.
+if ($Level -in 'tiny', 'core') {
+    $tinyApps = 'microsoft.windowscommunicationsapps', 'Microsoft.WindowsCamera', 'Microsoft.Windows.Photos.Legacy',
+                'Microsoft.MixedReality.Portal', 'Microsoft.Office.OneNote', 'Microsoft.SkypeApp', 'Microsoft.Wallet',
+                'Microsoft.Messaging', 'Microsoft.Print3D', 'Microsoft.Microsoft3DViewer', 'Microsoft.WindowsCalculator.Legacy',
+                'Microsoft.Windows.Ai.Copilot.Provider', 'Microsoft.StartExperiencesApp', 'Microsoft.Edge.GameAssist'
+    foreach ($pkg in Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue) {
+        if ($tinyApps -contains $pkg.DisplayName) {
+            Remove-AppxProvisionedPackage -Online -PackageName $pkg.PackageName -ErrorAction SilentlyContinue | Out-Null
+            $changes.Add("provisioned $($pkg.DisplayName)")
+        }
+    }
+    foreach ($pkg in Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue) {
+        if ($tinyApps -contains $pkg.Name -and -not $pkg.NonRemovable) {
+            Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction SilentlyContinue
+            $changes.Add("app $($pkg.Name)")
+        }
+    }
+    # OneDrive's per-machine setup and its sign-in at every start.
+    $onedrive = "$env:SystemRoot\System32\OneDriveSetup.exe"
+    if ((Test-Path $onedrive) -and -not $state.onedrive) {
+        Start-Process $onedrive -ArgumentList '/uninstall' -Wait -ErrorAction SilentlyContinue
+        $state.onedrive = 'removed'
+        $changes.Add('OneDrive removed')
+    }
+    if ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power' -ErrorAction SilentlyContinue).HibernateEnabled -ne 0) {
+        powercfg /hibernate off | Out-Null
+        $changes.Add('hibernation off')
+    }
+    if (((compact /compactos:query) -join ' ') -notmatch 'is in the Compact state|Komprimierungszustand auf') {
+        if (-not $state.compactos) {
+            compact /compactos:always | Out-Null
+            $state.compactos = 'on'
+            $changes.Add('CompactOS on')
+        }
+    }
+}
+# Tiny Core only: no Windows Update, no Defender, no recovery environment.
+# The settings page says so: without security updates or antivirus.
+if ($Level -eq 'core') {
+    Set-Policy "$p\WindowsUpdate\AU" 'NoAutoUpdate' 1
+    Set-Policy "$p\WindowsUpdate" 'DisableWindowsUpdateAccess' 1
+    foreach ($svc in 'wuauserv', 'UsoSvc', 'WaaSMedicSvc', 'DoSvc') { Set-StartType $svc 'Disabled' }
+    Set-Policy 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender' 'DisableAntiSpyware' 1
+    Set-Policy 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection' 'DisableRealtimeMonitoring' 1
+    Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
+    if (((reagentc /info) -join ' ') -match 'Enabled|Aktiviert') {
+        reagentc /disable | Out-Null
+        $changes.Add('recovery environment off')
+    }
+}
+
 # Windows holds about 7 GB back for updates; this disk has room to spare.
 if (((dism /Online /Get-ReservedStorageState) -join ' ') -notmatch 'Disabled') {
     dism /Online /Set-ReservedStorageState /State:Disabled /Quiet | Out-Null
@@ -256,9 +322,10 @@ if (-not $Install -and -not $pending -and $state.cleaned -ne $buildId) {
 }
 
 $state.version = $version
+$state.level = $Level
 $state.build = $buildId
 $state.last = (Get-Date).ToString('s')
 $state | ConvertTo-Json -Compress | Set-Content -Encoding UTF8 $stateFile
 $summary = if ($changes.Count) { $changes -join ', ' } else { 'nothing to change' }
-Log "version $version, build ${buildId}: $summary"
+Log "version $version ($Level), build ${buildId}: $summary"
 "tuned: $($changes.Count) change(s)"
