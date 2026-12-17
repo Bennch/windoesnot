@@ -72,7 +72,7 @@ APPS = [
 
 DEFAULT = {
     'state': 'not_setup', 'version': '', 'ram_gb': 4, 'cpus': 2, 'disk_gb': 64, 'disk_used_gb': 0.0,
-    'clipboard': False, 'network': 'internet', 'autosave': True, 'lean': True, 'printers': False,
+    'clipboard': False, 'network': 'internet', 'autosave': True, 'keepRunning': False, 'lean': True, 'printers': False,
     'folders': [{'id': 'documents', 'label': 'Dokumente', 'path': '~/Dokumente', 'enabled': False}, {'id': 'downloads', 'label': 'Downloads', 'path': '~/Downloads', 'enabled': False},
                 {'id': 'pictures', 'label': 'Bilder', 'path': '~/Bilder', 'enabled': False}, {'id': 'desktop', 'label': 'Desktop', 'path': '~/Schreibtisch', 'enabled': False}], 'setup_started': 0, 'open_windows': 0,
     'installed': [], 'hidden': ['cmd', 'regedit'],
@@ -124,7 +124,7 @@ def status():
     return {'demo': True, 'enabled': enabled(), 'state': data['state'],
             'version': data['version'], 'version_label': version['label'] if version else '',
             'ram_gb': data['ram_gb'], 'cpus': data['cpus'], 'disk_gb': data['disk_gb'], 'disk_used_gb': data['disk_used_gb'],
-            'clipboard': data['clipboard'], 'network': data['network'], 'autosave': data['autosave'], 'lean': data['lean'], 'printers': data['printers'], 'folders': data['folders'],
+            'clipboard': data['clipboard'], 'network': data['network'], 'autosave': data['autosave'], 'keepRunning': data.get('keepRunning', False), 'lean': data['lean'], 'printers': data['printers'], 'folders': data['folders'],
             'open_windows': data['open_windows'], 'setup': setup, 'error': None, **host_facts()}
 
 
@@ -212,6 +212,7 @@ def main(argv):
         key, value = args
         if key in ('ram_gb', 'cpus'): data[key] = int(value)
         elif key in ('clipboard', 'autosave', 'lean', 'printers'): data[key] = value in ('1', 'true', 'on')
+        elif key == 'keeprunning': data['keepRunning'] = value in ('1', 'true', 'on')
         elif key == 'network' and value in ('internet', 'offline'): data[key] = value
         else: raise SystemExit(json.dumps({'ok': False, 'error': 'bad_key'}))
         save(data); out = {'ok': True}

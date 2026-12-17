@@ -1063,6 +1063,8 @@ class Service:
         if self.life.due(time.monotonic()) and not self.busy_action:
             action = lifecycle.idle_action(self.state["when_idle"], self.power.on_battery, *hostinfo.meminfo(),
                                            hostinfo.under_pressure())
+            if action is None:
+                return False
             log(f"no Windows app open for {self.cfg['idle_seconds']} s: {action}")
             self.run_idle(action)
         return False

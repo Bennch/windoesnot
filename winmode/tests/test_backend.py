@@ -216,3 +216,10 @@ class TinyLevels(unittest.TestCase):
     def test_setup_passes_the_level_to_tune(self):
         text = (Path(__file__).resolve().parents[1] / "guest" / "setup.ps1").read_text()
         self.assertIn('-Install -Level $level', text)
+
+
+class KeepRunning(unittest.TestCase):
+    def test_run_policy_never_pauses_unless_memory_is_short(self):
+        from winmode import lifecycle
+        self.assertIsNone(lifecycle.idle_action("run", True, 1, 100))
+        self.assertEqual(lifecycle.idle_action("run", False, 50, 100, True), lifecycle.SAVE)

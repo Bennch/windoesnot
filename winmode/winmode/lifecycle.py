@@ -55,6 +55,9 @@ def state_from_vm(vm_state, setting_up=False, error=None):
 def idle_action(policy, on_battery, mem_available, mem_total, mem_pressure=False):
     """What to do with an idle guest: PAUSE (keep in memory) or SAVE (to
     disk, freeing all its memory)."""
+    if policy == "run":
+        # Keep running: only a host short of memory still gets it back.
+        return SAVE if mem_pressure else None
     if policy == "keep":
         return PAUSE
     if policy == "save":

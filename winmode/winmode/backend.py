@@ -75,7 +75,7 @@ def status(enabled, host_facts):
             "version_label": "Windows 11 Pro" if version else "", "ram_gb": round((host.get("memory_bytes") or 0) / 1024**3) or 4,
             "cpus": host.get("cpus") or 2, "disk_gb": 64, "disk_used_gb": round((host.get("disk_bytes") or 0) / 1024**3, 2),
             "clipboard": bool(opts.get("clipboard")), "printers": bool(opts.get("printers")),
-            "folders": _folders(opts.get("folders") or []), "network": "internet", "autosave": host.get("when_idle") != "keep",
+            "folders": _folders(opts.get("folders") or []), "network": "internet", "autosave": host.get("when_idle") not in ("keep", "run"), "keepRunning": host.get("when_idle") == "run",
             "notepad_session": host.get("notepad_session") == "restore",
             "lean": True, "open_windows": user.get("windows") or 0,
             "setup": {"phase": setup.get("stage") or user.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0,
@@ -215,6 +215,8 @@ def run(argv, versions, enabled, host_facts):
         if key == "autosave" and value in ("on", "off", "true", "false", "1", "0"):
             policy = "automatic" if value in ("on", "true", "1") else "memory"
             return _result("agent", "SetOption", ("whenIdle", policy), "(ss)")
+        if key == "keeprunning" and value in ("on", "off"):
+            return _result("agent", "SetOption", ("whenIdle", "run" if value == "on" else "automatic"), "(ss)")
         if key == "notepad_session" and value in ("on", "off"):
             return _result("agent", "SetOption", ("notepadSession", "restore" if value == "on" else "new"), "(ss)")
         raise BackendError("unsupported_setting")

@@ -2056,6 +2056,8 @@ var strings = {
     "winmode.access.internetDesc": "Windows may reach the internet, but not your other devices on the home network.",
     "winmode.access.autosave": "Save resources when idle",
     "winmode.access.autosaveDesc": "Windows pauses when no program is open and is saved later.",
+    "winmode.access.keepRunning": "Keep running",
+    "winmode.access.keepRunningDesc": "Windows keeps running with no program open, for updates or long tasks. Uses memory all the time.",
     "winmode.access.notepadSession": "Notepad continues its last session",
     "winmode.access.notepadSessionDesc": "Windows Notepad reopens every window and tab from last time when it starts. Off: one click opens exactly one new window, and Notepad asks to save when it closes.",
     "winmode.remove.title": "Remove",

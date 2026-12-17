@@ -46,7 +46,7 @@ FOLDER_CHOICES = ("Documents", "Downloads", "Pictures", "Desktop", "Music", "Vid
 
 # notepad_session: whether Windows' Notepad continues its last session
 # (every window it had open comes back) or starts with one new window.
-OPTION_KEYS = {"when_idle": ("keep", "save", "automatic"), "notepad_session": ("restore", "new")}
+OPTION_KEYS = {"when_idle": ("keep", "save", "automatic", "run"), "notepad_session": ("restore", "new")}
 
 
 def load():

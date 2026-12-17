@@ -456,7 +456,12 @@ Column {
                 Divider {}
                 Row2 {
                     title: page.tr("access.autosave"); desc: page.tr("access.autosaveDesc")
-                    Toggle { on: page.st.autosave !== false; onToggled: page.run(["set", "autosave", on ? "off" : "on"]) }
+                    Toggle { on: page.st.autosave !== false && page.st.keepRunning !== true; onToggled: page.run(["set", "autosave", on ? "off" : "on"]) }
+                }
+                Divider {}
+                Row2 {
+                    title: page.tr("access.keepRunning"); desc: page.tr("access.keepRunningDesc")
+                    Toggle { on: page.st.keepRunning === true; onToggled: page.run(["set", "keeprunning", on ? "off" : "on"]) }
                 }
                 Divider {}
                 Row2 {
