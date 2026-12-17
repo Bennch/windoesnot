@@ -71,3 +71,20 @@ def write_file(domain, guest_path, data, chunk=48 * 1024):
                 "handle": h, "buf-b64": base64.b64encode(data[i:i + chunk]).decode()}}, timeout=30)
     finally:
         virsh.agent_command(domain, {"execute": "guest-file-close", "arguments": {"handle": h}})
+
+
+def read_file(domain, guest_path, limit=64 * 1024 * 1024):
+    """Read an installed executable for its imports, with a firm memory cap."""
+    h = virsh.agent_command(domain, {"execute": "guest-file-open", "arguments": {"path": guest_path, "mode": "rb"}})["return"]
+    data = bytearray()
+    try:
+        while True:
+            part = virsh.agent_command(domain, {"execute": "guest-file-read", "arguments": {
+                "handle": h, "count": 256 * 1024}}, timeout=30)["return"]
+            data.extend(base64.b64decode(part.get("buf-b64", "")))
+            if len(data) > limit:
+                raise ValueError("executable exceeds runtime scan limit")
+            if part.get("eof"):
+                return bytes(data)
+    finally:
+        virsh.agent_command(domain, {"execute": "guest-file-close", "arguments": {"handle": h}})

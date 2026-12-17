@@ -311,52 +311,57 @@ def runtime_needs(path):
                 data = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
             except ValueError:
                 return []
-            pe = _pe(data)
-            if not pe:
-                return []
-            arch = pe[0]
             folder = os.path.dirname(path)
             beside = {n.lower() for n in os.listdir(folder)} if folder and os.path.isdir(folder) else set()
-            needs = []
-            for dll in imported_dlls(data):
-                year = VC_DLLS.get(dll)
-                if year and dll not in beside:
-                    name = f"{year}-{'x64' if arch == 'arm64' else arch}"
-                    if name not in needs:
-                        needs.append(name)
-                elif DIRECTX_DLL.fullmatch(dll) and dll not in beside and "directx" not in needs:
-                    needs.append("directx")
             stem = os.path.splitext(path)[0]
             config = stem + ".runtimeconfig.json"
             blob = b""
             if os.path.isfile(config):
                 with open(config, "rb") as c:
                     blob = c.read(65536)
-            elif len(data) > 64 and data.find(b'"runtimeOptions"') >= 0:
-                start = data.find(b'"runtimeOptions"')
-                blob = bytes(data[max(0, start - 16):start + 4096])
-            if blob and b'"includedFrameworks"' not in blob:
-                for kind, major in FRAMEWORK.findall(blob):
-                    name = ("dotnet-desktop-" if kind == b"WindowsDesktop" else "dotnet-") + f"{int(major)}-{arch}"
-                    if name not in needs:
-                        needs.append(name)
-            # A Java program in an .exe wrapper that looks for an installed
-            # Java (launch4j, WinRun4J, exe4j), unless it carries its own.
-            if (data.find(b"launch4j") >= 0 or data.find(b"WinRun4J") >= 0 or data.find(b"exe4j") >= 0) \
-                    and not {"jre", "runtime", "jdk"} & beside:
-                needs.append("java")
-            # The Desktop Runtime brings the .NET Runtime of its version along.
-            needs = [n for n in needs if not (n.startswith("dotnet-") and not n.startswith("dotnet-desktop-")
-                                              and "dotnet-desktop-" + n[len("dotnet-"):] in needs)]
-            version = clr_version(data)
-            if version.startswith(("v2.", "v1.")):
-                allowed = ""
-                if os.path.isfile(path + ".config"):
-                    with open(path + ".config", encoding="utf-8", errors="replace") as c:
-                        allowed = c.read(65536)
-                if 'version="v4' not in allowed:
-                    needs.append("netfx3")
-            return needs
+            allowed = ""
+            if os.path.isfile(path + ".config"):
+                with open(path + ".config", encoding="utf-8", errors="replace") as c:
+                    allowed = c.read(65536)
+            return runtime_needs_data(data, beside, blob, allowed)
+    except (OSError, struct.error, IndexError, ValueError):
+        return []
+
+
+def runtime_needs_data(data, beside=(), runtimeconfig=b"", appconfig=""):
+    """The same PE check for bytes read from an installed Windows program."""
+    try:
+        pe = _pe(data)
+        if not pe:
+            return []
+        arch = pe[0]
+        beside = {n.lower() for n in beside}
+        needs = []
+        for dll in imported_dlls(data):
+            year = VC_DLLS.get(dll)
+            if year and dll not in beside:
+                name = f"{year}-{'x64' if arch == 'arm64' else arch}"
+                if name not in needs:
+                    needs.append(name)
+            elif DIRECTX_DLL.fullmatch(dll) and dll not in beside and "directx" not in needs:
+                needs.append("directx")
+        blob = runtimeconfig
+        if not blob and len(data) > 64 and data.find(b'"runtimeOptions"') >= 0:
+            start = data.find(b'"runtimeOptions"')
+            blob = bytes(data[max(0, start - 16):start + 4096])
+        if blob and b'"includedFrameworks"' not in blob:
+            for kind, major in FRAMEWORK.findall(blob):
+                name = ("dotnet-desktop-" if kind == b"WindowsDesktop" else "dotnet-") + f"{int(major)}-{arch}"
+                if name not in needs:
+                    needs.append(name)
+        if any(data.find(marker) >= 0 for marker in (b"launch4j", b"WinRun4J", b"exe4j")) \
+                and not {"jre", "runtime", "jdk"} & beside:
+            needs.append("java")
+        needs = [n for n in needs if not (n.startswith("dotnet-") and not n.startswith("dotnet-desktop-")
+                                          and "dotnet-desktop-" + n[len("dotnet-"):] in needs)]
+        if clr_version(data).startswith(("v2.", "v1.")) and 'version="v4' not in appconfig:
+            needs.append("netfx3")
+        return needs
     except (OSError, struct.error, IndexError, ValueError):
         return []
 

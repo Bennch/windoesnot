@@ -1458,13 +1458,65 @@ class Agent:
         if any(g is None for g in guest):
             return "Windows apps can only open files in your shared folders. Move it to Documents, then try again."
         args = split_arguments(app.get("arguments", "")) + guest
-        self.launch(app["target"], args, app["name"], app_id, defer.done)
+        self.launch_installed(app["target"], args, app["name"], app_id, defer.done)
         return defer
 
     def m_launch_program(self, sender, path, args, defer):
         app_id = launchers.app_id_for_image(path, self.registry)
-        self.launch(path, list(args), launchers.exe_stem(path) or "Windows app", app_id, defer.done)
+        name = self.registry[app_id]["name"] if app_id in self.registry else launchers.exe_stem(path) or "Windows app"
+        self.launch_installed(path, list(args), name, app_id, defer.done)
         return defer
+
+    def launch_installed(self, path, args, name, app_id, done):
+        """Check a Start-menu program's PE once, installing missing runtimes first."""
+        if not app_id or not path.lower().endswith(".exe"):
+            self.launch(path, args, name, app_id, done)
+            return
+        checked = self.options.get("runtime_checked") or {}
+        if not isinstance(checked, dict):
+            checked = {}
+        if checked.get(app_id) == path:
+            self.launch(path, args, name, app_id, done)
+            return
+        preparing = {"process": None}
+
+        def finish(remember):
+            process = preparing["process"]
+            if process and process.poll() is None:
+                process.terminate()
+            if remember:
+                checked[app_id] = path
+                self.options["runtime_checked"] = checked
+                config.write_json(config.user_config_file(), self.options)
+            self.launch(path, args, name, app_id, done)
+
+        def needs_ready(reply):
+            if not reply.get("ok"):
+                log("runtime scan:", reply.get("error"))
+                finish(False)
+                return
+            names = [name for name in reply.get("needs", []) if isinstance(name, str)]
+            if not names:
+                finish(True)
+                return
+            try:
+                preparing["process"] = subprocess.Popen(
+                    ["windoesnot-windows-program", "--preparing", name],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError as exc:
+                log("preparing dialog:", exc)
+            def installed(answer):
+                if not answer.get("ok"):
+                    log("runtimes:", answer.get("error"))
+                finish(bool(answer.get("ok")))
+            self.call_json("Runtimes", (",".join(names),), "(s)", installed, timeout=1900)
+
+        def woke(reply):
+            if not reply.get("ok"):
+                finish(False)
+                return
+            self.call_json("RuntimeNeeds", (path,), "(s)", needs_ready, timeout=180)
+        self.call_json("Wake", done=woke, timeout=180)
 
     def m_uninstall_app(self, sender, app_id, defer):
         """Settings' Uninstall for a Windows app. A Store app is removed

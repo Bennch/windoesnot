@@ -27,8 +27,8 @@ def _json(which, method):
     return json.loads(_call(which, method, timeout=10))
 
 
-def _result(which, method, args=None, signature=None):
-    answer = _call(which, method, args, signature)
+def _result(which, method, args=None, signature=None, timeout=600):
+    answer = _call(which, method, args, signature, timeout=timeout)
     if answer:
         raise BackendError(str(answer))
     return {"ok": True}
@@ -177,7 +177,7 @@ def run(argv, versions, enabled, host_facts):
                 files.append(str(path))
         # The agent's Launch interface takes host paths and applies to_guest
         # again before starting the Windows program.
-        out = _result("agent", "Launch", (args[0], files), "(sas)")
+        out = _result("agent", "Launch", (args[0], files), "(sas)", timeout=2200)
         out["launched"] = args[0]
         return out
     if command == "open-file" and len(args) in (1, 2):

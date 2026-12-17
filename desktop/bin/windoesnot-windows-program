@@ -12,7 +12,7 @@ from pathlib import Path
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 GERMAN = (os.environ.get('LANGUAGE') or os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or '').startswith('de')
 
@@ -551,6 +551,34 @@ class App(Adw.Application):
         Window(self, self.filename).present()
 
 
+class PreparingApp(Adw.Application):
+    """The same small work dialog for an installed app's first runtime check."""
+    def __init__(self, name):
+        super().__init__(application_id='me.windoesnot.WindowsProgramPreparing', flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.name = name[:80]
+
+    def do_activate(self):
+        window = Adw.ApplicationWindow(application=self, title=tr('Wird vorbereitet', 'Getting ready'))
+        window.set_default_size(360, 180)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box.set_margin_top(28)
+        box.set_margin_bottom(28)
+        box.set_margin_start(28)
+        box.set_margin_end(28)
+        spinner = Gtk.Spinner(spinning=True)
+        spinner.set_size_request(36, 36)
+        box.append(spinner)
+        title = Gtk.Label(label=tr('Wird vorbereitet …', 'Getting ready …'))
+        title.add_css_class('title-2')
+        box.append(title)
+        name = Gtk.Label(label=self.name)
+        name.add_css_class('dim-label')
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        box.append(name)
+        window.set_content(box)
+        window.present()
+
+
 class Picker(Adw.Application):
     """Settings > Windows mode > Choose file: pick an .exe/.msi."""
     def __init__(self):
@@ -592,6 +620,8 @@ class FolderPicker(Picker):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['--preparing'] and len(sys.argv) == 3:
+        raise SystemExit(PreparingApp(sys.argv[2]).run([sys.argv[0]]))
     if '--winmode-pick-folder' in sys.argv[1:]:
         raise SystemExit(FolderPicker().run([sys.argv[0]]))
     if '--winmode-pick' in sys.argv[1:]:

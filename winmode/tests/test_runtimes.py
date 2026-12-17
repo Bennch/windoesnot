@@ -82,6 +82,12 @@ class RuntimeNeeds(unittest.TestCase):
         path = self.exe(tiny_pe(["MSVCR80.dll", "msvcr90.dll", "d3dx9_43.dll", "XINPUT1_3.dll"], machine=0x14C))
         self.assertEqual(compat.runtime_needs(path), ["vc2005-x86", "vc2008-x86", "directx"])
 
+    def test_installed_program_bytes_use_same_import_check(self):
+        data = tiny_pe(["VCRUNTIME140.dll", "d3dx9_43.dll"], clr="v2.0.50727")
+        self.assertEqual(compat.runtime_needs_data(data), ["vc-x64", "directx", "netfx3"])
+        self.assertEqual(compat.runtime_needs_data(data, beside=["vcruntime140.dll", "d3dx9_43.dll"],
+                                                   appconfig='<supportedRuntime version="v4.0"/>'), [])
+
     def test_java_wrapper(self):
         path = self.exe(tiny_pe(["kernel32.dll"], extra=b"...launch4j..."))
         self.assertEqual(compat.runtime_needs(path), ["java"])

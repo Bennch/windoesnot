@@ -24,7 +24,7 @@ import time
 
 from gi.repository import Gio, GLib
 
-from . import activation, catalog, config, dbusutil, documents, firewall, guestlink, hostinfo, install, lifecycle, paths, qga, setup, virsh
+from . import activation, catalog, compat, config, dbusutil, documents, firewall, guestlink, hostinfo, install, lifecycle, paths, qga, setup, virsh
 
 XML = """
 <node>
@@ -120,6 +120,10 @@ XML = """
     </method>
     <method name="Runtimes">
       <arg name="names" type="s" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="RuntimeNeeds">
+      <arg name="path" type="s" direction="in"/>
       <arg type="s" direction="out"/>
     </method>
     <method name="CatalogStatus"><arg type="s" direction="out"/></method>
@@ -382,6 +386,7 @@ class Service:
             "InstallMachine": (self.m_install_machine, "s", True),
             "QuietElevation": (self.m_quiet_elevation, "s", True),
             "Runtimes": (self.m_runtimes, "s", True),
+            "RuntimeNeeds": (self.m_runtime_needs, "s", True),
             "CatalogStatus": (self.m_catalog_status, "s", True),
             "CatalogAction": (self.m_catalog_action, "s", True),
             "EndProgram": (self.m_end_program, "s", True),
@@ -2116,6 +2121,28 @@ class Service:
                                                                       else {"ok": False, "error": str(result)})))
         return defer
 
+    def m_runtime_needs(self, sender, path, defer):
+        """Inspect an installed app's PE imports in Windows once, before launch."""
+        if (len(path) > 512 or not re.match(r"^[A-Za-z]:\\", path) or not path.lower().endswith(".exe")
+                or ".." in path or any(ord(char) < 32 for char in path)):
+            return json.dumps({"ok": False, "error": "invalid program path"})
+
+        def work():
+            data = qga.read_file(self.domain, path)
+            try:
+                runtimeconfig = qga.read_file(self.domain, path[:-4] + ".runtimeconfig.json", 65536)
+            except Exception:
+                runtimeconfig = b""
+            try:
+                appconfig = qga.read_file(self.domain, path + ".config", 65536).decode("utf-8", "replace")
+            except Exception:
+                appconfig = ""
+            return {"ok": True, "needs": compat.runtime_needs_data(data, runtimeconfig=runtimeconfig, appconfig=appconfig)}
+
+        dbusutil.in_thread(work, done=lambda result: defer.done(json.dumps(
+            result if not isinstance(result, Exception) else {"ok": False, "error": str(result)})))
+        return defer
+
     def m_quiet_elevation(self, sender, on, defer):
         """Lets an installer in the person's session become administrator
         without asking, for as long as it runs (install.quiet_elevation_script)."""
@@ -2138,8 +2165,10 @@ class Service:
             parsed = json.loads(out)
             office = set((parsed.get("office") or "").split(","))
             listed = parsed.get("winget") or ""
+            direct = set(parsed.get("direct") or [])
             return {"ok": True, "installed": [row["id"] for row in catalog.load()
                     if (row.get("product") in office if row["source"] == "odt"
+                        else row["id"] in direct if row["source"] == "download"
                         else row.get("wingetId", "\0") in listed)]}
         dbusutil.in_thread(work, done=lambda result: defer.done(json.dumps(
             result if not isinstance(result, Exception) else {"ok": False, "error": str(result)})))
@@ -2168,6 +2197,9 @@ class Service:
                     qga.powershell(self.domain, "New-Item -ItemType Directory -Force 'C:\\ProgramData\\WinDoesNot\\odt' | Out-Null", 30)
                     qga.write_file(self.domain, dest, catalog.office_xml(row["product"], language, remove).encode())
                     code, out, err = qga.powershell(self.domain, catalog.office_script(remove), 5400)
+            elif row["source"] == "download":
+                script = catalog.download_script(item_id) if action == "install" else catalog.download_uninstall_script(item_id)
+                code, out, err = qga.powershell(self.domain, script, 3600)
             else:
                 code, out, err = qga.powershell(self.domain, catalog.winget_script(row["wingetId"], action), 3600)
                 if (action == "install" and code and
