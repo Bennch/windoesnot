@@ -2098,6 +2098,21 @@
       ]
     },
     {
+      "id": "win-mode",
+      "name": {
+        "de": "Windows-Modus",
+        "en": "Windows mode"
+      },
+      "category": "windows",
+      "packages": [],
+      "description": {
+        "de": "Richtet nach dem ersten Anmelden im Hintergrund ein schlankes Windows 11 ein, für Programme, die es nur für Windows gibt (Download etwa 6,5 GB, eigene Windows-Lizenz). Mit dem Häkchen stimmst du den Microsoft-Lizenzbedingungen zu. Die Windows-Programme unten brauchen ihn.",
+        "en": "Sets up a lean Windows 11 in the background after your first sign-in, for programs that only exist for Windows (about 6.5 GB download, your own Windows licence). Ticking this accepts Microsoft's licence terms. The Windows programs below need it."
+      },
+      "required": false,
+      "source": "winmode"
+    },
+    {
       "id": "win-adobe-cc",
       "name": {
         "de": "Adobe Creative Cloud (Photoshop und mehr)",

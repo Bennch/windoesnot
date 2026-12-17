@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-SOURCES = ('offline', 'flatpak', 'repo', 'aur', 'webapp', 'link', 'winget', 'office')
+SOURCES = ('offline', 'flatpak', 'repo', 'aur', 'webapp', 'link', 'winget', 'office', 'winmode')
 # https only, plain host and path: no credentials, ports, queries or fragments, no shell metacharacters.
 # Office Deployment Tool product ids (Microsoft's list of supported product ids); only these may appear in the catalogue.
 OFFICE_PRODUCTS = frozenset({
@@ -132,6 +132,8 @@ def pending_reference(app):
         return source, [app['office_product']]
     if source in ('webapp', 'link'):
         return source, [app['url']]
+    if source == 'winmode':
+        return source, ['11']
     raise ValueError('Not a deferred application')
 
 

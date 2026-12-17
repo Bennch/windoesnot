@@ -68,7 +68,7 @@ def status(catalog):
         elif source in ('repo', 'aur'):
             kind = 'store'
             ready = app_id in done or installed_package(app.get('repo_packages') or [app.get('aur_package', '')])
-        elif source in ('winget', 'office'):
+        elif source in ('winget', 'office', 'winmode'):
             kind, ready = 'windows', app_id in done
         else:
             kind = 'web'
@@ -208,10 +208,89 @@ def write_webapp(app, name, dry, link=False):
     return True
 
 
+WINMODE_READY = ('running', 'paused', 'saved', 'stopped')
+
+
+def winmode(*args, timeout=120, env=None):
+    """windoesnot-winmode's JSON answer, {} when it fails."""
+    try:
+        out = subprocess.run(['windoesnot-winmode', *args], capture_output=True, text=True, timeout=timeout,
+                             env={**os.environ, **(env or {})}, check=False).stdout
+        return json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+
+
+def windows_apps(catalog, dry):
+    """Windows mode chosen in the installer (win-mode): set it up in the background, then install the Windows
+    programs chosen there from Windows mode's own catalogue (matched by winget id or Office product). Also runs
+    when only programs were chosen and someone sets Windows mode up later. One copy at a time; it waits as long
+    as setup takes and picks up again at the next sign-in."""
+    import fcntl
+    STATE.mkdir(parents=True, exist_ok=True)
+    lock = open(STATE / 'winmode-pending.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+    todo = remaining(catalog)
+    wanted_mode = any(a['id'] == 'win-mode' for a in todo)
+    apps = [a for a in todo if a['source'] in ('winget', 'office')]
+    if not wanted_mode and not apps:
+        return 0
+    state = winmode('status').get('state', 'not_setup')
+    if state == 'not_setup':
+        if not wanted_mode:
+            return 0   # programs only: they wait until Windows mode is set up in Settings
+        if dry:
+            print('RUN: windoesnot-winmode setup 11')
+            return 0
+        # The installer's Windows mode entry says that ticking it accepts Microsoft's licence terms.
+        answer = winmode('setup', '11', env={'WINDOESNOT_WINMODE_TERMS_ACCEPTED': '1'}, timeout=300)
+        if answer.get('ok') is False or answer.get('error'):
+            notify(tr('Windows-Modus nicht eingerichtet', 'Windows mode not set up'),
+                   tr('Richte ihn in den Einstellungen unter Windows-Modus ein.', 'Set it up in Settings under Windows mode.'), dry)
+            mark_done('win-mode')
+            return 1
+        notify(tr('Windows-Modus wird eingerichtet', 'Setting up Windows mode'),
+               tr('Das läuft im Hintergrund und dauert je nach Internet eine Weile. Den Stand zeigt das Windows-Symbol in der Taskleiste.',
+                  'This runs in the background and takes a while, depending on your internet. The Windows icon in the taskbar shows progress.'), dry)
+    while True:
+        state = winmode('status').get('state', 'not_setup')
+        if state in WINMODE_READY:
+            break
+        if state in ('error', 'not_setup'):
+            return 1   # setup failed or was cancelled: Settings shows why; try again at the next sign-in
+        time.sleep(60)
+    mark_done('win-mode')
+    if not apps or dry:
+        return 0
+    rows = winmode('catalog', timeout=600).get('apps') or []
+    by_ref = {('winget', r.get('wingetId')): r['id'] for r in rows if r.get('wingetId')}
+    by_ref.update({('office', r.get('product')): r['id'] for r in rows if r.get('product')})
+    name = lambda a: a['name']['de' if german else 'en']  # noqa: E731
+    installed, failed = [], []
+    for app in apps:
+        ref = app.get('winget_id') if app['source'] == 'winget' else app.get('office_product')
+        item = by_ref.get((app['source'], ref))
+        if item and winmode('install-catalog', item, timeout=6000).get('ok'):
+            mark_done(app['id'])
+            installed.append(name(app))
+        else:
+            failed.append(name(app))
+    if installed:
+        notify(tr('Windows-Programme installiert', 'Windows programs installed'), ', '.join(installed), False)
+    if failed:
+        notify(tr('Windows-Programme nicht installiert', 'Windows programs not installed'),
+               ', '.join(failed) + tr(': im Store unter Windows-Programme erneut versuchen.', ': try again in the Store under Windows programs.'), False)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dry-run', action='store_true', help='print what would run, change nothing')
     parser.add_argument('--no-wait', action='store_true', help='do not wait for the network, try once')
+    parser.add_argument('--windows', action='store_true', help='set up Windows mode if chosen, then install the Windows programs (long-running)')
     parser.add_argument('--status', action='store_true', help='print the apps left for later and their state as JSON, change nothing')
     args = parser.parse_args()
     catalog = load_catalog(BASE / 'iso/software/catalog.json') if (BASE / 'iso/software/catalog.json').is_file() \
@@ -219,6 +298,8 @@ def main():
     if args.status:
         print(json.dumps({'apps': status(catalog)}))
         return 0
+    if args.windows:
+        return windows_apps(catalog, args.dry_run)
     todo = remaining(catalog)
     if not todo:
         return 0
@@ -227,6 +308,10 @@ def main():
     webapps = [a for a in todo if a['source'] == 'webapp']
     links = [a for a in todo if a['source'] == 'link']
     winapps = [a for a in todo if a['source'] in ('winget', 'office')]
+    # Windows mode and its programs take hours at most: a detached copy of this script waits for them.
+    if (winapps or any(a['source'] == 'winmode' for a in todo)) and not args.dry_run:
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), '--windows'], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
     name = lambda a: a['name']['de' if german else 'en']  # noqa: E731
     # Launchers need no network: create them first so they exist even while Flatpaks wait for the internet.
     created = [name(a) for a in webapps if write_webapp(a, name(a), args.dry_run)] + [name(a) for a in links if write_webapp(a, name(a), args.dry_run, link=True)]

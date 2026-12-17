@@ -118,3 +118,18 @@ with tempfile.TemporaryDirectory() as temp:
         'RUN: flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo',
         'RUN: flatpak install --user --noninteractive -y flathub org.kde.krita'], out
 print('PASS pending-apps flatpak remote')
+
+# Windows mode ticked in the installer: set up in the background (dry run shows the call); programs only: wait for Settings.
+with tempfile.TemporaryDirectory() as temp:
+    d = Path(temp); pend = d / 'pending.json'; bins = d / 'bin'; bins.mkdir()
+    (bins / 'windoesnot-winmode').write_text('#!/bin/sh\necho \'{"state": "not_setup"}\'\n'); (bins / 'windoesnot-winmode').chmod(0o755)
+    env = {**os.environ, 'PATH': f'{bins}:{os.environ["PATH"]}', 'WINDOESNOT_PENDING': str(pend), 'XDG_STATE_HOME': str(d / 's'), 'LANG': 'en_US.UTF-8'}
+    env.pop('WINDOESNOT_BASE', None)
+    tool = str(ROOT / 'desktop/bin/windoesnot-pending-apps')
+    pend.write_text(json.dumps({'schema_version': 1, 'pending': ['win-mode', 'win-notepadpp']}))
+    out = subprocess.run([tool, '--windows', '--dry-run'], env=env, check=True, capture_output=True, text=True).stdout
+    assert out.strip() == 'RUN: windoesnot-winmode setup 11', out
+    pend.write_text(json.dumps({'schema_version': 1, 'pending': ['win-notepadpp']}))
+    out = subprocess.run([tool, '--windows', '--dry-run'], env=env, check=True, capture_output=True, text=True).stdout
+    assert out.strip() == '', out
+print('PASS pending-apps windows mode')
