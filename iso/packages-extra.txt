@@ -120,7 +120,9 @@ libsndfile
 zita-convolver
 libebur128
 rnnoise
-lsp-plugins
+pipewire-audio
+lsp-plugins-lv2
+lsp-plugins-ladspa
 calf
 soundtouch
 libbs2b
