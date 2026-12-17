@@ -38,10 +38,11 @@ class Documents(unittest.TestCase):
                   {"app": "winword", "name": "Quote.docx", "saved": True}]
         docs = documents.documents(ws, office)
         got = {d["document"]: d["unsaved"] for d in docs}
+        # Notepad's clean title names only the tab in front: not taken as saved.
         self.assertEqual(got, {"Budget 2027.xlsx": True, "Book1": False, "Quote.docx": False,
-                               "save and restore test, unsaved": True, "notes.txt": False, "Map": None})
+                               "save and restore test, unsaved": True, "notes.txt": None, "Map": None})
         # Unsaved first, then what can't be told, then what is saved.
-        self.assertEqual([d["unsaved"] for d in docs], [True, True, None, False, False, False])
+        self.assertEqual([d["unsaved"] for d in docs], [True, True, None, None, False, False])
         self.assertEqual(docs[0]["app"], "Excel")
 
     def test_office_out_of_reach_is_not_taken_as_saved(self):
@@ -49,6 +50,13 @@ class Documents(unittest.TestCase):
         self.assertIsNone(documents.documents(ws, None)[0]["unsaved"])
         # A document Office didn't list (a second Word, say).
         self.assertIsNone(documents.documents(ws, [{"app": "winword", "name": "Other.docx", "saved": True}])[0]["unsaved"])
+
+    def test_windows_11_titles_end_with_an_en_dash(self):
+        # As seen in the test VM (17.12.2026): Notepad and Edge.
+        ws = [window(r"C:\Windows\System32\notepad.exe", "Unbenannt \u2013 Notepad"),
+              window(r"C:\Windows\System32\notepad.exe", "*Brief.txt \u2013 Editor")]
+        docs = {d["document"]: d["unsaved"] for d in documents.documents(ws, None)}
+        self.assertEqual(docs, {"Unbenannt": None, "Brief.txt": True})
 
     def test_dot_markers_and_app_names(self):
         ws = [window(r"C:\VS\Code.exe", "\u25cf main.py - project - Visual Studio Code")]

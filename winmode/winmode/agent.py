@@ -59,6 +59,10 @@ XML = """
       <arg name="action" type="s" direction="in"/>
       <arg type="s" direction="out"/>
     </method>
+    <method name="BeforeLeaving">
+      <arg name="action" type="s" direction="in"/>
+      <arg type="b" direction="out"/>
+    </method>
     <method name="Documents"><arg type="s" direction="out"/></method>
     <method name="RefreshApps"><arg type="s" direction="out"/></method>
     <method name="SetOption">
@@ -342,6 +346,7 @@ class Agent:
             "CopyIntoDocuments": (self.m_copy, "as", False),
             "RefreshApps": (self.m_refresh, "s", False),
             "Power": (self.m_power, "s", False),
+            "BeforeLeaving": (self.m_before_leaving, "b", False),
             "Documents": (self.m_documents, "s", False),
             "SetOption": (self.m_set_option, "s", False),
             "SetProductKey": (self.m_set_product_key, "s", False),
@@ -1031,7 +1036,10 @@ class Agent:
                     self.mark(app_id, "warm", bool(reply.get("warm")))
                     done("")
                 elif reply.get("error") in ("no-session", "not-connected", "timeout") and time.monotonic() < deadline:
-                    GLib.timeout_add(250, lambda: (attempt(), False)[1])
+                    # The guest session helper can appear between polls after
+                    # sign-in; retry promptly so the first app need not wait
+                    # another quarter second before Windows starts it.
+                    GLib.timeout_add(100, lambda: (attempt(), False)[1])
                 else:
                     log("launch failed:", reply)
                     done("That Windows app didn't open. Try again.")
@@ -1728,12 +1736,18 @@ class Agent:
                           GLib.Variant("(ss)", (action, payload)), GLib.VariantType("(s)"), Gio.DBusCallFlags.NONE,
                           ASK_TIMEOUT * 1000, None, finished)
 
-    def ask_before_leaving(self, finish):
+    def m_before_leaving(self, sender, action, defer):
+        if action not in ("signout", "restart", "shutdown"):
+            raise ValueError("unsupported session action")
+        self.ask_before_leaving(lambda cancel: defer.done(bool(cancel)), action)
+        return defer
+
+    def ask_before_leaving(self, finish, action=None):
         """WinDoesNot is shutting down, restarting or signing out with Windows
         apps open: board 9.9. Keep my work saves Windows to disk as it is
         (the next sign-in brings it back), Close without saving shuts it
         down, Go back calls the session's end off. finish(cancel)."""
-        action = self.leaving.current()
+        action = action or self.leaving.current()
         words = {"restart": "restart", "signout": "sign out"}.get(action, "shut down")
 
         def kept(reply):

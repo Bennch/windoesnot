@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.windoesnot.SystemDialogs
+Exec=/usr/bin/windoesnot-system-dialogs serve

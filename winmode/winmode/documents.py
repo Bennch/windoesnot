@@ -19,8 +19,13 @@ import os
 import re
 
 # Programs that put a marker in their window title while there are unsaved
-# changes, so a title without one means everything is saved.
-MARKS_UNSAVED = {"notepad", "notepad++", "code", "sublime_text", "paintdotnet"}
+# changes, so a title without one means everything is saved. Not Windows 11's
+# Notepad: it has tabs and its title names only the tab in front, so a clean
+# title says nothing about the other tabs (a marker still counts).
+MARKS_UNSAVED = {"notepad++", "code", "sublime_text", "paintdotnet"}
+# Between the document and the app in a title: Windows 11's own apps use an
+# en dash ("Unbenannt – Editor"), older programs a hyphen.
+APP_SEPARATORS = (" - ", " \u2013 ", " \u2014 ")
 # Programs that never hold a document of their own.
 NOTHING_TO_SAVE = {"explorer", "calc", "calculatorapp", "systemsettings", "taskmgr", "charmap", "mmc", "control",
                    "applicationframehost", "msiexec", "setup"}
@@ -44,9 +49,10 @@ def split_title(title):
             t, marked = t[len(mark):].strip(), True
         if t.endswith(mark):
             t, marked = t[:-len(mark)].strip(), True
-    # "Budget 2027.xlsx - Excel", "*notes.txt - Notepad": the app comes last.
-    if " - " in t:
-        t = t.rsplit(" - ", 1)[0].strip()
+    # "Budget 2027.xlsx - Excel", "*notes.txt – Editor": the app comes last.
+    cut = max((t.rfind(sep), sep) for sep in APP_SEPARATORS)
+    if cut[0] > 0:
+        t = t[:cut[0]].strip()
     # Visual Studio Code: "file.py - folder - Visual Studio Code".
     for mark in MARKERS:
         if t.startswith(mark):

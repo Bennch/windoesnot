@@ -184,6 +184,21 @@ ShortcutOverlay {
     panelWindow: panelWindow
 }
 
+IpcHandler {
+    target: "windoesnot-dialogs"
+    function askWindowsShutdown(id: string, action: string, payload: string) {
+        // qs ipc keeps the quoted JSON argument as text; unwrap that one
+        // layer before the dialog parses the document list.
+        var docs = payload
+        try {
+            var decoded = JSON.parse(payload)
+            if (typeof decoded === "string") docs = decoded
+        } catch (e) { }
+        windowsShutdownDialog.ask(id, action, docs)
+    }
+}
+WindowsShutdownDialog { id: windowsShutdownDialog; settingsMenu: settingsMenu }
+
 // Snap Preview Manager - Loaded from separate file
 SnapManager {
     id: snapManager
@@ -6120,7 +6135,7 @@ FloatingWindow {
 
                             Process {
                                 id: lockProc
-                                command: ["bash", "-c", "loginctl terminate-user \"\""]
+                                command: ["windoesnot-winmode", "leave", "signout"]
                                 running: false
                             }
 
@@ -6159,7 +6174,7 @@ FloatingWindow {
 
                             Process {
                                 id: rebootProc
-                                command: ["windoesnot-bounded", "8", "bash", "-c", "systemctl reboot"]
+                                command: ["windoesnot-winmode", "leave", "restart"]
                                 running: false
                             }
 
@@ -6194,7 +6209,7 @@ FloatingWindow {
 
                             Process {
                                 id: poweroffProc
-                                command: ["windoesnot-bounded", "8", "bash", "-c", "systemctl poweroff"]
+                                command: ["windoesnot-winmode", "leave", "shutdown"]
                                 running: false
                             }
 
@@ -6720,10 +6735,16 @@ FloatingWindow {
 
     Loader {
         id: audioLoader
-        active: audioWindow.visible || item !== null
+        // The large mixer panel is built in the background a little after the
+        // shell starts (the desktop's own start goes first), or at once when
+        // opened before that. A synchronous first load held the IPC toggle
+        // until the popup timed out (fresh install, 17.12.2026).
+        property bool preload: false
+        active: preload || audioWindow.visible || item !== null
         anchors.fill: parent
         source: "widgets/AudioPanel.qml"
-        asynchronous: false  // Load immediately, not async
+        asynchronous: true
+        Timer { interval: 20000; running: true; onTriggered: audioLoader.preload = true }
 
         onLoaded: {
             item.closeRequested.connect(function() { audioWindow.visible = false })
@@ -7942,7 +7963,7 @@ FloatingWindow {
             if (exitCode === 0) {
                 powerSubMenu.gamingArmed = !cancel
                 if (!cancel && powerSubMenu.gamingThenReboot)
-                    Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-bounded", "8", "systemctl", "reboot"]; running: true }', powerSubMenu)
+                    Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-winmode", "leave", "restart"]; running: true }', powerSubMenu)
             } else if (exitCode !== 126) {
                 Qt.createQmlObject('import Quickshell.Io; Process { command: ["notify-send", "-a", "WinDoesNot", "' + Lang.get("power.gamingFailed", settingsMenu.uiLanguage) + '"]; running: true }', powerSubMenu)
             }
@@ -7995,7 +8016,7 @@ FloatingWindow {
                     onEntered: parent.hovered = true; onExited: parent.hovered = false
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["bash", "-c", "loginctl terminate-user $USER"]; running: true }', powerSubMenu)
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-winmode", "leave", "signout"]; running: true }', powerSubMenu)
                     }
                 }
             }
@@ -8037,7 +8058,7 @@ FloatingWindow {
                     onEntered: parent.hovered = true; onExited: parent.hovered = false
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-bounded", "8", "systemctl", "poweroff"]; running: true }', powerSubMenu)
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-winmode", "leave", "shutdown"]; running: true }', powerSubMenu)
                     }
                 }
             }
@@ -8058,7 +8079,7 @@ FloatingWindow {
                     onEntered: parent.hovered = true; onExited: parent.hovered = false
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-bounded", "8", "systemctl", "reboot"]; running: true }', powerSubMenu)
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-winmode", "leave", "restart"]; running: true }', powerSubMenu)
                     }
                 }
             }

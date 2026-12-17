@@ -15,6 +15,8 @@ Commands (all print one JSON object, exit code 0 on success):
   open-file <path>             open/install a .exe/.msi from the host in Windows
   set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean | printers
   app-visible <app-id> <on|off>
+  uninstall-app <app-id>       open the app's uninstaller or remove it in Windows
+  leave signout|restart|shutdown   ask about Windows work before ending WinDoesNot
   folder <id> <on|off> | folder-add <path> | folder-remove <id>   shared folders (default: none)
   reset | remove               remove Windows mode (demo: clear fake state)
 
@@ -22,6 +24,7 @@ Windows mode is always visible in the desktop (no preview switch).
 """
 import json
 import os
+import subprocess
 import shutil
 import sys
 import time
@@ -186,6 +189,9 @@ def main(argv):
         hidden = set(data['hidden'])
         (hidden.discard if args[1] in ('on', '1', 'true') else hidden.add)(args[0])
         data['hidden'] = sorted(hidden); save(data); out = {'ok': True}
+    elif cmd == 'uninstall-app' and len(args) == 1:
+        data['installed'] = [app for app in data['installed'] if app != args[0]]
+        save(data); out = {'ok': True, 'state': 'removed'}
     elif cmd == 'folder' and len(args) == 2:
         for f in data['folders']:
             if f['id'] == args[0]: f['enabled'] = args[1] in ('on', '1', 'true')
@@ -208,6 +214,28 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == 'leave' and sys.argv[2] in ('signout', 'restart', 'shutdown'):
+        action = sys.argv[2]
+        try:
+            library = os.environ.get('WINDOESNOT_WINMODE_LIB', '/usr/lib/windoesnot')
+            sys.path.insert(0, library)
+            from winmode import cli as wincli
+            cancel = wincli.agent('BeforeLeaving', (action,), '(s)', timeout=210)
+        except Exception:
+            # A desktop without Windows mode has no agent to ask.
+            cancel = False
+        if not cancel:
+            if action == 'signout':
+                # Hyprland ends the session itself: SDDM then shows its login
+                # screen. A session ended with loginctl terminate-user counts
+                # as crashed for SDDM, which then left the screen black after
+                # an automatic sign-in (17.12.2026).
+                ended = subprocess.run(['windoesnot-hyprctl', 'dispatch', 'exit'], capture_output=True, timeout=10).returncode == 0
+                if not ended:
+                    subprocess.Popen(['loginctl', 'terminate-user', os.environ.get('USER', str(os.getuid()))])
+            else:
+                subprocess.Popen(['systemctl', 'reboot' if action == 'restart' else 'poweroff'])
+        sys.exit(0)
     source_root = Path(__file__).resolve().parents[2] / 'winmode'
     library_root = source_root if source_root.is_dir() else Path('/usr/lib/windoesnot')
     # Without the ported backend installed (the ISO does not ship it yet) the simulated backend answers, marked "demo": true.

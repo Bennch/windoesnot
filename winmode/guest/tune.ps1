@@ -18,7 +18,7 @@
 
 param([switch]$Install)
 
-$version = '4'
+$version = '5'
 # The capabilities and features list below, which takes a while to check.
 $featuresVersion = '2'
 $ErrorActionPreference = 'Continue'
@@ -97,6 +97,11 @@ Set-Policy "$p\DeliveryOptimization" 'DODownloadMode' 0
 Set-Policy 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' 0
 Set-Policy 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'StartupBoostEnabled' 0
 Set-Policy 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'BackgroundModeEnabled' 0
+# Edge's first start opens a full-screen welcome wizard (import, sign-in,
+# sync) instead of the browser. Without it Edge opens straight away; signing
+# in and sync stay available in Edge's own settings.
+Set-Policy 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'HideFirstRunExperience' 1
+Set-Policy 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'AutoImportAtFirstRun' 4
 # Windows mode signs in to its account with a password it keeps. Turning
 # that account into a Microsoft account (activation's troubleshooter, the
 # Store and Office all offer to) swaps the password for the Microsoft one,

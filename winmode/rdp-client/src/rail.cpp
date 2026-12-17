@@ -1636,7 +1636,10 @@ void Rail::windowActivated(RailWindow *window, bool active)
         if (window->remoteMinimized()) {
             m_client->sysCommand(id, SC_RESTORE);
         }
-        if (m_active != id) {
+        // A workspace switch can change which remote window lies on top at
+        // this coordinate without changing m_active. Restore the focused
+        // window in Windows so hover and wheel reach the visible tile.
+        if (m_active != id || HyprlandPlaces::available()) {
             m_active = id;
             m_client->activate(id, true);
         }

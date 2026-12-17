@@ -176,6 +176,12 @@ def run(argv, versions, enabled, host_facts):
         _save_settings(settings)
         launchers.set_visibility(app_id, value == "on")
         return {"ok": True}
+    if command == "uninstall-app" and len(args) == 1:
+        if args[0] not in launchers.load_registry():
+            raise BackendError("unknown_app")
+        answer = _call("agent", "UninstallApp", (args[0],), "(s)")
+        result = json.loads(answer)
+        return {"ok": result.get("state") in ("removed", "opened"), **result}
     if command == "folder" and len(args) == 2:
         slug, value = args
         names = {item[0]: item[1] for item in FOLDER_LABELS}
