@@ -1714,22 +1714,28 @@ FloatingWindow {
             "  background-color: alpha(" + accent + ", 0.22);\\n" +
             "  box-shadow: inset 0 0 0 2px " + accent + ";\\n" +
             "}\\n" +
-            // Sidebar entries: the same short accent stroke as in Settings, inside the highlighted box (selected and hovered).
+            // Files sidebar entries: the same short accent stroke as in Settings, inside the highlighted box (selected and hovered).
+            // Only in Nautilus: apps with a stroke of their own (the Store) got two (12.12.-17.12.2026).
             "placessidebar row:hover,\\n" +
-            ".navigation-sidebar row:hover {\\n" +
+            ".nautilus-window .navigation-sidebar row:hover {\\n" +
             "  background-color: alpha(currentColor, 0.07);\\n" +
             "  background-image: linear-gradient(alpha(" + accent + ", 0.55), alpha(" + accent + ", 0.55));\\n" +
             "  background-size: 3px 55%;\\n" +
-            "  background-position: 7px 50%;\\n" +
+            "  background-position: 6px 50%;\\n" +
             "  background-repeat: no-repeat;\\n" +
             "}\\n" +
             "placessidebar row:selected,\\n" +
-            ".navigation-sidebar row:selected {\\n" +
+            ".nautilus-window .navigation-sidebar row:selected {\\n" +
             "  background-color: alpha(currentColor, 0.11);\\n" +
             "  background-image: linear-gradient(" + accent + ", " + accent + ");\\n" +
             "  background-size: 3px 60%;\\n" +
-            "  background-position: 7px 50%;\\n" +
+            "  background-position: 6px 50%;\\n" +
             "  background-repeat: no-repeat;\\n" +
+            "}\\n" +
+            // Room between the stroke and the icon, as in Settings.
+            "placessidebar row,\\n" +
+            ".nautilus-window .navigation-sidebar row {\\n" +
+            "  padding-left: 7px;\\n" +
             "}\\n"
 
         // GTK only reads gtk.css when a process starts, so a running Nautilus

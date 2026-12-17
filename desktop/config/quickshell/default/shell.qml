@@ -171,7 +171,7 @@ IpcHandler {
     function closeShortcuts() { shortcutsWindow.visible = false }
     function network() { networkWindow.visible = true }
     function settings(category: string) {
-        if (category === "updates" || category === "backups") {
+        if (category === "updates" || category === "backups" || category === "winmode") {
             settingsMenu.currentCategory = category
             settingsMenu.visible = true
         }
