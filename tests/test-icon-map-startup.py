@@ -81,6 +81,8 @@ workspaces) printf '%s\n' '[{"id":1,"monitor":"TEST"}]' ;;
 *) printf '%s\n' ok ;;
 esac
 ''')
+    # The host's own running shell must not count as already started.
+    executable(mock / 'pgrep', '#!/bin/sh\nexit 1\n')
     (config / 'extras').mkdir()
     shutil.copy2(ROOT / 'desktop/config/quickshell/default/extras/start-quickshell.sh', config / 'extras/start-quickshell.sh')
     executable(mock / 'quickshell', '#!/bin/sh\n[ -f "$HOME/icons-ready" ] || exit 99\n[ "$1" = "--path" ] || exit 98\n[ "$2" = "$HOME/.config/quickshell/default/shell.qml" ] || exit 97\necho START_ORDER_OK\n')
