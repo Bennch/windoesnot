@@ -38,10 +38,18 @@ class FakeWindow:
         self.status = FakeLabel()
         self.calls = []
         self.closed = False
+        self.work = None
+        self.done = None
     def add_button(self, label, callback, primary=False):
         self.calls.append((label, callback.__name__, primary))
     def close(self):
         self.closed = True
+    def show_error(self, text):
+        self.status.set_text(text)
+    def show_work(self, title, text, cancel=False):
+        self.work = (title, cancel)
+    def show_done(self, title, text):
+        self.done = title
     open_store = opener.Window.open_store
     open_settings = opener.Window.open_settings
     open_web_app = opener.Window.open_web_app
@@ -92,7 +100,8 @@ class OpenerTest(unittest.TestCase):
         window.windows_answered({'ok': False, 'error': 'failed'})
         self.assertEqual(window.status.text, 'failed')
         window.windows_answered({'ok': True})
-        self.assertTrue(window.closed)
+        # Success shows a tick, then the window closes on its own.
+        self.assertTrue(window.done)
 
     def test_reasons_and_no_windows_action(self):
         for action in ('unsupported', 'home', 'cannot', 'not-windows'):

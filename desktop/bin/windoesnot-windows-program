@@ -23,7 +23,9 @@ def tr(de, en):
 def command_json(*args):
     try:
         result = subprocess.run(args, capture_output=True, text=True, timeout=600)
-        if result.returncode == 0:
+        # A refusal comes as JSON with a non-zero exit code ({"ok": false,
+        # "error": ...}): read it too, so the reason reaches the window.
+        if result.stdout.strip().startswith('{'):
             return json.loads(result.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
@@ -78,43 +80,219 @@ def reason_for(answer):
     return alternative.get('text') or tr('Für diese App gibt es eine native Möglichkeit.', 'A native option is available for this app.')
 
 
+CSS = b"""
+.wdn-hero { -gtk-icon-size: 80px; }
+.wdn-name { font-size: 20pt; font-weight: 800; }
+.wdn-file { padding: 8px 14px; border-radius: 12px; background: alpha(currentColor, 0.06); }
+.wdn-badge { padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: 0.85em; }
+.wdn-badge.good { background: alpha(@success_color, 0.18); color: @success_color; }
+.wdn-badge.accent { background: alpha(@accent_bg_color, 0.20); color: @accent_color; }
+.wdn-badge.warn { background: alpha(@warning_color, 0.18); color: @warning_color; }
+.wdn-badge.bad { background: alpha(@error_color, 0.18); color: @error_color; }
+.wdn-main { min-width: 260px; min-height: 42px; font-weight: 700; }
+.wdn-second { min-width: 260px; }
+.wdn-error { color: @error_color; }
+.wdn-done { -gtk-icon-size: 64px; color: @success_color; }
+"""
+
+# The state shown above the explanation: what this PC will do with the file.
+BADGES = {
+    'native': ('good', 'Linux-App verfügbar', 'Linux app available'),
+    'windows-mode': ('accent', 'Läuft im Windows-Modus', 'Runs in Windows mode'),
+    'setup': ('warn', 'Windows-Modus noch nicht eingerichtet', 'Windows mode not set up yet'),
+    'unsupported': ('bad', 'Läuft hier nicht', "Doesn't run here"),
+    'home': ('bad', 'Läuft hier nicht', "Doesn't run here"),
+    'cannot': ('bad', 'Läuft hier nicht', "Doesn't run here"),
+    'not-windows': ('bad', 'Kein Windows-Programm', 'Not a Windows program'),
+}
+
+
+def readable_name(filename):
+    """A program name from an installer's file name, as App Bridge does:
+    "Werkzeug-Setup-2.4.1-x64.msi" reads "Werkzeug"."""
+    import re
+    name = re.sub(r'[._-]+', ' ', Path(filename).stem)
+    name = re.sub(r'\b(v?\d+(\.\d+)*|setup|installer|install|x64|x86|win64|win32|amd64|arm64|64bit|32bit)\b', ' ', name, flags=re.I)
+    name = ' '.join(name.split())
+    return name or Path(filename).name
+
+
+def human_size(path):
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return ''
+    for unit in ('B', 'KB', 'MB', 'GB'):
+        if size < 1024 or unit == 'GB':
+            text = f'{size:.0f} {unit}' if unit == 'B' else f'{size:.1f} {unit}'
+            return text.replace('.', ',') if GERMAN else text
+        size /= 1024
+    return ''
+
+
 class Window(Adw.ApplicationWindow):
+    """One small window in the middle of the screen: the program, what will
+    happen with it (badge and text), one main way and at most one other.
+    Choosing a way shows its progress here instead of the window vanishing."""
+
     def __init__(self, app, filename):
-        super().__init__(application=app, title=tr('Windows-Programm öffnen', 'Open Windows program'), default_width=500)
+        super().__init__(application=app, title=tr('Windows-Programm', 'Windows program'), default_width=440, resizable=False)
         self.filename = filename
         self.answer = {}
         self.waiting_for_setup = False
         self.busy = False
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=24, margin_bottom=24, margin_start=24, margin_end=24)
-        self.set_content(box)
-        icon = Gtk.Image.new_from_icon_name('windoesnot-windows-app')
-        icon.set_pixel_size(64)
-        box.append(icon)
-        self.heading = Gtk.Label(xalign=0, wrap=True)
-        self.heading.add_css_class('title-2')
-        box.append(self.heading)
-        self.description = Gtk.Label(xalign=0, wrap=True)
-        box.append(self.description)
-        self.status = Gtk.Label(xalign=0, wrap=True)
-        self.status.add_css_class('dim-label')
-        box.append(self.status)
-        self.buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.append(self.buttons)
-        self.heading.set_text(Path(filename).name if filename else tr('Windows-Programm', 'Windows program'))
-        self.description.set_text(tr('Programm wird geprüft …', 'Checking program …'))
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(self.get_display(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        keys = Gtk.ShortcutController()
+        keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string('Escape'), Gtk.CallbackAction.new(lambda *_: self.close() or True)))
+        self.add_controller(keys)
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=220, vhomogeneous=False, interpolate_size=True)
+        self.set_content(self.stack)
+
+        # Checking: the decision takes a moment for a large installer.
+        checking = self.page()
+        checking.append(self.spinner())
+        checking.append(self.label(tr('Programm wird geprüft …', 'Checking the program …'), 'dim-label'))
+        self.stack.add_named(checking, 'check')
+
+        # The decision.
+        main = self.page()
+        self.hero = Gtk.Image(icon_name='windoesnot-windows-app')
+        self.hero.add_css_class('wdn-hero')
+        main.append(self.hero)
+        self.heading = self.label(Path(filename).name if filename else tr('Windows-Programm', 'Windows program'), 'wdn-name')
+        main.append(self.heading)
+        self.file_line = self.label('', 'dim-label', 'caption', 'wdn-file')
+        self.file_line.set_ellipsize(3)
+        self.file_line.set_wrap(False)
+        self.file_line.set_max_width_chars(46)
+        main.append(self.file_line)
+        self.badge = self.label('', 'wdn-badge')
+        self.badge.set_halign(Gtk.Align.CENTER)
+        self.badge.set_visible(False)
+        main.append(self.badge)
+        self.description = self.label('')
+        main.append(self.description)
+        self.buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER, margin_top=6)
+        main.append(self.buttons)
+        self.status = self.label('', 'caption')
+        main.append(self.status)
+        self.stack.add_named(main, 'decide')
+
+        # Working: handing over to Windows, or waiting for setup.
+        work = self.page()
+        work.append(self.spinner())
+        self.work_title = self.label('', 'title-3')
+        work.append(self.work_title)
+        self.work_text = self.label('', 'dim-label')
+        work.append(self.work_text)
+        self.work_buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER, margin_top=6)
+        work.append(self.work_buttons)
+        self.stack.add_named(work, 'work')
+
+        # Done: the installer or app opens in its own window.
+        done = self.page()
+        tick = Gtk.Image(icon_name='object-select-symbolic')
+        tick.add_css_class('wdn-done')
+        done.append(tick)
+        self.done_title = self.label('', 'title-3')
+        done.append(self.done_title)
+        self.done_text = self.label('', 'dim-label')
+        done.append(self.done_text)
+        self.stack.add_named(done, 'done')
+
         if filename:
+            self.update_file_line()
+            self.stack.set_visible_child_name('check')
             self.load_decision()
         else:
             self.description.set_text(tr('Wähle eine Windows-Datei zum Öffnen.', 'Choose a Windows file to open.'))
+            self.stack.set_visible_child_name('decide')
+
+    # Building blocks
+    @staticmethod
+    def page():
+        return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=28, margin_bottom=24, margin_start=32, margin_end=32,
+                       valign=Gtk.Align.CENTER)
+
+    @staticmethod
+    def label(text, *classes):
+        label = Gtk.Label(label=text, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=44, halign=Gtk.Align.CENTER)
+        for name in classes:
+            label.add_css_class(name)
+        return label
+
+    @staticmethod
+    def spinner():
+        spinner = Adw.Spinner() if hasattr(Adw, 'Spinner') else Gtk.Spinner(spinning=True)
+        spinner.set_size_request(40, 40)
+        spinner.set_halign(Gtk.Align.CENTER)
+        return spinner
+
+    def update_file_line(self, signer=None):
+        parts = [Path(self.filename).name, human_size(self.filename)]
+        if signer:
+            parts.append(tr(f'von {signer}', f'by {signer}'))
+        self.file_line.set_text('  ·  '.join(p for p in parts if p))
 
     def add_button(self, label, callback, primary=False):
         button = Gtk.Button(label=label)
-        if primary:
-            button.add_css_class('suggested-action')
+        button.add_css_class('pill')
+        button.add_css_class('suggested-action' if primary else 'flat')
+        button.add_css_class('wdn-main' if primary else 'wdn-second')
         button.connect('clicked', callback)
         self.buttons.append(button)
+        if primary:
+            button.grab_focus()
         return button
 
+    def show_badge(self, action):
+        style, de, en = BADGES.get(action, ('accent', '', ''))
+        for name in ('good', 'accent', 'warn', 'bad'):
+            self.badge.remove_css_class(name)
+        self.badge.add_css_class(style)
+        self.badge.set_text(tr(de, en))
+        self.badge.set_visible(bool(de))
+
+    def show_hero(self, answer):
+        store_id = (answer.get('alternative') or {}).get('storeId')
+        theme = Gtk.IconTheme.get_for_display(self.get_display())
+        self.hero.set_from_icon_name(store_id if store_id and theme.has_icon(store_id) else 'windoesnot-windows-app')
+
+    def show_error(self, text):
+        self.status.set_text(text)
+        self.status.add_css_class('wdn-error')
+
+    def show_work(self, title, text, cancel=False):
+        self.work_title.set_text(title)
+        self.work_text.set_text(text)
+        while child := self.work_buttons.get_first_child():
+            self.work_buttons.remove(child)
+        if cancel:
+            again = Gtk.Button(label=tr('Einstellungen zeigen', 'Show Settings'))
+            again.add_css_class('pill')
+            again.add_css_class('wdn-second')
+            again.connect('clicked', lambda *_: subprocess.Popen(['qs', 'ipc', 'call', 'windoesnot-welcome', 'settings', 'winmode']))
+            self.work_buttons.append(again)
+            stop = Gtk.Button(label=tr('Nicht mehr warten', 'Stop waiting'))
+            stop.add_css_class('flat')
+            stop.connect('clicked', self.stop_waiting)
+            self.work_buttons.append(stop)
+        self.stack.set_visible_child_name('work')
+
+    def show_done(self, title, text):
+        self.done_title.set_text(title)
+        self.done_text.set_text(text)
+        self.stack.set_visible_child_name('done')
+        GLib.timeout_add(2600, lambda: self.close() or False)
+
+    def stop_waiting(self, *_):
+        self.waiting_for_setup = False
+        self.stack.set_visible_child_name('decide')
+
+    # The decision
     def load_decision(self):
         def worker():
             answer = decision(self.filename)
@@ -126,11 +304,18 @@ class Window(Adw.ApplicationWindow):
             self.buttons.remove(child)
         self.answer = answer or {}
         self.status.set_text('')
+        if hasattr(self, 'stack'):
+            self.stack.set_visible_child_name('decide')
         if not answer:
             self.description.set_text(tr('Die Datei konnte nicht geprüft werden.', 'The file could not be checked.'))
             return False
-        self.heading.set_text(answer.get('name') or Path(self.filename).name)
+        name = answer.get('name') or ''
+        self.heading.set_text(readable_name(self.filename) if not name or name == Path(self.filename).name else name)
         action = answer.get('action')
+        if hasattr(self, 'stack'):
+            self.show_badge(action)
+            self.show_hero(answer)
+            self.update_file_line((answer.get('program') or {}).get('signer'))
         self.description.set_text(reason_for(answer))
         alternative = answer.get('alternative') or {}
         store_id = alternative.get('storeId')
@@ -160,7 +345,7 @@ class Window(Adw.ApplicationWindow):
             subprocess.Popen(['windoesnot-store', '--app', store_id])
             self.close()
         except OSError:
-            self.status.set_text(tr('Der Store konnte nicht geöffnet werden.', 'The Store could not be opened.'))
+            self.show_error(tr('Der Store konnte nicht geöffnet werden.', 'The Store could not be opened.'))
 
     def open_web_app(self, *_):
         url = (self.answer.get('alternative') or {}).get('webApp')
@@ -172,11 +357,12 @@ class Window(Adw.ApplicationWindow):
         try:
             subprocess.Popen(['qs', 'ipc', 'call', 'windoesnot-welcome', 'settings', 'winmode'])
         except OSError:
-            self.status.set_text(tr('Die Einstellungen konnten nicht geöffnet werden.', 'Settings could not be opened.'))
+            self.show_error(tr('Die Einstellungen konnten nicht geöffnet werden.', 'Settings could not be opened.'))
             return
         self.waiting_for_setup = True
-        self.status.set_text(tr('Nach der Einrichtung wird diese Datei automatisch geöffnet.',
-                                'This file will open automatically after setup finishes.'))
+        self.show_work(tr('Warte auf den Windows-Modus', 'Waiting for Windows mode'),
+                       tr('Richte ihn in den Einstellungen ein. Danach öffnet sich diese Datei von selbst.',
+                          'Set it up in Settings. This file then opens by itself.'), cancel=True)
         GLib.timeout_add_seconds(3, self.check_setup)
 
     def check_setup(self):
@@ -200,7 +386,9 @@ class Window(Adw.ApplicationWindow):
         if self.busy:
             return
         self.busy = True
-        self.status.set_text(tr('Datei wird an den Windows-Modus übergeben …', 'Handing the file to Windows mode …'))
+        self.show_work(tr('Wird an Windows übergeben …', 'Handing over to Windows …'),
+                       tr('Ist Windows aus, startet es jetzt, das dauert etwa eine halbe Minute.',
+                          'If Windows is off, it starts now; that takes about half a minute.'))
         def worker():
             answer = winmode('open-file', self.filename)
             GLib.idle_add(self.windows_answered, answer)
@@ -209,11 +397,14 @@ class Window(Adw.ApplicationWindow):
     def windows_answered(self, answer):
         self.busy = False
         if answer and answer.get('ok'):
-            self.close()
+            self.show_done(tr('Geschafft', 'Done'),
+                           tr('Das Programm öffnet sich gleich in einem eigenen Fenster.', 'The program opens in its own window in a moment.'))
         else:
+            if hasattr(self, 'stack'):
+                self.stack.set_visible_child_name('decide')
             error = (answer or {}).get('error')
-            self.status.set_text(str(error) if error else tr('Der Windows-Modus hat nicht geantwortet. Starte den PC neu und versuche es erneut.',
-                                                            "Windows mode didn't answer. Restart the PC, then try again."))
+            self.show_error(str(error) if error else tr('Der Windows-Modus hat nicht geantwortet. Starte den PC neu und versuche es erneut.',
+                                                        "Windows mode didn't answer. Restart the PC, then try again."))
         return False
 
 
