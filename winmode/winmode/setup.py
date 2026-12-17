@@ -89,10 +89,21 @@ OFFICE_PRODUCTS = {"personal": "O365HomePremRetail", "family": "O365HomePremReta
                    # Outlook that most keys are sold for.
                    "key": "HomeBusiness2024Retail"}
 CATALOG_OFFICE_PRODUCTS = frozenset((
-    "Home2024Retail", "HomeBusiness2024Retail", "ProPlus2024Retail", "Access2024Retail",
-    "Excel2024Retail", "Outlook2024Retail", "PowerPoint2024Retail", "ProjectPro2024Retail",
-    "ProjectStd2024Retail", "VisioPro2024Retail", "VisioStd2024Retail", "Word2024Retail",
-    "O365HomePremRetail"))
+    "Access2019Retail", "Access2021Retail", "Access2024Retail", "AccessRetail",
+    "Excel2019Retail", "Excel2021Retail", "Excel2024Retail", "ExcelRetail",
+    "Home2024Retail", "HomeBusiness2019Retail", "HomeBusiness2021Retail", "HomeBusiness2024Retail",
+    "HomeBusinessRetail", "HomeStudent2019Retail", "HomeStudent2021Retail", "HomeStudentRetail",
+    "O365HomePremRetail", "Outlook2019Retail", "Outlook2021Retail", "Outlook2024Retail",
+    "OutlookRetail", "PowerPoint2019Retail", "PowerPoint2021Retail", "PowerPoint2024Retail",
+    "PowerPointRetail", "ProPlus2019Retail", "ProPlus2021Retail", "ProPlus2024Retail",
+    "ProPlusRetail", "Professional2019Retail", "Professional2021Retail", "Professional2024Retail",
+    "ProfessionalRetail", "ProjectPro2019Retail", "ProjectPro2021Retail", "ProjectPro2024Retail",
+    "ProjectProRetail", "ProjectStd2019Retail", "ProjectStd2021Retail", "ProjectStd2024Retail",
+    "ProjectStdRetail", "Publisher2019Retail", "Publisher2021Retail", "PublisherRetail",
+    "VisioPro2019Retail", "VisioPro2021Retail", "VisioPro2024Retail", "VisioProRetail",
+    "VisioStd2019Retail", "VisioStd2021Retail", "VisioStd2024Retail", "VisioStdRetail",
+    "Word2019Retail", "Word2021Retail", "Word2024Retail", "WordRetail",
+))
 # Setup runs on whatever the PC isn't using (boards 9.5 and 9.12): the
 # worker thread and the virtual PC get the smallest share of the processor
 # and the disk while it lasts, so the desktop always comes first.
@@ -432,7 +443,7 @@ OFFICE_LANGUAGES = {
 }
 
 
-def office_config(plan, lang):
+def office_config(plan, lang, source_path=None):
     """Microsoft 365 in the host's language, with its spelling and grammar
     tools, rather than the US English MatchOS alone gave on a UK PC."""
     product = OFFICE_PRODUCTS.get(plan, plan if plan in CATALOG_OFFICE_PRODUCTS else "O365HomePremRetail")
@@ -443,12 +454,16 @@ def office_config(plan, lang):
                 f'      <Language ID="{office_lang}"/>\n'
                 "    </Product>\n") if office_lang else ""
     suites = ("O365HomePremRetail", "O365BusinessRetail", "O365ProPlusRetail",
-              "Home2024Retail", "HomeBusiness2024Retail", "ProPlus2024Retail")
+              "Home2024Retail", "HomeBusiness2024Retail", "Professional2024Retail", "ProPlus2024Retail",
+              *(f"{name}{year}Retail" for year in (2021, 2019)
+                for name in ("HomeStudent", "HomeBusiness", "Professional", "ProPlus")),
+              *(f"{name}Retail" for name in ("HomeStudent", "HomeBusiness", "Professional", "ProPlus")))
     selected_exclusions = excluded if product.startswith("O365") else [x for x in excluded if x not in ("Access", "Outlook")]
     excluded_xml = ("".join(f'      <ExcludeApp ID="{a}"/>\n' for a in selected_exclusions)
                     if product in suites else "")
+    source_attr = f' SourcePath="{source_path}"' if source_path else ""
     return ("<Configuration>\n"
-            '  <Add OfficeClientEdition="64" Channel="Current">\n'
+            f'  <Add OfficeClientEdition="64" Channel="Current"{source_attr}>\n'
             f'    <Product ID="{product}">\n'
             + languages
             + excluded_xml

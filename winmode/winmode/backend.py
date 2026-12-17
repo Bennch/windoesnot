@@ -109,15 +109,27 @@ def run(argv, versions, enabled, host_facts):
             return {"ok": True, "apps": rows, "status_available": bool(state.get("ok"))}
         except (BackendError, ValueError):
             return {"ok": True, "apps": rows, "status_available": False}
-    if command in ("install-catalog", "uninstall-catalog") and len(args) == 1:
-        if catalog.get(args[0]) is None:
+    if command in ("install-catalog", "uninstall-catalog") and args:
+        if command == "uninstall-catalog" and len(args) != 1:
+            raise BackendError("invalid_catalog_source")
+        if command == "install-catalog" and len(args) not in (1, 3):
+            raise BackendError("invalid_catalog_source")
+        row = catalog.get(args[0])
+        if row is None:
             raise BackendError("unknown_catalog_app")
+        source = ""
+        if command == "install-catalog":
+            if len(args) == 3 and args[1] != "--source":
+                raise BackendError("invalid_catalog_source")
+            source = args[2] if len(args) == 3 else (row.get("sources") or [row["source"]])[0]
+            if source not in (row.get("sources") or [row["source"]]):
+                raise BackendError("invalid_catalog_source")
         wake = json.loads(_call("host", "Wake", timeout=180))
         if not wake.get("ok"):
             return {"ok": False, "error": wake.get("message") or wake.get("error")}
         language = (locale.getlocale()[0] or "").replace("_", "-")
         action = "install" if command == "install-catalog" else "uninstall"
-        result = json.loads(_call("host", "CatalogAction", (args[0], action, language), "(sss)", timeout=5600))
+        result = json.loads(_call("host", "CatalogAction", (args[0], action, language, source), "(ssss)", timeout=5600))
         if result.get("ok"):
             try:
                 _call("agent", "RefreshApps", timeout=180)

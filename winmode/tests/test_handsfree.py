@@ -100,18 +100,29 @@ class Commands(unittest.TestCase):
 class Catalog(unittest.TestCase):
     def test_entries_and_office_products(self):
         rows = catalog.load(catalog.SOURCE)
-        self.assertEqual(len(rows), 21)
+        self.assertGreater(len(rows), 0)
+        self.assertEqual(len({row["id"] for row in rows}), len(rows))
+        self.assertEqual(len({row["wingetId"] for row in rows if row["source"] == "winget"}),
+                         sum(row["source"] == "winget" for row in rows))
         for row in rows:
             self.assertIn(row["licence"], ("free", "own", "account"))
+            if row.get("icon"):
+                self.assertTrue(any(any(Path(root).rglob(row["icon"] + ext))
+                                    for root in ("/usr/share/icons/Win11", "/usr/share/icons/Papirus")
+                                    for ext in (".png", ".svg")))
+            else:
+                icons = Path(catalog.SOURCE).parent / "catalog-icons"
+                self.assertTrue(any((icons / (row["id"] + ext)).is_file()
+                                    for ext in (".png", ".svg")), row["id"])
             if row["source"] == "odt":
                 xml = catalog.office_xml(row["product"], "de-DE")
                 self.assertIn(row["product"], xml)
                 self.assertIn('Language ID="de-de"', xml)
-                self.assertEqual("ExcludeApp" in xml, row["product"] in (
-                    "Home2024Retail", "HomeBusiness2024Retail", "ProPlus2024Retail", "O365HomePremRetail"))
+                self.assertEqual("ExcludeApp" in xml,
+                                 row["product"].startswith(("Home", "Professional", "ProPlus", "O365")))
         self.assertIn("<Remove>", catalog.office_xml("Word2024Retail", "de-DE", True))
-        self.assertIn("--scope", catalog.winget_script("Garmin.Express", "install"))
-        self.assertNotIn("--scope", catalog.winget_script("Garmin.Express", "install", False))
+        self.assertIn("--scope", catalog.winget_script("ShareX.ShareX", "install"))
+        self.assertNotIn("--scope", catalog.winget_script("ShareX.ShareX", "install", False))
 
 
 if __name__ == "__main__":

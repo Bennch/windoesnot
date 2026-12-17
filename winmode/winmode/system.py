@@ -123,6 +123,7 @@ XML = """
       <arg name="id" type="s" direction="in"/>
       <arg name="action" type="s" direction="in"/>
       <arg name="language" type="s" direction="in"/>
+      <arg name="source" type="s" direction="in"/>
       <arg type="s" direction="out"/>
     </method>
     <method name="Remove"><arg type="s" direction="out"/></method>
@@ -2099,20 +2100,29 @@ class Service:
             result if not isinstance(result, Exception) else {"ok": False, "error": str(result)})))
         return defer
 
-    def m_catalog_action(self, sender, item_id, action, language, defer):
+    def m_catalog_action(self, sender, item_id, action, language, source, defer):
         row = catalog.get(item_id)
         if row is None or action not in ("install", "uninstall"):
             return json.dumps({"ok": False, "error": "unknown catalog action"})
+        if action == "install" and source not in (row.get("sources") or [row["source"]]):
+            return json.dumps({"ok": False, "error": "invalid catalog source"})
         self.export.emit("CatalogProgress", "(s)", json.dumps({"id": item_id, "action": action, "state": "running"}))
         defer = self.installing(defer)
 
         def work():
             if row["source"] == "odt":
                 remove = action == "uninstall"
-                dest = "C:\\ProgramData\\WinDoesNot\\odt\\" + ("remove.xml" if remove else "configure.xml")
-                qga.powershell(self.domain, "New-Item -ItemType Directory -Force 'C:\\ProgramData\\WinDoesNot\\odt' | Out-Null", 30)
-                qga.write_file(self.domain, dest, catalog.office_xml(row["product"], language, remove).encode())
-                code, out, err = qga.powershell(self.domain, catalog.office_script(remove), 5400)
+                if source == "img" and not remove:
+                    dest = "C:\\ProgramData\\WinDoesNot\\Office\\configure-image-template.xml"
+                    qga.powershell(self.domain, "New-Item -ItemType Directory -Force 'C:\\ProgramData\\WinDoesNot\\Office' | Out-Null", 30)
+                    qga.write_file(self.domain, dest, catalog.office_xml(
+                        row["product"], catalog.image_language(language), source_path="__SOURCE_PATH__").encode())
+                    code, out, err = qga.powershell(self.domain, catalog.office_image_script(row["img"], language), 5400)
+                else:
+                    dest = "C:\\ProgramData\\WinDoesNot\\odt\\" + ("remove.xml" if remove else "configure.xml")
+                    qga.powershell(self.domain, "New-Item -ItemType Directory -Force 'C:\\ProgramData\\WinDoesNot\\odt' | Out-Null", 30)
+                    qga.write_file(self.domain, dest, catalog.office_xml(row["product"], language, remove).encode())
+                    code, out, err = qga.powershell(self.domain, catalog.office_script(remove), 5400)
             else:
                 code, out, err = qga.powershell(self.domain, catalog.winget_script(row["wingetId"], action), 3600)
                 if (action == "install" and code and
