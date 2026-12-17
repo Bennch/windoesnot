@@ -79,6 +79,8 @@ VIRTIO_BASE = "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads"
 # where Windows turns down one for Home, instead of an hour of setup ending
 # on an edition that can't work.
 GENERIC_PRO_KEY = "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+VERSION_NAMES = {"11": "Windows 11", "11t": "Windows 11", "11c": "Windows 11", "10": "Windows 10",
+                 "11l": "Windows 11 Enterprise LTSC"}
 ACTIVATION_KEY = "activation-key"
 KEY_ALPHABET = "BCDFGHJKMNPQRTVWXY2346789"
 GUEST_MAC = "52:54:00:57:4f:01"
@@ -666,7 +668,7 @@ class Setup:
             "whenIdle": o.get("whenIdle") if o.get("whenIdle") in ("automatic", "memory", "disk") else "automatic",
             "memoryGb": max(4, min(int(o.get("memoryGb") or 4), 32)),
             # Windows 11 Tiny (11t) or Tiny Core (11c): the same ISO, leaner (tune.ps1 -Level).
-            "version": o.get("version") if o.get("version") in ("11", "11t", "11c") else "11",
+            "version": o.get("version") if o.get("version") in VERSION_NAMES else "11",
         }
         own = None
         if request.get("iso"):
@@ -1104,6 +1106,8 @@ class Setup:
                 if not lic.get("last5"):
                     raise Problem("failed", "The product key couldn't be read. Start over and type it again.",
                                   retry=False) from None
+        elif self.version() == "11l":
+            key = None   # the evaluation needs no key; activation is the organisation's (volume licence)
         else:
             key = GENERIC_PRO_KEY
         with open(os.path.join(SECRETS, "key"), "w") as f:
@@ -1113,6 +1117,10 @@ class Setup:
             lic["last5"] = key[-5:]
         self.save(licence=lic)
         self.mark("licence")
+
+    def version(self):
+        """11, 11t, 11c (Windows 11 Pro), 10 (Windows 10 Pro) or 11l (Enterprise LTSC evaluation)."""
+        return (self.rec.get("options") or {}).get("version") or "11"
 
     def windows_iso(self):
         iso = os.path.join(CACHE, "windows.iso")
@@ -1128,7 +1136,7 @@ class Setup:
                 # Checked again after going back a step, without needing
                 # the person's drive to be connected still.
                 try:
-                    isocheck.check(iso)
+                    isocheck.check(iso, self.version())
                     self.mark("windows-iso")
                     return
                 except isocheck.Unusable:
@@ -1142,9 +1150,9 @@ class Setup:
                 # Microsoft's links last 24 hours; a fresh one is asked for
                 # when the stored one is older than 20.
                 if not meta or time.time() - meta.get("fetched", 0) > 72000:
-                    self.set_stage("media", "active", None, "Asking Microsoft for Windows 11")
+                    self.set_stage("media", "active", None, f"Asking Microsoft for {VERSION_NAMES[self.version()]}")
                     try:
-                        fresh = msdl.fetch(lang)
+                        fresh = msdl.ltsc(lang) if self.version() == "11l" else msdl.fetch(lang, "10" if self.version() == "10" else "11")
                     except msdl.Refused as e:
                         raise Problem("download", f"Microsoft didn't allow the download from here. ({e})") from e
                     except (msdl.Changed, OSError) as e:
@@ -1155,7 +1163,7 @@ class Setup:
                     with open(meta_path, "w") as f:
                         json.dump(meta, f)
                 try:
-                    self.download(meta["url"], iso, "media", 0, 88, "Windows 11")
+                    self.download(meta["url"], iso, "media", 0, 88, VERSION_NAMES[self.version()])
                 except urllib.error.HTTPError as e:
                     if e.code in (403, 404, 410) and attempt == 0:
                         meta["fetched"] = 0
@@ -1163,6 +1171,21 @@ class Setup:
                             json.dump(meta, f)
                         continue
                     raise Problem("download", f"The download stopped. ({e.code})") from e
+            if not (meta or {}).get("sha256"):
+                # The Evaluation Center publishes no SHA-256: the link came from a
+                # Microsoft host, and the image must be the edition asked for.
+                self.set_stage("media", "active", 89, "Checking the Windows image")
+                try:
+                    isocheck.check(iso, self.version())
+                    self.mark("windows-iso")
+                    return
+                except isocheck.Unusable as e:
+                    log("downloaded image unusable:", e.text)
+                    _remove(iso)
+                    meta["fetched"] = 0
+                    with open(meta_path, "w") as f:
+                        json.dump(meta, f)
+                    continue
             self.set_stage("media", "active", 89, "Checking it against Microsoft's signature")
             digest = _sha256(iso, self.check)
             if digest == (meta or {}).get("sha256"):
@@ -1225,7 +1248,7 @@ class Setup:
         # case the file changed after the wizard looked at it.
         self.set_stage("media", "active", 86, "Checking it's Windows 11 Pro")
         try:
-            found = isocheck.check(iso)
+            found = isocheck.check(iso, self.version())
         except isocheck.Unusable as e:
             _remove(iso)
             raise Problem("failed", e.text, retry=False) from e
@@ -1487,6 +1510,13 @@ class Setup:
             f.write(render("autounattend.xml.in", {
                 "LANG": lang, "INPUT_LOCALE": keyboard, "TIMEZONE": xml_escape(tz), "COMPUTER_NAME": computer,
                 "ACCOUNT": self.cfg["account"], "PASSWORD": xml_escape(pw), "PRODUCT_KEY": key, "FULL_NAME": "WinDoesNot"}))
+        if self.version() == "11l":
+            # One edition, evaluation: without <ProductKey> setup installs it without asking.
+            path = os.path.join(work, "autounattend.xml")
+            with open(path, encoding="utf-8") as f:
+                text = re.sub(r"\s*<ProductKey>.*?</ProductKey>", "", f.read(), flags=re.S)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
         guest = os.path.join(config.DATA, "guest")
         shutil.copy(os.path.join(guest, "setup.ps1"), os.path.join(work, "windoesnot", "setup.ps1"))
         shutil.copy(os.path.join(guest, "opengl.ps1"), os.path.join(work, "windoesnot", "opengl.ps1"))

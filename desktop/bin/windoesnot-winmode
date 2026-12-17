@@ -52,14 +52,10 @@ VERSIONS = [
      'download_gb': 6.5, 'disk_gb': 32, 'ram_gb': 4,
      'note_de': 'Ohne Sicherheitsupdates und ohne Virenschutz. Nur zum Ausprobieren.',
      'note_en': 'Without security updates or antivirus. For experiments only.'},
-    {'id': '11l', 'label': 'Windows 11 LTSC', 'group': 'official', 'experimental': False, 'recommended': False,
+    {'id': '11l', 'label': 'Windows 11 Enterprise LTSC (Testversion)', 'group': 'test', 'experimental': False, 'recommended': False,
      'download_gb': 4.8, 'disk_gb': 40, 'ram_gb': 3,
-     'note_de': 'Enterprise LTSC Testversion von Microsoft. Firmenlizenz für dauerhafte Nutzung nötig.',
-     'note_en': 'Microsoft Enterprise LTSC evaluation. Volume licence needed for continued use.'},
-    {'id': '11e', 'label': 'Windows 11 Enterprise (Testversion)', 'group': 'test', 'experimental': False, 'recommended': False,
-     'download_gb': 5.5, 'disk_gb': 48, 'ram_gb': 4,
-     'note_de': 'Kostenlos von Microsoft, ohne Lizenz, aber nur etwa 90 Tage nutzbar. Zum Ausprobieren, wird automatisch schlank gemacht.',
-     'note_en': 'Free from Microsoft, no licence needed, but usable for about 90 days only. For trying it out, slimmed down automatically.'},
+     'note_de': 'Kostenlos von Microsoft, ohne Schlüssel, etwa 90 Tage nutzbar. Lange ohne Funktionsupdates, wenige Zusatzprogramme. Für dauerhafte Nutzung Firmenlizenz nötig.',
+     'note_en': 'Free from Microsoft, no key, usable for about 90 days. No feature updates for years, few bundled apps. Volume licence needed for continued use.'},
 ]
 
 APPS = [

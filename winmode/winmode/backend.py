@@ -70,7 +70,7 @@ def status(enabled, host_facts):
     }.get(host.get("state"), "not_setup"))
     opts = user.get("options") or {}
     setup = host.get("setup") or {}
-    version = "11" if host.get("state") != "NotInstalled" else ""
+    version = ((host.get("setup") or {}).get("options") or {}).get("version") or "11" if host.get("state") != "NotInstalled" else ""
     return {"demo": False, "enabled": enabled(), "state": state, "version": version,
             "version_label": "Windows 11 Pro" if version else "", "ram_gb": round((host.get("memory_bytes") or 0) / 1024**3) or 4,
             "cpus": host.get("cpus") or 2, "disk_gb": 64, "disk_used_gb": round((host.get("disk_bytes") or 0) / 1024**3, 2),
@@ -92,10 +92,10 @@ def apps():
         for app_id, app in sorted(registry.items())]}
 
 
-# Versions setup can install today. 11t and 11c use the same Microsoft
-# Windows 11 ISO as 11, with tune.ps1 at -Level tiny or core. Windows 10,
-# Enterprise and LTSC need their own download and edition first.
-SETUP_VERSIONS = ("11", "11t", "11c")
+# Versions setup can install. 11t and 11c use the same Microsoft Windows 11
+# ISO as 11, with tune.ps1 at -Level tiny or core; 10 comes from Microsoft's
+# Windows 10 page, 11l (Enterprise LTSC evaluation) from the Evaluation Center.
+SETUP_VERSIONS = ("11", "11t", "11c", "10", "11l")
 
 
 def run(argv, versions, enabled, host_facts):

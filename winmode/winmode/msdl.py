@@ -17,6 +17,9 @@ import urllib.request
 import uuid
 
 PAGE = "https://www.microsoft.com/en-us/software-download/windows11"
+PAGES = {"11": PAGE, "10": "https://www.microsoft.com/en-us/software-download/windows10ISO"}
+# Microsoft's Evaluation Center: Windows 11 Enterprise LTSC, 90 days, no key, one link per language.
+EVAL_PAGE = "https://www.microsoft.com/en-us/evalcenter/download-windows-11-enterprise"
 PROFILE = "606624d44113"
 ORG_ID = "y6jn8c31"
 OV_INSTANCE = "560dc9f3-1aa5-4a2f-b63c-9e18f8d0e175"
@@ -79,17 +82,20 @@ def checksums(page=None):
     return out
 
 
-def fetch(bcp47):
-    """{url, file, sha256, language, product_edition_id, fetched}."""
+def fetch(bcp47, version="11"):
+    """{url, file, sha256, language, product_edition_id, fetched} for Windows 11
+    or, with version "10", Windows 10 (the same request sequence)."""
+    PAGE = PAGES["10" if version == "10" else "11"]
+    name = "Windows 10" if version == "10" else "Windows 11"
     language = language_name(bcp47)
     try:
         page = _get(PAGE)
     except (urllib.error.URLError, OSError) as e:
-        raise Changed(f"couldn't load Microsoft's Windows 11 download page ({e})") from e
+        raise Changed(f"couldn't load Microsoft's {name} download page ({e})") from e
     flat = re.sub(r"[\r\n]", " ", page)
-    m = re.search(r"<option[^>]*value=[\"']([0-9]+)[\"'][^>]*>\s*Windows 11[^<]*x64", flat, re.I)
+    m = re.search(r"<option[^>]*value=[\"']([0-9]+)[\"'][^>]*>\s*" + name + r"[^<]*(x64|multi-edition)", flat, re.I)
     if not m:
-        raise Changed("the download page no longer lists a Windows 11 x64 multi-edition ISO")
+        raise Changed(f"the download page no longer lists a {name} x64 multi-edition ISO")
     edition_id = m.group(1)[:16]
     sha = next((s for name, s in checksums(page) if name == f"{language} 64-bit"), None)
     if not sha:
@@ -143,3 +149,31 @@ def fetch(bcp47):
         raise Changed("Microsoft returned no x64 link, or one not on a Microsoft host")
     return {"url": url, "file": urllib.parse.unquote(url.split("?")[0].rsplit("/", 1)[-1]), "sha256": sha,
             "language": language, "product_edition_id": edition_id, "fetched": int(time.time())}
+
+
+def ltsc(bcp47):
+    """{url, file, sha256: None, language, fetched} for the Windows 11 Enterprise
+    LTSC evaluation in the host's language (en-US when Microsoft has none).
+    Microsoft publishes no SHA-256 there, so setup checks the image itself
+    (isocheck) and that the link resolves on a Microsoft host."""
+    try:
+        page = re.sub(r"[\r\n]", " ", _get(EVAL_PAGE, limit=4 * 1024 * 1024))
+    except (urllib.error.URLError, OSError) as e:
+        raise Changed(f"couldn't load Microsoft's Evaluation Center ({e})") from e
+    links = {m.group(2).lower(): m.group(1).replace("&amp;", "&") for m in re.finditer(
+        r'data-target="(https://go\.microsoft\.com/fwlink/\?linkid=[0-9]+[^"]*)"\s+aria-label="[^"]*LTSC 64-bit \(([A-Za-z]{2}-[A-Za-z]{2})\)"', page)}
+    culture = (bcp47 or "").lower()
+    link = links.get(culture) or links.get("en-us")
+    if not link:
+        raise Changed("the Evaluation Center no longer lists a Windows 11 Enterprise LTSC 64-bit ISO")
+    try:
+        req = urllib.request.Request(link, method="HEAD", headers={"User-Agent": AGENT})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            url = r.geturl()
+    except (urllib.error.URLError, OSError) as e:
+        raise Changed(f"Microsoft's evaluation link didn't resolve ({e})") from e
+    host = urllib.parse.urlsplit(url).netloc
+    if not url.startswith("https://") or not (host == "microsoft.com" or host.endswith(".microsoft.com")):
+        raise Changed("the evaluation link doesn't lead to a Microsoft host")
+    return {"url": url, "file": urllib.parse.unquote(url.split("?")[0].rsplit("/", 1)[-1]), "sha256": None,
+            "language": culture if culture in links else "en-us", "fetched": int(time.time())}

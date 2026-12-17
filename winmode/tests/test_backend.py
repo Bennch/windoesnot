@@ -24,7 +24,7 @@ class Contract(unittest.TestCase):
     def test_versions_keep_contract_and_mark_supported_variant(self):
         out = self.run_backend("versions")
         self.assertFalse(out["demo"])
-        self.assertEqual([x["available"] for x in out["versions"]], [True, False])
+        self.assertEqual([x["available"] for x in out["versions"]], [True, True])
 
     def test_status_has_old_fields_and_new_sharing_switches(self):
         def answer(which, method):
@@ -47,7 +47,7 @@ class Contract(unittest.TestCase):
             with self.assertRaisesRegex(backend.BackendError, "licence_terms_required"):
                 self.run_backend("setup", "11")
         with self.assertRaisesRegex(backend.BackendError, "version_not_supported"):
-            self.run_backend("setup", "10")
+            self.run_backend("setup", "11e")
 
     def test_printer_and_folder_settings_reach_agent(self):
         calls = []
@@ -205,7 +205,7 @@ if __name__ == "__main__":
 class TinyLevels(unittest.TestCase):
     def test_tiny_versions_can_be_set_up(self):
         from winmode import backend
-        self.assertEqual(backend.SETUP_VERSIONS, ("11", "11t", "11c"))
+        self.assertEqual(backend.SETUP_VERSIONS, ("11", "11t", "11c", "10", "11l"))
 
     def test_tune_knows_the_levels(self):
         text = (Path(__file__).resolve().parents[1] / "guest" / "tune.ps1").read_text()
@@ -223,3 +223,19 @@ class KeepRunning(unittest.TestCase):
         from winmode import lifecycle
         self.assertIsNone(lifecycle.idle_action("run", True, 1, 100))
         self.assertEqual(lifecycle.idle_action("run", False, 50, 100, True), lifecycle.SAVE)
+
+
+class OtherEditions(unittest.TestCase):
+    def test_edition_per_version(self):
+        from winmode import isocheck
+        base = {"major": 10, "arch": isocheck.AMD64, "product": "WinNT", "type": "Client"}
+        images = [dict(base, build=19045, edition="Professional", name="Windows 10 Pro", index=6),
+                  dict(base, build=26100, edition="EnterpriseSEval", name="Windows 11 Enterprise LTSC Evaluation", index=1)]
+        self.assertEqual(isocheck.edition_image(images, "10")["index"], 6)
+        self.assertEqual(isocheck.edition_image(images, "11l")["index"], 1)
+        with self.assertRaises(isocheck.Unusable):
+            isocheck.edition_image(images[:1], "11l")
+
+    def test_ltsc_setup_drops_the_product_key(self):
+        text = (Path(__file__).resolve().parents[1] / "winmode" / "setup.py").read_text()
+        self.assertIn('re.sub(r"\\s*<ProductKey>.*?</ProductKey>", "", f.read(), flags=re.S)', text)

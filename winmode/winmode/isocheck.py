@@ -285,13 +285,13 @@ def edition_image(found, version="11"):
     """Select the exact x64 setup image for a supported Windows variant."""
     if version in ("11", "11t", "11c"):
         return pro_image(found)
-    wanted = {"10": "Professional", "11e": "Enterprise", "11l": "EnterpriseS"}.get(version)
+    wanted = {"10": "Professional", "11l": "EnterpriseS"}.get(version)
     if not wanted:
         raise Unusable("Unsupported Windows version.")
     images_for_version = [i for i in found if i["major"] == 10 and
                           (i["build"] < WIN11_BUILD if version == "10" else i["build"] >= WIN11_BUILD) and
                           i["arch"] == AMD64 and not is_server(i)]
-    editions = ("EnterpriseS", "IoTEnterpriseS") if version == "11l" else (wanted,)
+    editions = ("EnterpriseS", "EnterpriseSEval", "IoTEnterpriseS", "IoTEnterpriseSEval") if version == "11l" else (wanted,)
     match = next((i for i in images_for_version if i["edition"] in editions), None)
     if match is None:
         raise Unusable(f"This ISO doesn't include the required {wanted} x64 edition.")
