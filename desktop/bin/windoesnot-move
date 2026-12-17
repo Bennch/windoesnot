@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Umzug / Move your data: one entry for moving to WinDoesNot. It asks where
+the data comes from and opens the matching assistant:
+
+  Windows  windoesnot-migrate  files from a Windows installation (a disk or partition)
+  Linux    windoesnot-finder   profiles, passwords, settings and data of a Linux system
+
+Both were separate entries ("Daten übernehmen", "Mitnehmen") whose names did
+not say which way they go (17.12.2026).
+"""
+import os
+import sys
+
+import gi
+gi.require_version('Gtk', '4.0')
+gi.require_version('Adw', '1')
+from gi.repository import Adw, Gio, Gtk
+
+GERMAN = (os.environ.get('LANGUAGE') or os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or '').startswith('de')
+
+
+def tr(de, en):
+    return de if GERMAN else en
+
+
+CSS = b"""
+.wdn-title { font-size: 20pt; font-weight: 800; }
+.wdn-choice { padding: 22px 18px; border-radius: 16px; min-width: 210px; }
+.wdn-choice image { -gtk-icon-size: 56px; }
+.wdn-choice .wdn-choice-title { font-weight: 800; font-size: 13pt; }
+.wdn-choice:hover { box-shadow: inset 0 0 0 2px @accent_bg_color; }
+"""
+
+CHOICES = (
+    ('windoesnot-migrate', 'windoesnot-migrate', ('Von Windows', 'From Windows'),
+     ('Dateien aus einer Windows-Installation übernehmen, von dieser Platte oder einer anderen. Windows bleibt unverändert.',
+      'Copy files from a Windows installation, on this disk or another one. Windows stays unchanged.')),
+    ('windoesnot-finder', 'windoesnot-finder', ('Von Linux', 'From Linux'),
+     ('Profile, Passwörter, Einstellungen und Daten eines Linux-Systems finden und mitnehmen.',
+      'Find and take along the profiles, passwords, settings and data of a Linux system.')),
+)
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=tr('Umzug', 'Move your data'), resizable=False)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(self.get_display(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        keys = Gtk.ShortcutController()
+        keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string('Escape'), Gtk.CallbackAction.new(lambda *_: self.close() or True)))
+        self.add_controller(keys)
+
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=28, margin_bottom=28, margin_start=32, margin_end=32)
+        self.set_content(page)
+        title = Gtk.Label(label=tr('Umzug', 'Move your data'))
+        title.add_css_class('wdn-title')
+        page.append(title)
+        question = Gtk.Label(label=tr('Woher kommen deine Daten?', 'Where does your data come from?'))
+        question.add_css_class('dim-label')
+        page.append(question)
+
+        row = Gtk.Box(spacing=14, homogeneous=True, margin_top=12)
+        page.append(row)
+        for command, icon, name, text in CHOICES:
+            button = Gtk.Button()
+            button.add_css_class('card')
+            button.add_css_class('wdn-choice')
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            image = Gtk.Image(icon_name=icon)
+            box.append(image)
+            heading = Gtk.Label(label=tr(*name))
+            heading.add_css_class('wdn-choice-title')
+            box.append(heading)
+            body = Gtk.Label(label=tr(*text), wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=24)
+            body.add_css_class('dim-label')
+            body.add_css_class('caption')
+            box.append(body)
+            button.set_child(box)
+            button.connect('clicked', self.open, command)
+            row.append(button)
+
+    def open(self, _button, command):
+        try:
+            Gio.Subprocess.new([command], Gio.SubprocessFlags.NONE)
+        except Exception:
+            return
+        self.close()
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id='me.windoesnot.Move')
+
+    def do_activate(self):
+        window = self.get_active_window() or Window(self)
+        window.present()
+
+
+if __name__ == '__main__':
+    # --windows / --linux skip the question (the welcome checklist knows it).
+    if '--windows' in sys.argv[1:]:
+        os.execvp('windoesnot-migrate', ['windoesnot-migrate'])
+    if '--linux' in sys.argv[1:]:
+        os.execvp('windoesnot-finder', ['windoesnot-finder'])
+    raise SystemExit(App().run([sys.argv[0]]))

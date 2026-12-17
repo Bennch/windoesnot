@@ -194,7 +194,7 @@ ShellRoot {
                         Process {
                             id: launchStep
                             command: {
-                                if (step.modelData === "migrate") return ["setsid", "--fork", "windoesnot-migrate"]
+                                if (step.modelData === "migrate") return ["setsid", "--fork", "windoesnot-move"]
                                 var base = Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
                                 var cmd = ["quickshell", "ipc", "--path", base + "/quickshell/default/shell.qml", "call", "windoesnot-welcome"]
                                 if (step.modelData === "wifi") return cmd.concat(["network"])

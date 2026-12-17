@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Move Your Data
+Name[de]=Umzug
+Comment=Bring your files and settings from Windows or another Linux system
+Comment[de]=Dateien und Einstellungen von Windows oder einem anderen Linux-System übernehmen
+Keywords=migrate;move;transfer;windows;linux;take along;bring your data;
+Keywords[de]=umziehen;übernehmen;mitnehmen;daten übernehmen;migration;windows;linux;
+Exec=windoesnot-move
+Icon=windoesnot-migrate
+Terminal=false
+Categories=System;Utility;

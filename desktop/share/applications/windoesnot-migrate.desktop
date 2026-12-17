@@ -8,3 +8,4 @@ Exec=windoesnot-migrate
 Icon=windoesnot-migrate
 Terminal=false
 Categories=System;Utility;
+NoDisplay=true

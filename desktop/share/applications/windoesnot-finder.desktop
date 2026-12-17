@@ -8,3 +8,4 @@ Exec=windoesnot-finder
 Icon=windoesnot-finder
 Terminal=false
 Categories=System;Utility;
+NoDisplay=true
