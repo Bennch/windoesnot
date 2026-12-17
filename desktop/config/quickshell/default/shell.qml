@@ -6135,7 +6135,7 @@ FloatingWindow {
 
                             Process {
                                 id: lockProc
-                                command: ["windoesnot-winmode", "leave", "signout"]
+                                command: ["windoesnot-leave", "signout"]
                                 running: false
                             }
 
@@ -6174,7 +6174,7 @@ FloatingWindow {
 
                             Process {
                                 id: rebootProc
-                                command: ["windoesnot-winmode", "leave", "restart"]
+                                command: ["windoesnot-leave", "restart"]
                                 running: false
                             }
 
@@ -6209,7 +6209,7 @@ FloatingWindow {
 
                             Process {
                                 id: poweroffProc
-                                command: ["windoesnot-winmode", "leave", "shutdown"]
+                                command: ["windoesnot-leave", "shutdown"]
                                 running: false
                             }
 
@@ -7963,7 +7963,7 @@ FloatingWindow {
             if (exitCode === 0) {
                 powerSubMenu.gamingArmed = !cancel
                 if (!cancel && powerSubMenu.gamingThenReboot)
-                    Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-winmode", "leave", "restart"]; running: true }', powerSubMenu)
+                    Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-leave", "restart"]; running: true }', powerSubMenu)
             } else if (exitCode !== 126) {
                 Qt.createQmlObject('import Quickshell.Io; Process { command: ["notify-send", "-a", "WinDoesNot", "' + Lang.get("power.gamingFailed", settingsMenu.uiLanguage) + '"]; running: true }', powerSubMenu)
             }
@@ -8016,7 +8016,7 @@ FloatingWindow {
                     onEntered: parent.hovered = true; onExited: parent.hovered = false
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-winmode", "leave", "signout"]; running: true }', powerSubMenu)
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-leave", "signout"]; running: true }', powerSubMenu)
                     }
                 }
             }
@@ -8058,7 +8058,7 @@ FloatingWindow {
                     onEntered: parent.hovered = true; onExited: parent.hovered = false
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-winmode", "leave", "shutdown"]; running: true }', powerSubMenu)
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-leave", "shutdown"]; running: true }', powerSubMenu)
                     }
                 }
             }
@@ -8079,7 +8079,7 @@ FloatingWindow {
                     onEntered: parent.hovered = true; onExited: parent.hovered = false
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-winmode", "leave", "restart"]; running: true }', powerSubMenu)
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-leave", "restart"]; running: true }', powerSubMenu)
                     }
                 }
             }

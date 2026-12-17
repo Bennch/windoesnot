@@ -536,7 +536,7 @@ Item {
         command: ["windoesnot-bounded", "8", "/usr/bin/xdg-open",
                   page._lang === "en" ? "https://windoesnot.me/en/help/easy-anti-cheat/" : "https://windoesnot.me/hilfe/easy-anti-cheat/"]
     }
-    Process { id: rebootProcess; command: ["windoesnot-winmode", "leave", "restart"] }
+    Process { id: rebootProcess; command: ["windoesnot-leave", "restart"] }
     Process { id: firmwareProcess; command: ["windoesnot-bounded", "8", "/usr/bin/systemctl", "reboot", "--firmware-setup"] }
     Process {
         id: eacTerminal
