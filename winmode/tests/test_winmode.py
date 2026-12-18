@@ -443,6 +443,14 @@ class Guest(unittest.TestCase):
 
 
 class RemoteApp(unittest.TestCase):
+    def test_device_arguments_remain_disabled_without_client_channels(self):
+        for choice in rdp.DEVICE_CHOICES:
+            self.assertEqual(rdp.device_arguments(choice), [])
+        args = rdp.resume_arguments("h", 3389, "user", "", devices="always")
+        self.assertNotIn("/microphone:sys:pulse", args)
+        with self.assertRaises(ValueError):
+            rdp.device_arguments("invalid")
+
     def test_arguments_carry_no_secret_and_any_file_name(self):
         args = rdp.arguments("192.168.207.10", 3389, "windoesnot", "PC-W", "Word", r"C:\O\WINWORD.EXE", [r"Z:\Documents\a, b.docx"])
         self.assertNotIn("/p:", " ".join(args))
@@ -837,6 +845,23 @@ class Desktop(unittest.TestCase):
         tune = read(os.path.join(DATA, "..", "guest", "tune.ps1"))
         self.assertIn("'NoConnectedUser' 1", tune)
         self.assertIn("'DevicePasswordLessBuildVersion' 0", tune)
+
+
+class DevicePreferences(unittest.TestCase):
+    def test_agent_saves_only_valid_device_choices(self):
+        from winmode import agent
+        a = agent.Agent.__new__(agent.Agent)
+        a.options = {}
+        changed = []
+        a.changed = lambda: changed.append(True)
+        with tempfile.TemporaryDirectory() as home, \
+             mock.patch.object(config, "user_config_file", return_value=os.path.join(home, "options.json")):
+            self.assertNotEqual(a.m_set_option(None, "devices", "invalid", None), "")
+            self.assertFalse(changed)
+            self.assertEqual(a.m_set_option(None, "devices", "always", None), "")
+            self.assertEqual(a.options["devices"], "always")
+            self.assertEqual(json.loads(read(config.user_config_file()))["devices"], "always")
+            self.assertEqual(changed, [True])
 
 
 class SharedFolders(unittest.TestCase):

@@ -13,7 +13,7 @@ Commands (all print one JSON object, exit code 0 on success):
   start | pause | save | shutdown | cancel-setup
   launch <app-id> [file ...]   open a Windows program, optionally with shared files
   open-file <path>             open/install a .exe/.msi from the host in Windows
-  set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean | printers
+  set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean | printers | devices
   app-visible <app-id> <on|off>
   permissions [<app-id>]       per-app internet permission
   set-permission <app-id> internet <on|off>
@@ -71,6 +71,7 @@ APPS = [
 DEFAULT = {
     'state': 'not_setup', 'version': '', 'ram_gb': 4, 'cpus': 2, 'disk_gb': 64, 'disk_used_gb': 0.0,
     'clipboard': False, 'network': 'internet', 'autosave': True, 'keepRunning': False, 'lean': True, 'printers': False,
+    'devices': 'ask',
     'folders': [{'id': 'documents', 'label': 'Dokumente', 'path': '~/Dokumente', 'enabled': False}, {'id': 'downloads', 'label': 'Downloads', 'path': '~/Downloads', 'enabled': False},
                 {'id': 'pictures', 'label': 'Bilder', 'path': '~/Bilder', 'enabled': False}, {'id': 'desktop', 'label': 'Desktop', 'path': '~/Schreibtisch', 'enabled': False}], 'setup_started': 0, 'open_windows': 0,
     'installed': [], 'hidden': ['cmd', 'regedit'], 'permissions': {},
@@ -122,7 +123,7 @@ def status():
     return {'demo': True, 'enabled': enabled(), 'state': data['state'],
             'version': data['version'], 'version_label': version['label'] if version else '',
             'ram_gb': data['ram_gb'], 'cpus': data['cpus'], 'disk_gb': data['disk_gb'], 'disk_used_gb': data['disk_used_gb'],
-            'clipboard': data['clipboard'], 'network': data['network'], 'autosave': data['autosave'], 'keepRunning': data.get('keepRunning', False), 'lean': data['lean'], 'printers': data['printers'], 'folders': data['folders'],
+            'clipboard': data['clipboard'], 'network': data['network'], 'autosave': data['autosave'], 'keepRunning': data.get('keepRunning', False), 'lean': data['lean'], 'printers': data['printers'], 'devices': data['devices'], 'folders': data['folders'],
             'open_windows': data['open_windows'], 'setup': setup, 'error': None, **host_facts()}
 
 
@@ -224,6 +225,7 @@ def main(argv):
         key, value = args
         if key in ('ram_gb', 'cpus'): data[key] = int(value)
         elif key in ('clipboard', 'autosave', 'lean', 'printers'): data[key] = value in ('1', 'true', 'on')
+        elif key == 'devices' and value in ('ask', 'always', 'never'): data[key] = value
         elif key == 'keeprunning': data['keepRunning'] = value in ('1', 'true', 'on')
         elif key == 'network' and value in ('internet', 'offline'): data[key] = value
         else: raise SystemExit(json.dumps({'ok': False, 'error': 'bad_key'}))

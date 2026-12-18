@@ -40,6 +40,7 @@ class Contract(unittest.TestCase):
         self.assertEqual([x["id"] for x in out["folders"] if x["enabled"]], ["documents"])
         self.assertTrue(out["printers"])
         self.assertFalse(out["clipboard"])
+        self.assertEqual(out["devices"], "ask")
         self.assertIsNone(out["error"])
 
     def test_setup_needs_explicit_terms_and_supported_version(self):
@@ -58,6 +59,29 @@ class Contract(unittest.TestCase):
         self.assertEqual(calls[1][0][:3], ("agent", "SetOption", ("folders", "Documents,Downloads")))
         with self.assertRaisesRegex(backend.BackendError, "bad_folder"):
             self.run_backend("set", "folders", "Home")
+
+    def test_device_setting_reaches_agent_and_rejects_bad_values(self):
+        with mock.patch.object(backend, "_call", return_value="") as call:
+            self.assertEqual(self.run_backend("set", "devices", "always"), {"ok": True})
+        self.assertEqual(call.call_args.args[:3], ("agent", "SetOption", ("devices", "always")))
+        with self.assertRaisesRegex(backend.BackendError, "unsupported_setting"):
+            self.run_backend("set", "devices", "sometimes")
+
+    def test_demo_device_setting_persists(self):
+        wrapper = Path(__file__).resolve().parents[2] / "desktop/bin/windoesnot-winmode"
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(os.environ, XDG_STATE_HOME=temp, WINDOESNOT_WINMODE_DEMO="1")
+            def invoke(*args):
+                result = subprocess.run([sys.executable, str(wrapper), *args], env=env,
+                                        capture_output=True, text=True, check=True)
+                return json.loads(result.stdout)
+            self.assertEqual(invoke("status")["devices"], "ask")
+            self.assertEqual(invoke("set", "devices", "never"), {"ok": True})
+            self.assertEqual(invoke("status")["devices"], "never")
+            rejected = subprocess.run([sys.executable, str(wrapper), "set", "devices", "invalid"], env=env,
+                                      capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertEqual(json.loads(rejected.stderr or rejected.stdout), {"ok": False, "error": "bad_key"})
 
     def test_app_internet_permissions_default_and_setting(self):
         registry = {"word": {"target": r"C:\Program Files\Word\word.exe"}, "paint": {"target": r"C:\Windows\paint.exe"}}

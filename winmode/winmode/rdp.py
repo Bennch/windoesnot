@@ -32,6 +32,7 @@ GUEST_EXE = r"C:\Program Files\WinDoesNot\windoesnot-guest.exe"
 # app windows as full-colour video (AVC444), which took Wild OS's client from
 # 2.5 cores to 1.1 drawing a moving page on a 4K laptop.
 AVC444 = False
+DEVICE_CHOICES = ("ask", "always", "never")
 AUTH_FAILED = ("LOGON_FAILURE", "AUTHENTICATION_FAILED", "ERRCONNECT_LOGON_FAILURE", "STATUS_LOGON_FAILURE",
                "ERRCONNECT_PASSWORD")
 
@@ -75,8 +76,16 @@ def scale_arguments(scale):
     return [f"/scale-desktop:{round(scale * 100)}", f"/scale-device:{device}"]
 
 
+def device_arguments(devices):
+    """The preference is wired through; the native client has no AUDIN or
+    RDPECAM add-in loading yet, so it must not advertise redirection."""
+    if devices not in DEVICE_CHOICES:
+        raise ValueError("Invalid device setting")
+    return []
+
+
 def arguments(host, port, account, domain, name, path, args, cwd=None, drive=None,
-              clipboard=False, printers=False):
+              clipboard=False, printers=False, devices="ask"):
     """FreeRDP's arguments, without the password, which goes after them on
     standard input. Every argument goes on standard input (/args-from:stdin),
     so nothing secret is on a command line. The path and arguments travel
@@ -99,6 +108,7 @@ def arguments(host, port, account, domain, name, path, args, cwd=None, drive=Non
         "+auto-reconnect",
         *drive_arguments(drive),
         *(["/printer"] if printers else []),
+        *device_arguments(devices),
         *scale_arguments(display_scale()),
         "/log-level:WARN",
     ]
@@ -137,13 +147,13 @@ def prepare_session(args, password, log_path, done, native=NATIVE_CLIENT):
     return proc
 
 
-def resume_arguments(host, port, account, domain, drive=None):
+def resume_arguments(host, port, account, domain, drive=None, devices="ask"):
     """A connection that brings back the windows already open in Windows'
     session, after a save to disk or a lost connection: Remote Desktop
     shows every window of the session it reconnects to. It asks for no
     app (windoesnot-guest's --start with nothing to start ends at once), so a
     reconnect later on starts nothing again either."""
-    return arguments(host, port, account, domain, "Windows mode", "", [], drive=drive)
+    return arguments(host, port, account, domain, "Windows mode", "", [], drive=drive, devices=devices)
 
 
 def drive_arguments(drive):
@@ -151,7 +161,8 @@ def drive_arguments(drive):
     return [f"/drive:windoesnot,{drive}"] if drive else []
 
 
-def desktop_arguments(host, port, account, domain, drive=None, title="Windows desktop", clipboard=False, printers=False):
+def desktop_arguments(host, port, account, domain, drive=None, title="Windows desktop", clipboard=False, printers=False,
+                      devices="ask"):
     """The whole Windows desktop in a window of its own, for Settings'
     Windows desktop button. It takes the one session over, so the app
     windows go into it until it closes."""
@@ -167,6 +178,7 @@ def desktop_arguments(host, port, account, domain, drive=None, title="Windows de
         *drive_arguments(drive),
         *(["+clipboard"] if clipboard else ["-clipboard"]),
         *(["/printer"] if printers else []),
+        *device_arguments(devices),
         "/sound:sys:pulse",
         *scale_arguments(display_scale()),
         "/log-level:WARN",

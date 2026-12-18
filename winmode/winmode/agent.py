@@ -282,6 +282,8 @@ class Agent:
         self.system_bus = system
         self.options = config.read_json(config.user_config_file(), {}) or {}
         self.options.setdefault("open_files", True)
+        if self.options.get("devices") not in rdp.DEVICE_CHOICES:
+            self.options["devices"] = "ask"
         self.registry = launchers.load_registry()
         self.keyring = Keyring()
         self.host = {}
@@ -996,7 +998,7 @@ class Agent:
                 if not creds.get("password") or self.conn.running:
                     return
                 args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
-                                            creds.get("domain", ""), drive=self.drive_folder())
+                                            creds.get("domain", ""), drive=self.drive_folder(), devices=self.options.get("devices", "ask"))
                 try:
                     self.conn.start(args, creds["password"])
                     self.watch_rail(None, state["tries"])
@@ -1024,7 +1026,7 @@ class Agent:
             rdp_args = rdp.arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
                                      creds.get("domain", ""), name, path, args, drive=self.drive_folder(),
                                      clipboard=bool(self.options.get("clipboard")),
-                                     printers=bool(self.options.get("printers")))
+                                     printers=bool(self.options.get("printers")), devices=self.options.get("devices", "ask"))
             try:
                 self.conn.start(rdp_args, creds["password"])
                 self.watch_rail(program, state["tries"])
@@ -1112,7 +1114,7 @@ class Agent:
                 args = rdp.desktop_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389),
                                              creds["account"], creds.get("domain", ""), drive=self.drive_folder(),
                                              clipboard=bool(self.options.get("clipboard")),
-                                             printers=bool(self.options.get("printers")))
+                                             printers=bool(self.options.get("printers")), devices=self.options.get("devices", "ask"))
                 try:
                     self.desktop.start(args, creds["password"])
                 except OSError as e:
@@ -1374,7 +1376,7 @@ class Agent:
         rdp_args = rdp.arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"], creds.get("domain", ""),
                                  name, path, args, drive=self.drive_folder(),
                                  clipboard=bool(self.options.get("clipboard")),
-                                 printers=bool(self.options.get("printers")))
+                                 printers=bool(self.options.get("printers")), devices=self.options.get("devices", "ask"))
         try:
             self.conn.start(rdp_args, creds["password"])
         except OSError as e:
@@ -1407,6 +1409,7 @@ class Agent:
         options["folders"] = self.shared_folders()
         options["printers"] = bool(self.options.get("printers"))
         options["clipboard"] = bool(self.options.get("clipboard"))
+        options["devices"] = self.options.get("devices", "ask")
         return {
             "state": state,
             # Board 9.5's progress while setting up (setup.py).
@@ -1919,7 +1922,7 @@ class Agent:
             if not creds.get("password") or self.conn.running:
                 return
             args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
-                                        creds.get("domain", ""), drive=self.drive_folder())
+                                        creds.get("domain", ""), drive=self.drive_folder(), devices=self.options.get("devices", "ask"))
             try:
                 self.conn.start(args, creds["password"])
                 self.watch_rail(None)
@@ -2146,6 +2149,13 @@ class Agent:
             return defer
         if key in ("printers", "clipboard"):
             self.options[key] = value in ("true", "1", "yes", "on")
+            config.write_json(config.user_config_file(), self.options)
+            self.changed()
+            return ""
+        if key == "devices":
+            if value not in rdp.DEVICE_CHOICES:
+                return "Choose ask, always, or never for camera and microphone."
+            self.options["devices"] = value
             config.write_json(config.user_config_file(), self.options)
             self.changed()
             return ""
