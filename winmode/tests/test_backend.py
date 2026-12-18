@@ -59,6 +59,34 @@ class Contract(unittest.TestCase):
         with self.assertRaisesRegex(backend.BackendError, "bad_folder"):
             self.run_backend("set", "folders", "Home")
 
+    def test_app_internet_permissions_default_and_setting(self):
+        registry = {"word": {"target": r"C:\Program Files\Word\word.exe"}, "paint": {"target": r"C:\Windows\paint.exe"}}
+        with mock.patch.object(launchers, "load_registry", return_value=registry), \
+             mock.patch.object(backend, "_json", return_value={"app_internet": {"word": {"internet": False}}}):
+            self.assertEqual(self.run_backend("permissions"), {"paint": {"internet": True}, "word": {"internet": False}})
+            self.assertEqual(self.run_backend("permissions", "word"), {"word": {"internet": False}})
+            with mock.patch.object(backend, "_call", return_value="") as call:
+                self.assertEqual(self.run_backend("set-permission", "word", "internet", "on"), {"ok": True})
+            self.assertEqual(call.call_args.args[:2], ("agent", "SetOption"))
+            self.assertEqual(call.call_args.args[2][0], "appInternet")
+            self.assertEqual(json.loads(call.call_args.args[2][1]), {"id": "word", "internet": True})
+            with self.assertRaisesRegex(backend.BackendError, "unknown_app"):
+                self.run_backend("permissions", "missing")
+            with self.assertRaisesRegex(backend.BackendError, "bad_permission_or_value"):
+                self.run_backend("set-permission", "word", "internet", "maybe")
+
+    def test_demo_permission_persists(self):
+        wrapper = Path(__file__).resolve().parents[2] / "desktop/bin/windoesnot-winmode"
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(os.environ, XDG_STATE_HOME=temp, WINDOESNOT_WINMODE_DEMO="1")
+            def invoke(*args):
+                result = subprocess.run([sys.executable, str(wrapper), *args], env=env,
+                                        capture_output=True, text=True, check=True)
+                return json.loads(result.stdout)
+            self.assertEqual(invoke("permissions", "paint"), {"paint": {"internet": True}})
+            self.assertEqual(invoke("set-permission", "paint", "internet", "off"), {"ok": True})
+            self.assertEqual(invoke("permissions", "paint"), {"paint": {"internet": False}})
+
     def test_windows_package_types_reach_installer(self):
         with tempfile.TemporaryDirectory() as temp:
             for suffix in (".exe", ".msi", ".appx", ".msix", ".appxbundle", ".msixbundle"):

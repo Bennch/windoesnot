@@ -198,6 +198,19 @@ REMOVE_ACTION = "org.windoesnot.winmode.remove"
 KEPT_ON_REMOVE = ("file_sharing", "notepad_session")
 
 
+def app_internet_script(app_id, target, internet):
+    """Set one stable, named outbound firewall rule for a Windows executable."""
+    name = install.ps_quote("WinDoesNot: " + app_id)
+    program = install.ps_quote(target)
+    script = (f"$ErrorActionPreference='Stop'; $name={name}; "
+              "Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | "
+              "Remove-NetFirewallRule -ErrorAction Stop; ")
+    if not internet:
+        script += (f"New-NetFirewallRule -Program {program} -Direction Outbound "
+                   "-Action Block -DisplayName $name | Out-Null")
+    return script
+
+
 def log(*parts):
     print(*parts, file=sys.stderr, flush=True)
 
@@ -1293,6 +1306,7 @@ class Service:
             if not qga.wait(self.domain, 30 if st != "shut off" else 240):
                 raise RuntimeError("Windows didn't respond after starting")
             stages["guest_agent"] = round(time.monotonic() - t0, 2)
+            self.apply_app_internet()
             try:
                 qga.set_time(self.domain)
             except (virsh.VirshError, ValueError, KeyError) as e:
@@ -1349,6 +1363,7 @@ class Service:
             "idle_in": None if d is None else max(0, round(d - time.monotonic(), 1)),
             "when_idle": self.state["when_idle"],
             "notepad_session": self.state["notepad_session"],
+            "app_internet": self.state.get("app_internet") or {},
             "on_battery": self.power.on_battery,
             "guest": {"connected": self.link.connected, "version": (self.link.hello or {}).get("version"),
                       "sessions": (self.link.hello or {}).get("sessions")},
@@ -1661,7 +1676,43 @@ class Service:
                 self.link.send(dict(warm, type="warm"))
         return ""
 
-    def m_set_option(self, sender, key, value):
+    def apply_app_internet(self):
+        for app_id, setting in (self.state.get("app_internet") or {}).items():
+            try:
+                code, out, err = qga.powershell(self.domain, app_internet_script(
+                    app_id, setting["target"], setting["internet"]), 30)
+                if code:
+                    log("app internet:", app_id, (err or out)[-200:])
+            except Exception as exc:
+                log("app internet:", app_id, exc)
+
+    def m_set_option(self, sender, key, value, defer):
+        if key == "appInternet":
+            try:
+                setting = json.loads(value)
+                app_id, target, internet = setting["id"], setting["target"], setting["internet"]
+                if (not isinstance(app_id, str) or not re.fullmatch(r"[a-zA-Z0-9._-]{1,100}", app_id)
+                        or not isinstance(target, str) or not re.fullmatch(r"[a-zA-Z]:\\[^\r\n]{1,500}\.exe", target, re.I)
+                        or type(internet) is not bool):
+                    raise ValueError()
+            except (ValueError, KeyError, TypeError):
+                return "Invalid app internet setting."
+
+            def finished(result):
+                if isinstance(result, Exception) or result[0]:
+                    defer.done("Windows couldn't change this app's internet access.")
+                    return
+                self.state.setdefault("app_internet", {})[app_id] = {"target": target, "internet": internet}
+                self.save_state()
+                self.changed()
+                defer.done("")
+
+            if virsh.state(self.domain) == "running":
+                dbusutil.in_thread(lambda: qga.powershell(self.domain, app_internet_script(
+                    app_id, target, internet), 30), done=finished)
+                return defer
+            finished((0, "", ""))
+            return defer
         if key == "memoryGb":
             return self.set_memory(value)
         if key == "whenIdle":

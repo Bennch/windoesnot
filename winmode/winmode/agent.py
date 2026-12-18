@@ -2130,6 +2130,20 @@ class Agent:
         self.prepare_session(then=signed_in)
 
     def m_set_option(self, sender, key, value, defer):
+        if key == "appInternet":
+            try:
+                setting = json.loads(value)
+                app_id = setting["id"]
+                internet = setting["internet"]
+                target = self.registry[app_id]["target"]
+                if type(internet) is not bool or not isinstance(target, str):
+                    raise ValueError()
+            except (ValueError, KeyError, TypeError):
+                return "Unknown app or invalid internet setting."
+            payload = json.dumps({"id": app_id, "target": target, "internet": internet})
+            self.call("SetOption", ("appInternet", payload), "(ss)",
+                      lambda r: defer.done(r if isinstance(r, str) else "That setting couldn't be changed."))
+            return defer
         if key in ("printers", "clipboard"):
             self.options[key] = value in ("true", "1", "yes", "on")
             config.write_json(config.user_config_file(), self.options)

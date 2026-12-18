@@ -148,6 +148,22 @@ def run(argv, versions, enabled, host_facts):
         return {"demo": False, "versions": [dict(v, available=v["id"] in SETUP_VERSIONS) for v in versions]}
     if command == "apps" and not args:
         return apps()
+    if command == "permissions" and len(args) <= 1:
+        registry = launchers.load_registry()
+        if args and args[0] not in registry:
+            raise BackendError("unknown_app")
+        saved = _json("host", "Status").get("app_internet") or {}
+        ids = args if args else sorted(registry)
+        return {app_id: {"internet": bool(saved.get(app_id, {}).get("internet", True))}
+                for app_id in ids}
+    if command == "set-permission" and len(args) == 3:
+        app_id, permission, value = args
+        if app_id not in launchers.load_registry():
+            raise BackendError("unknown_app")
+        if permission != "internet" or value not in ("on", "off"):
+            raise BackendError("bad_permission_or_value")
+        return _result("agent", "SetOption", ("appInternet", json.dumps({
+            "id": app_id, "internet": value == "on"})), "(ss)")
     if command == "setup" and len(args) == 1:
         if args[0] not in SETUP_VERSIONS:
             raise BackendError("version_not_supported")

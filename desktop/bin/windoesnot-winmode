@@ -15,6 +15,8 @@ Commands (all print one JSON object, exit code 0 on success):
   open-file <path>             open/install a .exe/.msi from the host in Windows
   set <key> <value>            ram_gb | cpus | clipboard | network | autosave | lean | printers
   app-visible <app-id> <on|off>
+  permissions [<app-id>]       per-app internet permission
+  set-permission <app-id> internet <on|off>
   uninstall-app <app-id>       open the app's uninstaller or remove it in Windows
   catalog                      list Windows applications and available sources
   install-catalog <id> [--source odt|img]  install with the selected Office source
@@ -71,7 +73,7 @@ DEFAULT = {
     'clipboard': False, 'network': 'internet', 'autosave': True, 'keepRunning': False, 'lean': True, 'printers': False,
     'folders': [{'id': 'documents', 'label': 'Dokumente', 'path': '~/Dokumente', 'enabled': False}, {'id': 'downloads', 'label': 'Downloads', 'path': '~/Downloads', 'enabled': False},
                 {'id': 'pictures', 'label': 'Bilder', 'path': '~/Bilder', 'enabled': False}, {'id': 'desktop', 'label': 'Desktop', 'path': '~/Schreibtisch', 'enabled': False}], 'setup_started': 0, 'open_windows': 0,
-    'installed': [], 'hidden': ['cmd', 'regedit'],
+    'installed': [], 'hidden': ['cmd', 'regedit'], 'permissions': {},
 }
 
 
@@ -167,6 +169,20 @@ def main(argv):
         out = {'demo': True, 'ok': True, 'id': args[0], 'state': 'done'}
     elif cmd == 'apps':
         out = apps()
+    elif cmd == 'permissions' and len(args) <= 1:
+        registry = {app['id'] for app in apps()['apps']}
+        if args and args[0] not in registry:
+            raise SystemExit(json.dumps({'ok': False, 'error': 'unknown_app'}))
+        out = {app_id: {'internet': data.get('permissions', {}).get(app_id, True)}
+               for app_id in (args if args else sorted(registry))}
+    elif cmd == 'set-permission' and len(args) == 3:
+        app_id, permission, value = args
+        if app_id not in {app['id'] for app in apps()['apps']}:
+            raise SystemExit(json.dumps({'ok': False, 'error': 'unknown_app'}))
+        if permission != 'internet' or value not in ('on', 'off'):
+            raise SystemExit(json.dumps({'ok': False, 'error': 'bad_permission_or_value'}))
+        data.setdefault('permissions', {})[app_id] = value == 'on'
+        save(data); out = {'ok': True}
     elif cmd == 'setup' and args:
         data.update(state='setting_up', version=args[0], setup_started=time.time(), disk_gb=next((v['disk_gb'] for v in VERSIONS if v['id'] == args[0]), 64))
         save(data); out = {'ok': True}

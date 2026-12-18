@@ -34,6 +34,51 @@ class DomainDisplay(unittest.TestCase):
         self.assertEqual(videos[0].get("type"), "vga")
 
 
+class AppInternet(unittest.TestCase):
+    def test_firewall_script_quotes_path_and_removes_rule_when_allowed(self):
+        from winmode import system
+        blocked = system.app_internet_script("app", "C:\\Program Files\\O'Brien\\app.exe", False)
+        self.assertIn("New-NetFirewallRule -Program 'C:\\Program Files\\O''Brien\\app.exe'", blocked)
+        self.assertIn("-Direction Outbound -Action Block -DisplayName $name", blocked)
+        allowed = system.app_internet_script("app", r"C:\app.exe", True)
+        self.assertIn("Remove-NetFirewallRule", allowed)
+        self.assertNotIn("New-NetFirewallRule", allowed)
+
+    def test_saved_permissions_are_applied_again_after_start(self):
+        from winmode import system, virsh
+        svc = system.Service.__new__(system.Service)
+        svc.domain = "test"
+        svc.state = {"app_internet": {"app": {"target": r"C:\app.exe", "internet": False}}}
+        svc.cfg = {"file_sharing": False}
+        svc.match_cpus = lambda: None
+        svc.drop_old_share = lambda: None
+        svc.full_memory = lambda: None
+        svc.wait_rdp = lambda seconds: True
+        with mock.patch.object(virsh, "state", return_value="shut off"), \
+             mock.patch.object(virsh, "start"), \
+             mock.patch.object(system.firewall, "apply"), \
+             mock.patch.object(system.qga, "wait", return_value=True), \
+             mock.patch.object(system.qga, "set_time"), \
+             mock.patch.object(system.qga, "powershell", return_value=(0, "", "")) as powershell:
+            self.assertTrue(svc.wake()["ok"])
+        self.assertEqual(powershell.call_count, 1)
+        self.assertIn("New-NetFirewallRule", powershell.call_args.args[1])
+
+    def test_permission_is_saved_while_windows_is_off(self):
+        from winmode import system, virsh
+        svc = system.Service.__new__(system.Service)
+        svc.domain, svc.state = "test", {}
+        svc.save_state = mock.Mock()
+        svc.changed = mock.Mock()
+        defer = mock.Mock()
+        with mock.patch.object(virsh, "state", return_value="shut off"):
+            svc.m_set_option(None, "appInternet", json.dumps({
+                "id": "app", "target": r"C:\app.exe", "internet": False}), defer)
+        self.assertEqual(svc.state["app_internet"]["app"]["internet"], False)
+        svc.save_state.assert_called_once()
+        defer.done.assert_called_once_with("")
+
+
 class OvmfFirmware(unittest.TestCase):
     """libvirt needs UEFI firmware with Secure Boot and the keys enrolled; Arch ships it without the keys."""
 
