@@ -38,6 +38,7 @@ LITERAL_EXCEPTIONS = {
 # Each entry documents why it can stay language neutral.
 EXPRESSION_EXCEPTIONS = {
     "✓ ": "status glyph prefix",
+    "Desktop ": "virtual desktop name, Windows uses \"Desktop N\" in German too",
     "⚠ ": "status glyph prefix",
     ", ": "address separator",
     " - ": "separator",
