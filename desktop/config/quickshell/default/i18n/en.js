@@ -1616,6 +1616,7 @@ var strings = {
     "exportSystem.done": "Done. Folder: %1 (%2 installer programs, %3 other entries).",
     "exportSystem.failed": "The export did not work.",
     "share.title": "Share a folder in the network",
+    "share.windowTitle": "Share folder",
     "share.titleEdit": "Shared folder",
     "share.name": "Name of the share",
     "share.access": "Who may do what?",

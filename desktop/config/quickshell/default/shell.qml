@@ -9138,7 +9138,7 @@ FloatingWindow {
     implicitWidth: 1100
     implicitHeight: 760
     color: "transparent"
-    title: copilotLoader.item ? (copilotLoader.item.isPinned ? "quickshell-does-pinned" : "quickshell-does") : "quickshell-does"
+    title: copilotLoader.item && copilotLoader.item.isPinned ? "quickshell-does-pinned" : Lang.get("copilot.title", settingsMenu.uiLanguage)
     BackgroundEffect.blurRegion: GlassRegion { window: copilotFloating; radius: settingsMenu.borderRadius }
     screen: {
         for (var i = 0; i < Quickshell.screens.length; i++) {

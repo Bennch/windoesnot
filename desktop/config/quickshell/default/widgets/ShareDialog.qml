@@ -37,7 +37,7 @@ FloatingWindow {
     implicitWidth: 500
     implicitHeight: content.implicitHeight + buttons.height + 84
     color: dark ? "#1b1b1b" : "#fafafa"
-    title: "quickshell-sharedialog"
+    title: tr("windowTitle")
 
     function tr(key) { return Lang.get("share." + key, _lang) }
     function baseName(path) { var parts = path.split("/").filter(function(p) { return p !== "" }); return parts.length ? parts[parts.length - 1] : "" }

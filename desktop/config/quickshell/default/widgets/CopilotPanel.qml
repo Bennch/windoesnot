@@ -315,7 +315,7 @@ Item {
     // The window title is the one shell.qml gives the Does window (pinned or not).
     UiI.BackdropContrast {
         id: bdDoesChat
-        title: copilotPanel.isPinned ? "quickshell-does-pinned" : "quickshell-does"
+        title: copilotPanel.isPinned ? "quickshell-does-pinned" : Lang.get("copilot.title", copilotPanel.uiLanguage)
         active: copilotPanel.windowVisible
         darkMode: copilotPanel.darkMode
         baseAlpha: copilotPanel.darkMode ? UiI.Glass.alpha : UiI.Glass.light
@@ -2166,8 +2166,8 @@ Item {
         onTriggered: {
 
             // Build command based on current state
-            var baseCmd = "addr=$(windoesnot-hyprctl clients -j | jq -r '.[] | select(.title | test(\"^quickshell-(does|copilot)\")) | .address'); " +
-                "[[ -z \"$addr\" ]] && { echo \"Window not found, waiting...\"; sleep 0.2; addr=$(windoesnot-hyprctl clients -j | jq -r '.[] | select(.title | test(\"^quickshell-(does|copilot)\")) | .address'); }; " +
+            var baseCmd = "addr=$(windoesnot-hyprctl clients -j | jq -r '.[] | select(.title | test(\"^(Does|quickshell-(does|copilot))(-pinned)?$\")) | .address'); " +
+                "[[ -z \"$addr\" ]] && { echo \"Window not found, waiting...\"; sleep 0.2; addr=$(windoesnot-hyprctl clients -j | jq -r '.[] | select(.title | test(\"^(Does|quickshell-(does|copilot))(-pinned)?$\")) | .address'); }; " +
                 "echo \"Window address: $addr\"; "
 
             if (isPinned) {

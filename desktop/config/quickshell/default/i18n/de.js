@@ -1616,6 +1616,7 @@ var strings = {
     "exportSystem.done": "Fertig. Ordner: %1 (%2 Installer-Programme, %3 weitere Einträge).",
     "exportSystem.failed": "Der Export hat nicht geklappt.",
     "share.title": "Ordner im Netzwerk freigeben",
+    "share.windowTitle": "Ordner freigeben",
     "share.titleEdit": "Freigegebener Ordner",
     "share.name": "Name der Freigabe",
     "share.access": "Wer darf was?",

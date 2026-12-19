@@ -30,7 +30,7 @@ Item {
     // The window title is the one shell.qml gives the Does window (pinned or not).
     UiI.BackdropContrast {
         id: bdDoesTerminal
-        title: terminalPanel.isPinned ? "quickshell-does-pinned" : "quickshell-does"
+        title: terminalPanel.isPinned ? "quickshell-does-pinned" : Lang.get("copilot.title", terminalPanel.uiLanguage)
         active: terminalPanel.windowVisible
         darkMode: terminalPanel.darkMode
         baseAlpha: terminalPanel.darkMode ? UiI.Glass.alpha : UiI.Glass.light
