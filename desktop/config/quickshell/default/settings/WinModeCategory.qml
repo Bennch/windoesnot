@@ -25,6 +25,8 @@ Column {
     property var versions: []
     property var apps: []
     property var perms: ({})
+    property var problems: []
+    property int openProblem: -1
     property string appQuery: ""
     readonly property var shownApps: appQuery === "" ? apps : apps.filter(function (a) {
         return (a.name + " " + a.exe).toLowerCase().indexOf(appQuery.toLowerCase()) >= 0 })
@@ -55,7 +57,7 @@ Column {
     function run(args) { actProc.command = ["windoesnot-winmode"].concat(args); actProc.running = true }
     function refresh() { if (!statusProc.running) statusProc.running = true }
 
-    Component.onCompleted: { refresh(); versionsProc.running = true; appsProc.running = true }
+    Component.onCompleted: { refresh(); versionsProc.running = true; appsProc.running = true; problemsProc.running = true }
     onReadyChanged: appsProc.running = true
 
     Timer { interval: page.busyState ? 1000 : 4000; running: page.visible; repeat: true; onTriggered: page.refresh() }
@@ -90,7 +92,29 @@ Column {
         stdout: StdioCollector { id: permOut }
         onExited: { try { page.perms = JSON.parse(permOut.text) || {} } catch (e) {} }
     }
-    Process { id: actProc; onExited: { page.refresh(); appsProc.running = true } }
+    Process {
+        id: problemsProc
+        command: ["windoesnot-winmode", "problems"]
+        stdout: StdioCollector { id: problemsOut }
+        onExited: { try { page.problems = JSON.parse(problemsOut.text).problems || [] } catch (e) {} }
+    }
+    Process { id: clearProblemsProc; command: ["windoesnot-winmode", "problems-clear"]; onExited: { page.openProblem = -1; problemsProc.running = true } }
+    Process { id: copyProc }
+    // The backend stores English titles; show the known ones in the UI language.
+    readonly property var problemTitles: ({
+        "Windows mode couldn't start.": "problems.t.start",
+        "Windows mode lost its connection to Windows.": "problems.t.lost",
+        "Windows mode couldn't reconnect to Windows.": "problems.t.reconnect",
+        "Windows mode couldn't sign in to Windows.": "problems.t.signin",
+        "That Windows app didn't open.": "problems.t.app",
+        "Windows setup had a problem.": "problems.t.setup"
+    })
+    function problemTitle(p) { var k = problemTitles[p.title]; return k ? tr(k) : p.title }
+    function problemTime(p) {
+        var d = new Date(p.time)
+        return isNaN(d.getTime()) ? "" : d.toLocaleString(Qt.locale(_lang === "de" ? "de_DE" : "en_GB"), Locale.ShortFormat)
+    }
+    Process { id: actProc; onExited: { page.refresh(); appsProc.running = true; problemsProc.running = true } }
     Process { id: pickFolderProc; command: ["windoesnot-windows-program", "--winmode-pick-folder"]; onExited: page.refresh() }
     Process { id: pickProc; command: ["windoesnot-windows-program", "--winmode-pick"]; onExited: { page.refresh(); appsProc.running = true } }
 
@@ -538,6 +562,82 @@ Column {
             }
         }
         Text { width: parent.width; text: page.tr("licence"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
+    }
+
+    // Recent problems: what went wrong lately, with details to copy for a bug report
+    Column {
+        visible: page.ready || page.problems.length > 0
+        width: parent.width; spacing: 10
+        Heading { text: page.tr("problems.title") }
+        Card {
+            Text {
+                visible: page.problems.length === 0
+                x: 16; width: parent.width - 32; height: implicitHeight + 32; verticalAlignment: Text.AlignVCenter
+                text: page.tr("problems.none"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor; wrapMode: Text.WordWrap
+            }
+            Repeater {
+                model: page.problems
+                Column {
+                    id: probItem
+                    required property var modelData
+                    required property int index
+                    readonly property bool expanded: page.openProblem === index
+                    width: parent.width
+                    Divider { visible: probItem.index > 0 }
+                    Item {
+                        width: parent.width; height: Math.max(56, probText.height + 22)
+                        Rectangle {
+                            x: 16; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4
+                            color: probItem.modelData.kind === "app" ? page.mutedColor : "#e5534b"
+                        }
+                        Column {
+                            id: probText
+                            x: 36; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 36 - 60; spacing: 2
+                            Text { width: parent.width; text: page.problemTitle(probItem.modelData); font.pixelSize: UiI.UiScale.px(14); color: page.textColor; wrapMode: Text.WordWrap }
+                            Text { width: parent.width; text: page.problemTime(probItem.modelData) + (probItem.modelData.app ? "  ·  " + probItem.modelData.app : "")
+                                   font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor; elide: Text.ElideRight }
+                        }
+                        Text {
+                            visible: !!probItem.modelData.details
+                            anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+                            text: probItem.expanded ? "▴" : "▾"; font.pixelSize: UiI.UiScale.px(14); color: page.mutedColor
+                        }
+                        MouseArea {
+                            anchors.fill: parent; enabled: !!probItem.modelData.details; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: page.openProblem = probItem.expanded ? -1 : probItem.index
+                        }
+                    }
+                    Item {
+                        visible: probItem.expanded
+                        width: parent.width; height: visible ? detailBox.height + 14 : 0
+                        Rectangle {
+                            id: detailBox
+                            x: 36; width: parent.width - 52; height: detailText.height + 50; radius: 6
+                            color: page.dark ? "#161616" : "#f1f1f1"; border.width: 1; border.color: page.lineColor
+                            Text {
+                                id: detailText; x: 10; y: 10; width: parent.width - 20
+                                text: probItem.modelData.details || ""; wrapMode: Text.WrapAnywhere
+                                font.family: "monospace"; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor
+                            }
+                            Tools.SystemToolsButton {
+                                anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 6; height: 28
+                                settingsMenu: page.settingsMenu; text: page.tr("problems.copy")
+                                onClicked: { copyProc.command = ["wl-copy", page.problemTitle(probItem.modelData) + "\n" + probItem.modelData.time + "\n" + (probItem.modelData.details || "")]; copyProc.running = true }
+                            }
+                        }
+                    }
+                }
+            }
+            Divider { visible: page.problems.length > 0 }
+            Item {
+                visible: page.problems.length > 0
+                width: parent.width; height: visible ? 52 : 0
+                Tools.SystemToolsButton {
+                    anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
+                    settingsMenu: page.settingsMenu; text: page.tr("problems.clear"); onClicked: clearProblemsProc.running = true
+                }
+            }
+        }
     }
 
     // Remove
