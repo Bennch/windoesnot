@@ -10,6 +10,7 @@ Item {
     id: card
     objectName: "fileBackupCard"
     property var settingsMenu: null
+    property bool showTitle: true
     property string _lang: settingsMenu ? settingsMenu.uiLanguage : "de"
     readonly property bool dark: !settingsMenu || settingsMenu.darkMode
     readonly property color accent: settingsMenu ? settingsMenu.accentColor : "#fe6f2d"
@@ -326,7 +327,7 @@ Item {
         width: parent.width
         spacing: 14
 
-        Heading { text: card.tr("title"); font.pixelSize: UiI.UiScale.px(18) }
+        Heading { visible: card.showTitle; text: card.tr("title"); font.pixelSize: UiI.UiScale.px(18) }
 
         // Status
         Box {
