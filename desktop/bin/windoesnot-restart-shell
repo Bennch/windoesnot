@@ -2,6 +2,8 @@
 # Restart the desktop interface: taskbar, start menu, popups and overlays.
 # One implementation for the taskbar menu, the desktop menu and windoesnot-layout (after monitor changes).
 # Same steps as the original taskbar entry: stop the shell, wait a moment, start it again.
+# One shell at a time: every start holds windoesnot-shell.lock (also start-quickshell.sh), so a restart that overlaps the
+# login start can never put a second taskbar on the screen; here it waits until the old shell has let go of it.
 #
 # The desktop menu (hyprdesk) runs with LD_PRELOAD=libgtk4-layer-shell and passes it on. The new shell must not
 # inherit it, it breaks the start and the interface stays down.
@@ -12,4 +14,4 @@ if ! [[ "$PRIMARY" =~ ^[A-Za-z0-9_.:-]+$ ]]; then
     PRIMARY=$(windoesnot-hyprctl workspaces -j 2>/dev/null | jq -r '.[] | select(.id == 1) | .monitor' 2>/dev/null)
 fi
 [[ "$PRIMARY" =~ ^[A-Za-z0-9_.:-]+$ ]] && export WINDOESNOT_PRIMARY_MONITOR="$PRIMARY"
-setsid bash -c 'sleep 0.2; killall quickshell >/dev/null 2>&1; pkill -u "$(id -u)" -f "^/usr/bin/swaync-client --subscribe-waybar" >/dev/null 2>&1; sleep 0.4; QT_QPA_PLATFORMTHEME=gtk3 quickshell' >/dev/null 2>&1 </dev/null &
+setsid bash -c 'sleep 0.2; killall quickshell >/dev/null 2>&1; pkill -u "$(id -u)" -f "^/usr/bin/swaync-client --subscribe-waybar" >/dev/null 2>&1; sleep 0.4; QT_QPA_PLATFORMTHEME=gtk3 flock -o -w 10 "${XDG_RUNTIME_DIR:-/tmp}/windoesnot-shell.lock" quickshell' >/dev/null 2>&1 </dev/null &

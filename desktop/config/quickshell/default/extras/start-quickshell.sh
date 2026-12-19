@@ -95,7 +95,13 @@ echo "Starting quickshell..." >> "$LOGFILE"
 for attempt in 1 2 3; do
     started=$SECONDS
     status=0
-    env QT_QPA_PLATFORMTHEME=gtk3 quickshell --path "$CONFIG_DIR/shell.qml" >> "$LOGFILE" 2>&1 || status=$?
+    # The lock (shared with windoesnot-restart-shell) keeps it to one shell; if another holds it, that one is the shell.
+    env QT_QPA_PLATFORMTHEME=gtk3 flock -o -n -E 75 "${XDG_RUNTIME_DIR:-/tmp}/windoesnot-shell.lock" \
+        quickshell --path "$CONFIG_DIR/shell.qml" >> "$LOGFILE" 2>&1 || status=$?
+    if [ "$status" -eq 75 ]; then
+        echo "Another shell holds the shell lock (restart helper); not starting a second one" >> "$LOGFILE"
+        exit 0
+    fi
     # 0 = normal exit; 129/130/143 = ended on purpose (HUP/INT/TERM); a late crash is left alone too.
     if [ "$status" -eq 0 ] || [ "$status" -eq 129 ] || [ "$status" -eq 130 ] || [ "$status" -eq 143 ] \
         || [ $((SECONDS - started)) -ge 20 ]; then
