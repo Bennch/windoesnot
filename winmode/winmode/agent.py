@@ -1559,7 +1559,7 @@ class Agent:
             for item in pending:
                 item[5]("Windows mode couldn't sign in to Windows. Restart the PC, then try again.")
             return
-        if self.conn.running:
+        if self.conn.open:
             for item in pending:
                 self.launch_in_session(*item, wake=wake)
             return

@@ -542,6 +542,18 @@ class NativeClient(unittest.TestCase):
         self.assertIn("/drive:windoesnot,/tmp/share", lines)
         self.assertEqual(lines[-1], "/p:secret")
 
+    def test_abandoned_spawn_never_counts_as_an_open_connection(self):
+        conn = rdp.Connection(lambda o: None, lambda: None, os.path.join(self.dir, "log", "abandoned.log"))
+        conn.native_client = self.client
+        self.assertTrue(conn.spawn("windows.word", "Word"))
+        conn.abandon()
+        self.assertFalse(conn.open)
+        # A new launch may arrive before the old client exits. It needs a
+        # fresh stdin pipe, not the one abandon() closed.
+        conn.start(["/v:h:3389"], "secret")
+        conn.proc.wait(5)
+        self.assertIn("/v:h:3389", read(self.client + ".stdin"))
+
     def test_desktop_connection_asks_for_the_desktop(self):
         conn = rdp.Connection(lambda o: None, lambda: None, os.path.join(self.dir, "log", "d.log"), desktop=True)
         conn.native_client = self.client
@@ -687,6 +699,25 @@ class Reliability(unittest.TestCase):
         self.assertNotIn("/microphone:sys:pulse", a.conn.started[0])
         self.assertEqual(a.connection_app, "notepad")
         self.assertEqual(done, [""])
+
+    def test_spawned_client_gets_connection_arguments_before_session_launch(self):
+        a = self.bare_agent()
+        a.host = {"guest_address": "127.0.0.1"}
+        a.options = {"devices": "never"}
+        a.conn = type("Conn", (), {"running": True, "open": False,
+                                    "start": lambda self, args, password: setattr(self, "sent", (args, password))})()
+        a.refreshed = True
+        a.drive_folder = lambda: None
+        a.device_setting = lambda: "never"
+        a.start_timing = lambda *args: None
+        a.mark = lambda *args: None
+        a.watch_rail = lambda *args: None
+        a.wait_for_visible = lambda *args, **kwargs: None
+        a.launch_in_session = lambda *args, **kwargs: self.fail("client still waits for stdin")
+        a.queue = [(r"C:\Windows\notepad.exe", [], "Editor", "notepad", 0, lambda _: None)]
+        a.open_connection({"account": "user", "password": "secret"}, {"from": "running"})
+        self.assertEqual(a.conn.sent[1], "secret")
+        self.assertTrue(any(arg.startswith("/app:") for arg in a.conn.sent[0]))
 
     def test_device_app_recognition_and_open_window_stays_open(self):
         a = self.bare_agent()

@@ -76,6 +76,19 @@ class TranslationTable(unittest.TestCase):
             self.assertEqual(problem[0]["title"], "Der Windows-Modus konnte nicht starten.")
             self.assertEqual(problem[0]["details"], "AUTH_FAILED")
 
+    def test_remote_app_protocol_values_are_not_localized(self):
+        from winmode import rdp
+        calls = []
+        remote = rdp.RemoteApp.__new__(rdp.RemoteApp)
+        remote.call = lambda method, signature, args, done=None: calls.append((method, args))
+        with mock.patch.object(i18n, "localize", side_effect=lambda value: "translated:" + value):
+            remote.prepare("windows.notepad", "Notepad", "windows.notepad", "notepad.exe")
+            remote.update(7, "almost")
+            remote.set_window_app(0x102b0, "windows.notepad")
+        self.assertEqual(calls, [("Prepare", ("windows.notepad", "Notepad", "windows.notepad", "notepad.exe", 0)),
+                                 ("Update", (7, "almost", "", -1, "")),
+                                 ("SetWindowApp", (0x102b0, "windows.notepad"))])
+
     def test_ast_display_sinks_are_translated(self):
         # Problem(...) in setup.py is intentionally English on disk; status/Problems
         # localize its text in the user process. No Gtk widgets live in these modules.

@@ -286,14 +286,13 @@ class Connection:
         its input closes with nothing on it, and it closes its window and
         ends."""
         if self.waiting and self.proc is not None:
-            self.waiting = False
             try:
                 self.proc.stdin.close()
             except OSError:
                 pass
 
     def start(self, args, password, env=None):
-        if not (self.waiting and self.running):
+        if not (self.waiting and self.running and not self.proc.stdin.closed):
             self.waiting = False
             self._popen([self.native_client, *(["--desktop"] if self.desktop else []), "/args-from:stdin"], env)
         self.waiting = False
