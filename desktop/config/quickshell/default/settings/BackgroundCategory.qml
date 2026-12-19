@@ -27,6 +27,8 @@ Item {
     property string _lang: settingsMenu ? settingsMenu.uiLanguage : "de"  // Reference to parent settings window
 
     signal wallpaperChanged(string monitorName, string wallpaperPath)
+    // The monitor's own wallpaper, else the one for every monitor (monitor = empty).
+    function wallpaperFor(name) { return monitorWallpapers[name] || monitorWallpapers[""] || "" }
 
     Component.onCompleted: {
         console.log("=== MonitorCfg loaded ===")
@@ -261,6 +263,8 @@ Item {
                 monList.sort(function(a, b) { return a.x - b.x })
 
                 monitors = monList
+                // One monitor: nothing to choose, show its wallpapers straight away.
+                if (monList.length === 1 && selectedMonitorIndex < 0) selectedMonitorIndex = 0
                 console.log("Loaded", monitors.length, "monitors:", JSON.stringify(monitors))
 
                 // Reset for next use
@@ -315,8 +319,9 @@ Item {
                         currentMonitor = ""
                         currentPath = ""
                     } else if (line === "}" && inWallpaperBlock) {
-                        if (currentMonitor && currentPath) {
-                            wpMap[currentMonitor] = currentPath
+                        // An empty monitor (first start) means every monitor.
+                        if (currentPath) {
+                            wpMap[currentMonitor || ""] = currentPath
                         }
                         inWallpaperBlock = false
                     } else if (inWallpaperBlock) {
@@ -455,7 +460,7 @@ Item {
 
         // Add wallpaper blocks for each monitor
         for (var mon in monitorWallpapers) {
-            var wp = monitorWallpapers[mon]
+            var wp = wallpaperFor(mon)
             content += "wallpaper {\n"
             content += "    monitor = " + mon + "\n"
             content += "    path = " + wp + "\n"
@@ -665,7 +670,7 @@ Item {
                             Image {
                                 anchors.fill: parent
                                 anchors.margins: isSelected ? 3 : 1
-                                source: monitorWallpapers[monitor.name] ? "file://" + monitorWallpapers[monitor.name] : ""
+                                source: wallpaperFor(monitor.name) ? "file://" + wallpaperFor(monitor.name) : ""
                                 fillMode: Image.PreserveAspectCrop
                                 smooth: true
                                 visible: source !== ""
@@ -789,7 +794,7 @@ Item {
                     delegate: Rectangle {
                         property string wallpaperPath: modelData
                         property bool isCurrent: selectedMonitorIndex >= 0 && selectedMonitorIndex < monitors.length
-                                                 && monitorWallpapers[monitors[selectedMonitorIndex].name] === wallpaperPath
+                                                 && wallpaperFor(monitors[selectedMonitorIndex].name) === wallpaperPath
                         width: (parent.width - 48) / 5
                         height: width * 0.6
                         radius: 8
@@ -853,7 +858,7 @@ Item {
                     function getCurrentWallpaper() {
                         if (selectedMonitorIndex >= 0 && selectedMonitorIndex < monitors.length) {
                             var monName = monitors[selectedMonitorIndex].name
-                            var wp = monitorWallpapers[monName]
+                            var wp = wallpaperFor(monName)
                             console.log("Current wallpaper for", monName, ":", wp)
                             return wp || ""
                         }
@@ -947,7 +952,7 @@ Item {
                         property string currentWallpaper: {
                             if (selectedMonitorIndex >= 0 && selectedMonitorIndex < monitors.length) {
                                 var monName = monitors[selectedMonitorIndex].name
-                                return monitorWallpapers[monName] || ""
+                                return wallpaperFor(monName)
                             }
                             return ""
                         }
