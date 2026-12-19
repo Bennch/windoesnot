@@ -497,7 +497,7 @@ Item {
 
         fileDialogProc.command = [
             "bash", "-c",
-            "zenity --file-selection --title='" + Lang.get("background.selectWallpaper", _lang) + "' --file-filter='Images | *.jpg *.jpeg *.png *.webp' --filename='" + picturesFolder + "/'"
+            "zenity --file-selection --title='" + Lang.get("background.selectWallpaper", _lang) + "' --file-filter='" + Lang.get("background.imageFilter", _lang) + " | *.jpg *.jpeg *.png *.webp' --filename='" + picturesFolder + "/'"
         ]
         fileDialogProc.tag = monitorName
         fileDialogProc.running = true
@@ -1154,7 +1154,7 @@ Item {
             function openCustomDialog() {
                 if (settingsMenu) settingsMenu.fileDialogOpen = true
                 sddmFileDialogProc.command = ["zenity", "--file-selection", "--title=" + Lang.get("background.sddmChoose", _lang),
-                    "--file-filter=Images | *.jpg *.jpeg *.png *.webp"]
+                    "--file-filter=" + Lang.get("background.imageFilter", _lang) + " | *.jpg *.jpeg *.png *.webp"]
                 sddmFileDialogProc.running = true
             }
             // Theme/preset shown in the preview: the hovered button, else the active one.

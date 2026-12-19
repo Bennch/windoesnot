@@ -1,4 +1,13 @@
 var strings = {
+    "terminal.sessionStopped": "Terminalsitzung läuft nicht.",
+    "ollama.modelLocation": "Modellspeicherort",
+    "background.imageFilter": "Bilder",
+    "terminal.claudeError": "Claude-Fehler: ",
+    "terminal.codexError": "Codex-Fehler: ",
+    "terminal.chat": "Chat",
+    "copilot.tools": "Werkzeuge",
+    "copilot.token": "Token",
+    "copilot.apiKeys": "API-Schlüssel",
     "looks.title": "Looks",
     "looks.namePlaceholder": "Name für den aktuellen Look",
     "looks.saveCurrent": "Als Look speichern",

@@ -1151,7 +1151,7 @@ Column {
 
                                             Text {
                                                 visible: parent.text.length === 0
-                                                text: "z.B. img/myicon.svg oder app-name"
+                                                text: Lang.get("apps.iconPathHint", _lang)
                                                 color: "#555"
                                                 font.pixelSize: UiI.UiScale.px(11)
                                                 anchors.verticalCenter: parent.verticalCenter
@@ -1224,7 +1224,7 @@ Column {
 
                                         Text {
                                             visible: parent.text.length === 0
-                                            text: "z.B. my-custom-app --flag"
+                                            text: Lang.get("apps.commandHint", _lang)
                                             color: "#555"
                                             font.pixelSize: UiI.UiScale.px(11)
                                             anchors.verticalCenter: parent.verticalCenter

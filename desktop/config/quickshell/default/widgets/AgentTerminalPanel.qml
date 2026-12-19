@@ -1153,7 +1153,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                 if (err) {
                     console.log("[Claude] stderr:", err)
                     var msgs = terminalPanel.claudeMessages.slice()
-                    msgs.push({role: "error", text: "Claude error: " + err, ts: Date.now()})
+                    msgs.push({role: "error", text: terminalPanel.tr("terminal.claudeError") + err, ts: Date.now()})
                     terminalPanel.claudeMessages = msgs
                     terminalPanel.claudeRunning = false
                 }
@@ -1205,7 +1205,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                 if (err) {
                     console.log("[Codex] stderr:", err)
                     var msgs = terminalPanel.claudeMessages.slice()
-                    msgs.push({role: "error", text: "Codex error: " + err, ts: Date.now()})
+                    msgs.push({role: "error", text: terminalPanel.tr("terminal.codexError") + err, ts: Date.now()})
                     terminalPanel.claudeMessages = msgs
                     terminalPanel.claudeRunning = false
                 }
@@ -1597,7 +1597,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                 color: chatBackMouse.containsMouse ? Qt.rgba(0.3, 0.3, 0.3, 0.45) : "transparent"
                 border.width: 1
                 border.color: Qt.rgba(terminalPanel.accentColor.r, terminalPanel.accentColor.g, terminalPanel.accentColor.b, 0.3)
-                Text { id: chatBackLabel; anchors.centerIn: parent; text: "← Chat"; color: terminalPanel.textColor; font.pixelSize: UiI.UiScale.px(12) }
+                Text { id: chatBackLabel; anchors.centerIn: parent; text: "← " + terminalPanel.tr("terminal.chat"); color: terminalPanel.textColor; font.pixelSize: UiI.UiScale.px(12) }
                 MouseArea { id: chatBackMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: terminalPanel.switchToChat() }
             }
 
@@ -2422,7 +2422,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                 Text {
                     anchors.centerIn: parent
                     visible: !terminalSession.running
-                    text: "Terminal session is not running."
+                    text: terminalPanel.tr("terminal.sessionStopped")
                     color: terminalPanel.mutedColor; font.pixelSize: UiI.UiScale.px(13)
                 }
             }

@@ -1219,7 +1219,7 @@ Column {
                 }
 
                 Text {
-                    text: "Aktiviert/deaktiviert die Titelleiste komplett (setzt bar_height auf 0)"
+                    text: Lang.get("appearance.titlebarDesc", _lang)
                     font.pixelSize: UiI.UiScale.px(12)
                     color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
                     wrapMode: Text.WordWrap
@@ -1938,7 +1938,7 @@ Column {
                     width: parent.width
                     spacing: 15
                     Text {
-                        text: "Close (X)"
+                        text: Lang.get("appearance.closeButton", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
                         width: parent.width - 60
@@ -1975,7 +1975,7 @@ Column {
                     width: parent.width
                     spacing: 15
                     Text {
-                        text: "Maximize (□)"
+                        text: Lang.get("appearance.maxButton", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
                         width: parent.width - 60
@@ -2012,7 +2012,7 @@ Column {
                     width: parent.width
                     spacing: 15
                     Text {
-                        text: "Minimize (—)"
+                        text: Lang.get("appearance.minButton", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
                         width: parent.width - 60
@@ -2062,7 +2062,7 @@ Column {
                     width: parent.width
                     spacing: 15
                     Text {
-                        text: "Close Text"
+                        text: Lang.get("appearance.closeText", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
                         width: parent.width - 60
@@ -2099,7 +2099,7 @@ Column {
                     width: parent.width
                     spacing: 15
                     Text {
-                        text: "Max/Min Text"
+                        text: Lang.get("appearance.maxMinText", _lang)
                         font.pixelSize: UiI.UiScale.px(14)
                         color: settingsMenu.darkMode ? "#aaa" : "#555"
                         width: parent.width - 60

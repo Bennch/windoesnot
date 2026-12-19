@@ -3869,7 +3869,7 @@ Item {
                                     }
                                 }
                                 Text {
-                                    text: "Tools"
+                                    text: Lang.get("copilot.tools", copilotPanel.uiLanguage)
                                     color: copilotPanel.toolsEnabled ? copilotPanel.accentColor : copilotPanel.subtextColor
                                     font.pixelSize: UiI.UiScale.px(11)
                                     font.weight: copilotPanel.toolsEnabled ? Font.DemiBold : Font.Normal
@@ -4706,7 +4706,7 @@ Item {
 
                                                     Text {
                                                         visible: parent.text === ""
-                                                        text: "Token"
+                                    text: Lang.get("copilot.token", copilotPanel.uiLanguage)
                                                         color: copilotPanel.subtextColor
                                                         font.pixelSize: UiI.UiScale.px(11)
                                                         opacity: 0.5
@@ -5003,7 +5003,7 @@ Item {
                             width: parent.width; spacing: 0
 
                             Text {
-                                text: "API Keys"
+                                    text: Lang.get("copilot.apiKeys", copilotPanel.uiLanguage)
                                 color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(13); font.weight: Font.Bold
                                 bottomPadding: 10
                             }

@@ -1023,7 +1023,7 @@ Item {
                     width: parent.width; spacing: 6
 
                     Text {
-                        text: "Model Location"
+                        text: Lang.get("ollama.modelLocation")
                         font.pixelSize: UiI.UiScale.px(12); font.weight: Font.Medium
                         color: ollamaPanel.darkMode ? "#ccc" : "#333"
                     }
