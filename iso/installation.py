@@ -148,9 +148,15 @@ def configure_refind_theme(root):
         shutil.copytree(theme_src, theme_dst, dirs_exist_ok=True)
         main = root / 'boot/EFI/refind/refind.conf'
         text = main.read_text()
+        # Our theme decides these; rEFInd would add the stock refind.conf's tool
+        # row to ours (seven tools, some twice, VM 19.12.2026).
+        import re
+        text = re.sub(r'^(\s*)(showtools|hideui|big_icon_size|small_icon_size|banner|selection_big|selection_small|font|icons_dir)\b',
+                      r'\1#windoesnot-theme# \2', text, flags=re.M)
         include_line = 'include themes/windoesnot/theme.conf\n'
         if include_line not in text:
-            main.write_text(text.rstrip() + '\n' + include_line)
+            text = text.rstrip() + '\n' + include_line
+        main.write_text(text)
 
 
 def configure_limine_theme(root):
