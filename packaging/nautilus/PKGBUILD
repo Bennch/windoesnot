@@ -3,7 +3,7 @@
 # Follow the distribution: when nautilus moves to a new version, update pkgver, the tarball, the checksums and re-check the patches.
 pkgname=windoesnot-nautilus
 pkgver=51.1
-pkgrel=25
+pkgrel=26
 pkgdesc="Files with a 'This PC' sidebar entry (Nautilus with a small WinDoesNot patch)"
 url="https://apps.gnome.org/Nautilus/"
 arch=(x86_64)
@@ -18,7 +18,7 @@ provides=("nautilus=$pkgver")
 conflicts=(nautilus)
 # The signed update channel carries this package, so a normal update swaps the distribution's nautilus for it.
 replaces=(nautilus)
-source=("nautilus-$pkgver.tar.xz" this-pc-sidebar.patch this-pc-german.patch this-pc-sort.patch sidebar-places-and-ctrl-click.patch computer-view.patch start-page.patch system-disk.patch command-bar.patch copy-path.patch text-drop.patch launcher-look.patch)
+source=("nautilus-$pkgver.tar.xz" this-pc-sidebar.patch this-pc-german.patch this-pc-sort.patch sidebar-places-and-ctrl-click.patch computer-view.patch start-page.patch system-disk.patch command-bar.patch copy-path.patch text-drop.patch launcher-look.patch screenshots-sidebar.patch)
 sha256sums=('a703bc152d18d161d9dab957e2390a36e6246bb5c24de7b15c9624fcfa2f2816'
             'f6061fd5446b81c2e2a15e81e937afee76d27f0a792dbc6f6a87f230b7426a18'
             '09aadd09e81b903252e0d566e513883c5b8d4f211f35e443f4bac200feacf28b'
@@ -30,7 +30,8 @@ sha256sums=('a703bc152d18d161d9dab957e2390a36e6246bb5c24de7b15c9624fcfa2f2816'
             '7317728f4c3b1e8f0f00b006b7af1ab851783daf46c6687a164a8afd692fcd8a'
             '0913beb11072aabba15b2af9dceda35589818b27fe21fa9aa61d11294c48feba'
             '2c026f6f6709c11c2d2a0311a8fc4acd0b68e302d9fe53665b83e99606c53a89'
-            '2d4aa71313b8f4c8bd825fb39b234904201e0dfe488b3fdbf3a2ec0499fcdec2')
+            '2d4aa71313b8f4c8bd825fb39b234904201e0dfe488b3fdbf3a2ec0499fcdec2'
+            'a4750507a6962d3c84dcea206df6dc9664f2366ae12085f72421cb71c4ce8b87')
 
 prepare() {
   cd nautilus-$pkgver
@@ -45,6 +46,7 @@ prepare() {
   patch -Np1 -i ../copy-path.patch
   patch -Np1 -i ../text-drop.patch
   patch -Np1 -i ../launcher-look.patch
+  patch -Np1 -i ../screenshots-sidebar.patch
 }
 
 build() {
