@@ -142,11 +142,11 @@ if ! $dry; then
 fi
 # Never open the same writable VM disk from two instances.
 if ! $dry; then exec 9>"$vm/running.lock"; flock -n 9 || { echo 'VM already running' >&2; exit 1; }; fi
-# kvm-asyncpf=off: with the host swapping (zram), a guest task waiting for
+# kvm-asyncpf=off,kvm-asyncpf-int=off (asyncpf=off alone still panicked 19.12.): with the host swapping (zram), a guest task waiting for
 # a page the host brought back sometimes never heard of it and stayed in D
 # state for good (Hyprland in kvm_async_pf_task_wait_schedule; the desktop
 # froze, 12.12. and 16.12.2026). The guest then simply waits for the page.
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=(-accel kvm -cpu "${WINDOESNOT_VM_CPU:-host},kvm-asyncpf=off")
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=(-accel kvm -cpu "${WINDOESNOT_VM_CPU:-host},kvm-asyncpf=off,kvm-asyncpf-int=off")
 else accel=(-accel tcg,thread=multi -cpu max); echo 'KVM unavailable; using slower TCG.'; fi
 if [[ $graphics == auto ]]; then
     if $headless; then graphics=soft; else graphics=gl; fi
