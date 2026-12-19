@@ -24,6 +24,7 @@ Column {
     property var st: ({ state: "not_setup", demo: false })
     property var versions: []
     property var apps: []
+    property var perms: ({})
     property string chosen: ""
     property bool confirmRemove: false
     property bool termsOk: false
@@ -78,7 +79,13 @@ Column {
         id: appsProc
         command: ["windoesnot-winmode", "apps"]
         stdout: StdioCollector { id: appsOut }
-        onExited: { try { page.apps = JSON.parse(appsOut.text).apps || [] } catch (e) {} }
+        onExited: { try { page.apps = JSON.parse(appsOut.text).apps || [] } catch (e) {} permProc.running = true }
+    }
+    Process {
+        id: permProc
+        command: ["windoesnot-winmode", "permissions"]
+        stdout: StdioCollector { id: permOut }
+        onExited: { try { page.perms = JSON.parse(permOut.text) || {} } catch (e) {} }
     }
     Process { id: actProc; onExited: { page.refresh(); appsProc.running = true } }
     Process { id: pickFolderProc; command: ["windoesnot-windows-program", "--winmode-pick-folder"]; onExited: page.refresh() }
@@ -297,7 +304,7 @@ Column {
                                 Text { anchors.centerIn: parent; text: modelData.name.charAt(0).toUpperCase(); font.pixelSize: UiI.UiScale.px(16); font.bold: true; color: page.accent }
                             }
                             Column {
-                                x: 64; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 330; spacing: 2
+                                x: 64; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 450; spacing: 2
                                 Text { width: parent.width; text: modelData.name; elide: Text.ElideRight; font.pixelSize: UiI.UiScale.px(14); color: page.textColor }
                                 Text { width: parent.width; text: modelData.exe; elide: Text.ElideMiddle; font.pixelSize: UiI.UiScale.px(11); color: page.mutedColor }
                             }
@@ -306,6 +313,10 @@ Column {
                                 Text { anchors.verticalCenter: parent.verticalCenter; text: page.tr("apps.inStart"); font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
                                 Toggle { scale: 0.8; anchors.verticalCenter: parent.verticalCenter; on: modelData.visible
                                          onToggled: page.run(["app-visible", modelData.id, on ? "off" : "on"]) }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: page.tr("apps.internet"); font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
+                                Toggle { scale: 0.8; anchors.verticalCenter: parent.verticalCenter
+                                         on: !(page.perms[modelData.id] && page.perms[modelData.id].internet === false)
+                                         onToggled: page.run(["set-permission", modelData.id, "internet", on ? "off" : "on"]) }
                                 Tools.SystemToolsButton { anchors.verticalCenter: parent.verticalCenter; settingsMenu: page.settingsMenu; text: page.tr("apps.open"); onClicked: page.run(["launch", modelData.id]) }
                             }
                         }

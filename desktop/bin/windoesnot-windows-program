@@ -653,6 +653,9 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['--preparing'] and len(sys.argv) == 3:
         raise SystemExit(PreparingApp(sys.argv[2]).run([sys.argv[0]]))
     if sys.argv[1:] == ['--ask-devices']:
+        # The dialog's own window takes the program name as its class;
+        # Hyprland floats it without a title bar (reference.lua).
+        GLib.set_prgname('me.windoesnot.WindowsDevices')
         raise SystemExit(DevicesQuestion().run([sys.argv[0]]))
     if '--winmode-pick-folder' in sys.argv[1:]:
         raise SystemExit(FolderPicker().run([sys.argv[0]]))
