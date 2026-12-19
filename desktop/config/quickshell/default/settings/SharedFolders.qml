@@ -62,8 +62,6 @@ Column {
                 opacity: emptyArea.containsMouse ? 1 : 0.92
                 Image { anchors.horizontalCenter: parent.horizontalCenter; width: 48; height: 48; source: Qt.resolvedUrl("../img/folder.svg"); sourceSize.width: 96; sourceSize.height: 96; fillMode: Image.PreserveAspectFit; opacity: 0.8 }
                 Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: page.tr("folders.empty"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor }
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: page.tr("folders.add"); font.pixelSize: UiI.UiScale.px(13); font.bold: true
-                       color: page.settingsMenu ? page.settingsMenu.accentColor : "#fe6f2d" }
             }
             // The whole empty card is the button: click to share a folder.
             MouseArea {
