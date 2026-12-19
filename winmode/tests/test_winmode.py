@@ -443,11 +443,26 @@ class Guest(unittest.TestCase):
 
 
 class RemoteApp(unittest.TestCase):
-    def test_device_arguments_remain_disabled_without_client_channels(self):
-        for choice in rdp.DEVICE_CHOICES:
-            self.assertEqual(rdp.device_arguments(choice), [])
+    def test_device_arguments_only_when_allowed(self):
+        self.assertEqual(rdp.device_arguments("ask"), [])
+        self.assertEqual(rdp.device_arguments("never"), [])
+        self.assertEqual(rdp.device_arguments("always"), ["/microphone:sys:pulse", "/dvc:rdpecam,device:*"])
         args = rdp.resume_arguments("h", 3389, "user", "", devices="always")
-        self.assertNotIn("/microphone:sys:pulse", args)
+        self.assertIn("/microphone:sys:pulse", args)
+        self.assertNotIn("/microphone:sys:pulse", rdp.resume_arguments("h", 3389, "user", "", devices="never"))
+
+    def test_device_question_only_while_ask_is_unanswered(self):
+        from winmode import agent as agent_mod
+        a = agent_mod.Agent.__new__(agent_mod.Agent)
+        ran = []
+        for setting, answer, expected in (("always", None, "always"), ("never", "always", "never"),
+                                          ("ask", None, "never"), ("ask", "always", "always")):
+            a.options = {"devices": setting}
+            a.device_answer = answer
+            self.assertEqual(a.device_setting(), expected)
+            if setting != "ask" or answer:
+                a.ask_devices(lambda: ran.append(setting))
+        self.assertEqual(ran, ["always", "never", "ask"])
         with self.assertRaises(ValueError):
             rdp.device_arguments("invalid")
 
@@ -682,7 +697,7 @@ class Desktop(unittest.TestCase):
         from winmode import agent
         a = agent.Agent.__new__(agent.Agent)
         a.removing, a.preparing, a.queue, a.activation = False, None, [], None
-        a.options = {}
+        a.options = {"devices": "never"}
         a.host = {"guest_address": "192.168.207.10", "rdp_port": 3389, "account": "windoesnot"}
         a.conn, a.desktop = Client(), Client(desktop_running)
         a.call_json = lambda method, args=None, signature=None, done=None, timeout=600: done({"ok": True})

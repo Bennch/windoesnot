@@ -77,11 +77,15 @@ def scale_arguments(scale):
 
 
 def device_arguments(devices):
-    """The preference is wired through; the native client has no AUDIN or
-    RDPECAM add-in loading yet, so it must not advertise redirection."""
+    """Camera and microphone for Windows: FreeRDP's client library has the
+    microphone (AUDIN, through PulseAudio/PipeWire) and camera (RDPECAM,
+    every camera) channels built in. "ask" is answered before connecting
+    (Agent.ask_devices); unanswered it gives Windows neither."""
     if devices not in DEVICE_CHOICES:
         raise ValueError("Invalid device setting")
-    return []
+    if devices != "always":
+        return []
+    return ["/microphone:sys:pulse", "/dvc:rdpecam,device:*"]
 
 
 def arguments(host, port, account, domain, name, path, args, cwd=None, drive=None,

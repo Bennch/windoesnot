@@ -579,6 +579,36 @@ class PreparingApp(Adw.Application):
         window.present()
 
 
+class DevicesQuestion(Adw.Application):
+    """Windows mode, camera and microphone on "ask": asked before the first
+    connection. Prints "always" or "never", and "remember" when ticked."""
+    def __init__(self):
+        super().__init__(application_id='me.windoesnot.WindowsDevices', flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.answer = 'never'
+        self.remember = None
+
+    def do_activate(self):
+        self.hold()
+        dialog = Adw.AlertDialog(
+            heading=tr('Kamera und Mikrofon für Windows?', 'Camera and microphone for Windows?'),
+            body=tr('Windows-Apps können dann deine Kamera und dein Mikrofon benutzen, zum Beispiel für Videoanrufe.',
+                    'Windows apps can then use your camera and microphone, for video calls for example.'))
+        dialog.add_response('never', tr('Nicht freigeben', "Don't allow"))
+        dialog.add_response('always', tr('Freigeben', 'Allow'))
+        dialog.set_response_appearance('always', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response('always')
+        dialog.set_close_response('never')
+        self.remember = Gtk.CheckButton(label=tr('Entscheidung merken', 'Remember my choice'))
+        dialog.set_extra_child(self.remember)
+        dialog.connect('response', self.chosen)
+        dialog.present(None)
+
+    def chosen(self, dialog, response):
+        self.answer = 'always' if response == 'always' else 'never'
+        print(self.answer + (' remember' if self.remember.get_active() else ''), flush=True)
+        self.release()
+
+
 class Picker(Adw.Application):
     """Settings > Windows mode > Choose file: pick an .exe/.msi."""
     def __init__(self):
@@ -622,6 +652,8 @@ class FolderPicker(Picker):
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--preparing'] and len(sys.argv) == 3:
         raise SystemExit(PreparingApp(sys.argv[2]).run([sys.argv[0]]))
+    if sys.argv[1:] == ['--ask-devices']:
+        raise SystemExit(DevicesQuestion().run([sys.argv[0]]))
     if '--winmode-pick-folder' in sys.argv[1:]:
         raise SystemExit(FolderPicker().run([sys.argv[0]]))
     if '--winmode-pick' in sys.argv[1:]:

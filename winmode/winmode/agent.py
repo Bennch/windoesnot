@@ -277,6 +277,8 @@ class Keyring:
 
 
 class Agent:
+    # Camera and microphone on "ask": this session's answer (ask_devices).
+    device_answer = None
     def __init__(self, session, system):
         self.session = session
         self.system_bus = system
@@ -291,6 +293,8 @@ class Agent:
         self.queue = []
         # The sign-in-only connection after Windows starts ahead of time.
         self.preparing = None
+        self.device_answer = None
+        self.device_waiting = []
         self.waking = False
         self.removing = False
         self.launches = {}
@@ -818,7 +822,7 @@ class Agent:
             # before it could answer asks again first, rather than connect
             # to nowhere.
             def connect():
-                self.credentials(lambda creds: self.open_connection(creds, reply))
+                self.ask_devices(lambda: self.credentials(lambda creds: self.open_connection(creds, reply)))
 
             if self.host.get("guest_address"):
                 connect()
@@ -998,13 +1002,13 @@ class Agent:
                 if not creds.get("password") or self.conn.running:
                     return
                 args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
-                                            creds.get("domain", ""), drive=self.drive_folder(), devices=self.options.get("devices", "ask"))
+                                            creds.get("domain", ""), drive=self.drive_folder(), devices=self.device_setting())
                 try:
                     self.conn.start(args, creds["password"])
                     self.watch_rail(None, state["tries"])
                 except OSError as e:
                     log("couldn't connect to Windows again:", e)
-            self.credentials(go)
+            self.ask_devices(lambda: self.credentials(go))
             return False
         GLib.timeout_add(RAIL_AGAIN_MS, again)
 
@@ -1018,7 +1022,7 @@ class Agent:
 
         def signed_out(result):
             log("the stuck session:", result)
-            GLib.timeout_add(RAIL_AGAIN_MS, lambda: (self.credentials(go), False)[1])
+            GLib.timeout_add(RAIL_AGAIN_MS, lambda: (self.ask_devices(lambda: self.credentials(go)), False)[1])
 
         def go(creds):
             if not creds.get("password") or self.conn.running:
@@ -1026,7 +1030,7 @@ class Agent:
             rdp_args = rdp.arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
                                      creds.get("domain", ""), name, path, args, drive=self.drive_folder(),
                                      clipboard=bool(self.options.get("clipboard")),
-                                     printers=bool(self.options.get("printers")), devices=self.options.get("devices", "ask"))
+                                     printers=bool(self.options.get("printers")), devices=self.device_setting())
             try:
                 self.conn.start(rdp_args, creds["password"])
                 self.watch_rail(program, state["tries"])
@@ -1114,14 +1118,14 @@ class Agent:
                 args = rdp.desktop_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389),
                                              creds["account"], creds.get("domain", ""), drive=self.drive_folder(),
                                              clipboard=bool(self.options.get("clipboard")),
-                                             printers=bool(self.options.get("printers")), devices=self.options.get("devices", "ask"))
+                                             printers=bool(self.options.get("printers")), devices=self.device_setting())
                 try:
                     self.desktop.start(args, creds["password"])
                 except OSError as e:
                     defer.done(f"The Windows desktop couldn't open. ({e.strerror})")
                     return
                 defer.done("")
-            self.credentials(signed)
+            self.ask_devices(lambda: self.credentials(signed))
 
         if self.removing:
             return REMOVING
@@ -1257,6 +1261,59 @@ class Agent:
         else:
             self.call_json("ActivationCheck", done=checked, timeout=90)
 
+    def device_setting(self):
+        """Camera and microphone for the next connection: the setting, or,
+        while it is "ask", this session's answer (none yet: neither)."""
+        devices = self.options.get("devices", "ask")
+        if devices in ("always", "never"):
+            return devices
+        return self.device_answer or "never"
+
+    def ask_devices(self, then):
+        """With camera and microphone on "ask", the first connection of a
+        session asks first (windoesnot-windows-program --ask-devices). The
+        answer holds until the agent restarts, or for good when the person
+        ticks "remember"; then the connection goes ahead."""
+        if self.options.get("devices", "ask") != "ask" or self.device_answer:
+            then()
+            return
+        if not getattr(self, "device_waiting", None):
+            self.device_waiting = []
+        self.device_waiting.append(then)
+        if len(self.device_waiting) > 1:
+            return
+
+        def answered(pid, status, out):
+            GLib.spawn_close_pid(pid)
+            reply = b""
+            try:
+                reply = out.read()
+                out.close()
+            except OSError as e:
+                log("camera and microphone question:", e)
+            words = reply.decode(errors="replace").split()
+            self.device_answer = "always" if words[:1] == ["always"] else "never"
+            log("camera and microphone:", self.device_answer, "(remembered)" if "remember" in words else "")
+            if "remember" in words:
+                self.options["devices"] = self.device_answer
+                config.write_json(config.user_config_file(), self.options)
+                self.changed()
+            waiting, self.device_waiting = self.device_waiting, []
+            for callback in waiting:
+                callback()
+
+        try:
+            child = subprocess.Popen(["windoesnot-windows-program", "--ask-devices"], stdout=subprocess.PIPE,
+                                     stdin=subprocess.DEVNULL, start_new_session=True)
+        except OSError as e:
+            log("camera and microphone question:", e)
+            self.device_answer = "never"
+            waiting, self.device_waiting = self.device_waiting, []
+            for callback in waiting:
+                callback()
+            return
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, answered, child.stdout)
+
     def credentials(self, done):
         """The account and its password: from the keyring (secret-tool, which
         KWallet can keep waiting for seconds, so off the main loop) or else
@@ -1376,7 +1433,7 @@ class Agent:
         rdp_args = rdp.arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"], creds.get("domain", ""),
                                  name, path, args, drive=self.drive_folder(),
                                  clipboard=bool(self.options.get("clipboard")),
-                                 printers=bool(self.options.get("printers")), devices=self.options.get("devices", "ask"))
+                                 printers=bool(self.options.get("printers")), devices=self.device_setting())
         try:
             self.conn.start(rdp_args, creds["password"])
         except OSError as e:
@@ -1922,14 +1979,14 @@ class Agent:
             if not creds.get("password") or self.conn.running:
                 return
             args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
-                                        creds.get("domain", ""), drive=self.drive_folder(), devices=self.options.get("devices", "ask"))
+                                        creds.get("domain", ""), drive=self.drive_folder(), devices=self.device_setting())
             try:
                 self.conn.start(args, creds["password"])
                 self.watch_rail(None)
                 log("Windows apps open in Windows are back on the desktop")
             except OSError as e:
                 log("couldn't bring Windows apps back:", e)
-        self.credentials(go)
+        self.ask_devices(lambda: self.credentials(go))
 
     def reopen_kept(self):
         """Windows apps kept as WinDoesNot last shut down, signed out or
@@ -2156,6 +2213,7 @@ class Agent:
             if value not in rdp.DEVICE_CHOICES:
                 return "Choose ask, always, or never for camera and microphone."
             self.options["devices"] = value
+            self.device_answer = None
             config.write_json(config.user_config_file(), self.options)
             self.changed()
             return ""

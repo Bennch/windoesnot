@@ -445,6 +445,32 @@ Column {
                 }
                 Divider {}
                 Row2 {
+                    title: page.tr("access.devices"); desc: page.tr("access.devicesDesc")
+                    Row {
+                        spacing: 4
+                        Repeater {
+                            model: ["ask", "always", "never"]
+                            Rectangle {
+                                required property string modelData
+                                readonly property bool chosen: (page.st.devices || "ask") === modelData
+                                width: choiceText.implicitWidth + 24; height: 32; radius: 16
+                                color: chosen ? Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.22) : page.trackColor
+                                Text {
+                                    id: choiceText; anchors.centerIn: parent
+                                    text: page.tr("access.devices_" + parent.modelData)
+                                    font.pixelSize: UiI.UiScale.px(12); font.bold: parent.chosen
+                                    color: parent.chosen ? page.accent : page.textColor
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (!parent.chosen) page.run(["set", "devices", parent.modelData])
+                                }
+                            }
+                        }
+                    }
+                }
+                Divider {}
+                Row2 {
                     title: page.tr("access.internet"); desc: page.tr("access.internetDesc")
                     Toggle { on: page.st.network !== "offline"; onToggled: page.run(["set", "network", on ? "offline" : "internet"]) }
                 }
