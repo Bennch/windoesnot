@@ -80,6 +80,11 @@ def fake(args):
     data.setdefault('shares', [])
     if args.command == 'status':
         return {**{k: data.get(k, False) for k in ('installed', 'configured', 'password')}, 'hostname': HOST, 'shares': data['shares']}
+    if args.command == 'add' and getattr(args, 'setup', False):
+        data['configured'] = True
+    if args.command == 'add' and getattr(args, 'with_password', False):
+        if not sys.stdin.readline().rstrip('\n'): return {'ok': False, 'error': 'failed'}
+        data['password'] = True
     if args.command == 'setup':
         data['configured'] = True
     elif args.command == 'set-password':
@@ -107,31 +112,46 @@ def fake(args):
     return {'ok': True, **({'unc': unc(args.name)} if args.command == 'add' else {})}
 
 
+def do_setup(user):
+    """Samba config, group and usershare dir (root)."""
+    if CONF.exists() and not CONF.read_text().startswith(MARKER):
+        raise ValueError('Existing Samba configuration requires manual migration')
+    subprocess.run(['/usr/bin/groupadd', '-f', 'sambashare'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    subprocess.run(['/usr/bin/usermod', '-a', '-G', 'sambashare', user.pw_name], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    import grp
+    SHARES.mkdir(parents=True, exist_ok=True)
+    os.chown(SHARES, 0, grp.getgrnam('sambashare').gr_gid); os.chmod(SHARES, 0o1770)
+    CONF.parent.mkdir(parents=True, exist_ok=True)
+    config = MARKER + '[global]\n   server min protocol = SMB2\n   usershare path = /var/lib/samba/usershares\n   usershare max shares = 100\n   usershare owner only = yes\n   usershare allow guests = yes\n   map to guest = Bad User\n   load printers = no\n   disable spoolss = yes\n   printing = bsd\n   printcap name = /dev/null\n'
+    fd, candidate = tempfile.mkstemp(prefix='.windoesnot-', dir=CONF.parent)
+    try:
+        with os.fdopen(fd, 'w') as out:
+            out.write(config)
+        os.chmod(candidate, 0o644)
+        subprocess.run(['/usr/bin/testparm', '-s', candidate], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        os.replace(candidate, CONF)
+    finally:
+        if os.path.exists(candidate): os.unlink(candidate)
+    return {'ok': True}
+
+
+def set_password(user, password):
+    if not password or '\r' in password: raise ValueError('invalid password')
+    result = run(['/usr/bin/smbpasswd', '-s', '-a', user.pw_name], input=password + '\n' + password + '\n')
+    return result.returncode == 0
+
+
 def privileged(args):
     # Never trust an environment-supplied uid unless pkexec supplied it.
     uid = int(os.environ['PKEXEC_UID'])
     user = pwd.getpwuid(uid)
     if uid == 0: raise ValueError('root cannot own a usershare')
     if args.command == 'setup':
-        if CONF.exists() and not CONF.read_text().startswith(MARKER):
-            raise ValueError('Existing Samba configuration requires manual migration')
-        subprocess.run(['/usr/bin/groupadd', '-f', 'sambashare'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        subprocess.run(['/usr/bin/usermod', '-a', '-G', 'sambashare', user.pw_name], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        import grp
-        SHARES.mkdir(parents=True, exist_ok=True)
-        os.chown(SHARES, 0, grp.getgrnam('sambashare').gr_gid); os.chmod(SHARES, 0o1770)
-        CONF.parent.mkdir(parents=True, exist_ok=True)
-        config = MARKER + '[global]\n   server min protocol = SMB2\n   usershare path = /var/lib/samba/usershares\n   usershare max shares = 100\n   usershare owner only = yes\n   usershare allow guests = yes\n   map to guest = Bad User\n   load printers = no\n   disable spoolss = yes\n   printing = bsd\n   printcap name = /dev/null\n'
-        fd, candidate = tempfile.mkstemp(prefix='.windoesnot-', dir=CONF.parent)
-        try:
-            with os.fdopen(fd, 'w') as out:
-                out.write(config)
-            os.chmod(candidate, 0o644)
-            subprocess.run(['/usr/bin/testparm', '-s', candidate], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-            os.replace(candidate, CONF)
-        finally:
-            if os.path.exists(candidate): os.unlink(candidate)
-        return {'ok': True}
+        return do_setup(user)
+    if args.command == 'add' and getattr(args, 'setup', False) and not configured():
+        do_setup(user)
+    if args.command == 'add' and getattr(args, 'with_password', False):
+        if not set_password(user, sys.stdin.readline().rstrip('\n')): return {'ok': False, 'error': 'failed'}
     if not configured(): return {'ok': False, 'error': 'not-configured'}
     if args.command == 'set-password':
         password = sys.stdin.readline().rstrip('\n')
@@ -223,7 +243,7 @@ def main():
     parser = argparse.ArgumentParser(exit_on_error=False)
     sub = parser.add_subparsers(dest='command', required=True)
     for name in ('status', 'setup', 'set-password'): sub.add_parser(name)
-    add = sub.add_parser('add'); add.add_argument('--path', required=True); add.add_argument('--name', required=True); add.add_argument('--access', required=True, choices=['read', 'write']); add.add_argument('--guest', action='store_true')
+    add = sub.add_parser('add'); add.add_argument('--path', required=True); add.add_argument('--name', required=True); add.add_argument('--access', required=True, choices=['read', 'write']); add.add_argument('--guest', action='store_true'); add.add_argument('--setup', action='store_true'); add.add_argument('--with-password', action='store_true')
     remove = sub.add_parser('remove'); remove.add_argument('name')
     args = parser.parse_args()
     if os.environ.get('WINDOESNOT_SHARE_STATE') and os.geteuid() != 0: return fake(args)
@@ -231,8 +251,9 @@ def main():
     installed = all(shutil.which(x) for x in ('net', 'smbpasswd', 'testparm'))
     if args.command == 'status': return {'installed': installed, 'configured': configured(), 'hostname': HOST, 'shares': info() if installed and configured() else []}
     if not installed: return {'ok': False, 'error': 'not-installed'}
-    if args.command != 'setup' and not configured(): return {'ok': False, 'error': 'not-configured'}
-    password = sys.stdin.readline() if args.command == 'set-password' else None
+    if args.command != 'setup' and not configured() and not (args.command == 'add' and args.setup): return {'ok': False, 'error': 'not-configured'}
+    # One pkexec for everything: add --setup --with-password does the setup and the password too.
+    password = sys.stdin.readline() if args.command == 'set-password' or getattr(args, 'with_password', False) else None
     result = run(['/usr/bin/pkexec', '/usr/bin/windoesnot-share'] + sys.argv[1:], input=password)
     try: return json.loads(result.stdout)
     except ValueError: return {'ok': False, 'error': 'failed'}

@@ -98,24 +98,19 @@ FloatingWindow {
         }
         stepper.start()
     }
-    // Steps: setup (once) -> password (if needed) -> add. Each step waits for the previous one.
+    // One call, one password prompt: add does the setup (once) and the Samba password too.
     property int step: 0
     Timer {
         id: stepper
-        interval: 50; repeat: true
+        interval: 50; repeat: false
         onTriggered: {
-            if (dialog.busy) return
-            if (dialog.failure && dialog.step > 0) { stop(); dialog.step = 0; return }
-            if (dialog.step === 0 && !dialog.status.configured) { dialog.step = 1; dialog.lastDone = ""; dialog.call(["setup"]); return }
-            if (dialog.step <= 1 && dialog.needsPassword) { dialog.step = 2; dialog.lastDone = ""; dialog.call(["set-password"], dialog.passwordText); return }
-            if (dialog.step <= 2) {
-                dialog.step = 3; dialog.lastDone = dialog.tr("shared")
-                var args = ["add", "--path", dialog.folderPath, "--name", dialog.shareName, "--access", dialog.writable ? "write" : "read"]
-                if (dialog.guest) args.push("--guest")
-                dialog.call(args)
-                return
-            }
-            stop(); dialog.step = 0
+            if (dialog.busy) { restart(); return }
+            dialog.lastDone = dialog.tr("shared")
+            var args = ["add", "--path", dialog.folderPath, "--name", dialog.shareName, "--access", dialog.writable ? "write" : "read"]
+            if (dialog.guest) args.push("--guest")
+            if (!dialog.status.configured) args.push("--setup")
+            if (dialog.needsPassword) args.push("--with-password")
+            dialog.call(args, dialog.needsPassword ? dialog.passwordText : "")
         }
     }
     Timer { id: restatus; interval: 100; running: false }
