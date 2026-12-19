@@ -105,6 +105,8 @@ Image {
 
     // When image fails to load, try next candidate
     onStatusChanged: {
+        // The empty source of the second lookup pass is no failed icon.
+        if (lookupPass === 1) return
         // Try next candidate if available
         if (status === Image.Error && fallbackAttempt < iconCandidates.length - 1) {
             fallbackAttempt++;
