@@ -123,7 +123,7 @@ class GuestLink:
             self.on_state(False)
 
     def _hello(self, msg):
-        if msg.get("type") == "hello":
+        if msg.get("type") == "hello" and self.hello is None:
             self.hello = msg
             self.on_state(True)
 

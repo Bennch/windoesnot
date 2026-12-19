@@ -440,6 +440,17 @@ class Guest(unittest.TestCase):
         self.assertEqual(states, [True])
         link.sock = None
 
+    def test_requested_hello_notifies_only_once(self):
+        states = []
+        link = guestlink.GuestLink(lambda msg: None, states.append)
+        link.sock = object()
+        link.pending[7] = (link._hello, 1)
+        with mock.patch.object(guestlink.GLib, "source_remove"):
+            link._dispatch(b'{"type":"hello","version":"1","id":7}')
+        self.assertEqual(states, [True])
+        self.assertEqual(link.pending, {})
+        link.sock = None
+
 
 
 class RemoteApp(unittest.TestCase):
@@ -769,6 +780,101 @@ class Reliability(unittest.TestCase):
         a.conn = type("Conn", (), {"running": True, "open": True})()
         a.launch_in_session(r"C:\Windows\notepad.exe", [], "Notepad", "notepad", 0.0, lambda m: None, {"from": "running"})
         self.assertEqual([c[0] for c in a.calls], ["Launch"])
+
+    def test_idle_then_guest_launch_waits_for_a_host_window_and_reconnects(self):
+        from unittest import mock
+        from winmode import agent, lifecycle
+        life = lifecycle.Lifecycle(60)
+        life.update(0, vm_state="running", windows=0)
+        self.assertTrue(life.due(60))
+        life.hold(60, "launch", True)  # Wake arrived as the idle timer fired.
+        self.assertFalse(life.due(60))
+
+        a = self.bare_agent()
+        a.registry = {"notepad": {}}
+        a.host = {"guest_address": "127.0.0.1", "rdp_port": 3389}
+        a.conn = Client(running=True)
+        a.conn.open = True
+        a.drive_folder = lambda: None
+        a.device_setting = lambda: "never"
+        a.credentials = lambda done: done({"account": "user", "password": "secret"})
+        a.watch_rail = lambda *args: None
+        a.record_problem = lambda *args: None
+        a.record_launch = lambda *args: None
+        a.app_for = lambda w: "notepad"
+        a.tagger = None
+        a.starting = None
+        a.installers = {}
+        a.installed_since_refresh = False
+        a.reopen_if_needed = lambda: None
+        a.connection_app = None
+        timers, result = [], []
+        with mock.patch.object(agent.GLib, "timeout_add_seconds", lambda seconds, fn: timers.append(fn)):
+            a.launch_in_session(r"C:\Windows\notepad.exe", [], "Editor", "notepad", 0,
+                                result.append, {"from": "running", "seconds": 0})
+            a.calls[-1][1]({"type": "launched"})
+            a.set_windows([{"hwnd": 12, "image": "notepad.exe"}])
+            self.assertEqual(result, [])  # Windows listed it; RAIL has not shown it.
+            timers[0]()
+            self.assertEqual(a.conn.stopped, 1)
+            self.assertEqual(len(a.conn.started), 1)
+            self.assertEqual(result, [])
+            a.window_appeared("notepad", 12, 17, "window on screen")
+            self.assertEqual(result, [""])
+            self.assertFalse(timers[-1]())
+            # A second launch in the recovered session also needs a host window.
+            a.launch_in_session(r"C:\Windows\notepad.exe", [], "Editor", "notepad", 20,
+                                result.append, {"from": "running", "seconds": 0})
+            a.calls[-1][1]({"type": "launched"})
+            a.window_appeared("notepad", 13, 21, "window on screen")
+            self.assertEqual(result, ["", ""])
+
+    def test_second_launch_while_first_is_invisible_finishes_both(self):
+        from unittest import mock
+        from winmode import agent
+        a = self.bare_agent()
+        a.registry = {"notepad": {}}
+        a.record_launch = lambda *args: None
+        a.connection_app = None
+        result, timers = [], []
+        with mock.patch.object(agent.GLib, "timeout_add_seconds", lambda seconds, fn: timers.append(fn)):
+            a.start_timing("notepad", 0, {})
+            a.wait_for_visible("notepad", lambda message: result.append((1, message)))
+            a.start_timing("notepad", 20, {})
+            a.wait_for_visible("notepad", lambda message: result.append((2, message)))
+            self.assertFalse(timers[0]())
+            a.window_appeared("notepad", 12, 21, "window on screen")
+        self.assertEqual(result, [(1, ""), (2, "")])
+
+    def test_launch_without_a_host_window_reports_failure_after_retries(self):
+        from unittest import mock
+        from winmode import agent
+        a = self.bare_agent()
+        a.registry = {"notepad": {}}
+        a.conn = Client(running=True)
+        a.host = {"guest_address": "127.0.0.1", "rdp_port": 3389}
+        a.drive_folder = lambda: None
+        a.device_setting = lambda: "never"
+        a.credentials = lambda done: done({"account": "user", "password": "secret"})
+        a.watch_rail = lambda *args: None
+        a.record_problem = lambda *args: None
+        result, timers = [], []
+        with mock.patch.object(agent.GLib, "timeout_add_seconds", lambda seconds, fn: timers.append(fn)):
+            a.start_timing("notepad", 0, {"via": "session"})
+            a.wait_for_visible("notepad", result.append)
+            timers[0]()
+            timers[1]()
+            timers[2]()
+        self.assertEqual(a.conn.stopped, 2)
+        self.assertEqual(len(result), 1)
+        self.assertIn("didn't appear", result[0])
+
+    def test_installer_helper_does_not_wait_for_a_window(self):
+        a = self.bare_agent()
+        a.start_timing("installer", 0, {})
+        result = []
+        a.wait_for_visible("installer", result.append)
+        self.assertEqual(result, [""])
 
 
 class Defer:

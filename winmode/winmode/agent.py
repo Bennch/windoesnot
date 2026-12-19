@@ -130,6 +130,7 @@ PRESTART_DELAY = 45
 RAIL_HELLO_WAIT = 3
 RAIL_AGAIN_MS = 2500
 RAIL_TRIES = 6
+VISIBLE_WAIT = 15
 
 # Seconds after the agent starts before Windows apps kept as WinDoesNot shut
 # down are brought back.
@@ -600,7 +601,8 @@ class Agent:
         # window has been seen there.
         for w in ws:
             seen = self.tagger.seen_at_handle(w.get("hwnd")) if self.tagger else None
-            self.window_appeared(self.app_for(w), w.get("hwnd"), seen or now, "window on screen" if seen else "window listed")
+            if seen:
+                self.window_appeared(self.app_for(w), w.get("hwnd"), seen, "window on screen")
         self.reopen_if_needed()
 
     # Per-launch timing (brief 5.5a). Each launch records, in seconds from
@@ -611,7 +613,9 @@ class Agent:
     # launches.jsonl; "windoesnot-winmode launch-stats" reads the percentiles.
     def start_timing(self, app_id, started, info):
         known = {w.get("hwnd") for w in self.windows if self.app_for(w) == app_id}
-        self.launches[app_id] = {"t0": started, "known": known, "info": dict(info)}
+        previous = self.launches.get(app_id, {})
+        self.launches[app_id] = {"t0": started, "known": known, "info": dict(info),
+                                 "visible_done": previous.get("visible_done", [])}
 
     def mark(self, app_id, name, value=None, now=None):
         rec = self.launches.get(app_id)
@@ -619,12 +623,64 @@ class Agent:
             rec["info"][name] = value if value is not None else round((now or time.monotonic()) - rec["t0"], 3)
 
     def window_appeared(self, app_id, handle, now, how):
+        if how != "window on screen":
+            return
         if app_id == getattr(self, "connection_app", None):
             self.connection_app_seen = True
         rec = self.launches.get(app_id)
         if rec and handle not in rec["known"]:
             del self.launches[app_id]
             self.record_launch(app_id, rec, now, how)
+            for done in rec.get("visible_done", []):
+                done("")
+
+    def wait_for_visible(self, app_id, done, delay=VISIBLE_WAIT):
+        """A guest window list is not proof that RAIL mapped a Wayland window."""
+        # Installers and one-shot helpers have no registered app window: a
+        # runtime probe even starts cmd.exe only to exit immediately.
+        if app_id not in self.registry:
+            done("")
+            return
+        rec = self.launches.get(app_id)
+        if rec is None:
+            done("")
+            return
+        rec.setdefault("visible_done", []).append(done)
+        if rec.get("visible_watch"):
+            return
+        rec["visible_watch"] = True
+        rec["visible_tries"] = 0
+
+        def check():
+            if self.launches.get(app_id) is not rec:
+                return False
+            if rec["visible_tries"] >= 2:
+                del self.launches[app_id]
+                message = "That Windows app didn't appear on the desktop. Try again."
+                self.record_problem("connection", message, app_id, "Windows listed the app but RAIL showed no window")
+                for callback in rec["visible_done"]:
+                    callback(message)
+                return False
+            rec["visible_tries"] += 1
+            log(app_id, "has no desktop window; reconnecting RDP (try", rec["visible_tries"], ")")
+            self.conn.stop_now()
+
+            def go(creds):
+                if self.launches.get(app_id) is not rec or not creds.get("password") or self.conn.running:
+                    return
+                args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389),
+                                            creds["account"], creds.get("domain", ""),
+                                            drive=self.drive_folder(), devices=self.device_setting())
+                try:
+                    self.conn.start(args, creds["password"])
+                    self.watch_rail(None)
+                except OSError as e:
+                    log("couldn't reconnect to Windows:", e)
+            self.credentials(go)
+            GLib.timeout_add_seconds(VISIBLE_WAIT, check)
+            return False
+
+        GLib.timeout_add_seconds(delay, check)
 
     def connection_seen(self, now):
         """The first window of a new connection (RemoteApp's own) means the
@@ -1124,7 +1180,7 @@ class Agent:
                     self.mark(app_id, "process_started")
                     self.app_window_stage(app_id, "almost")
                     self.mark(app_id, "warm", bool(reply.get("warm")))
-                    done("")
+                    self.wait_for_visible(app_id, done)
                 elif reply.get("error") in ("no-session", "not-connected", "timeout") and time.monotonic() < deadline:
                     # The guest session helper can appear between polls after
                     # sign-in; retry promptly so the first app need not wait
@@ -1527,7 +1583,7 @@ class Agent:
             done(f"Windows mode couldn't open {name}. ({e.strerror})")
             return
         self.watch_rail((path, args, name, app_id))
-        done("")
+        self.wait_for_visible(app_id, done, delay=45)
         for item in pending[1:]:
             self.launch_in_session(*item, wake=wake)
         if not self.refreshed:
