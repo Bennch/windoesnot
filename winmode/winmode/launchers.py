@@ -29,7 +29,8 @@ DEFAULT_HIDDEN = ("microsoft-edge", "microsoft-store",
                   "snipping-tool", "xbox", "game-bar", "xbox-game-bar",
                   "feedback-hub", "tips", "tipps", "get-help", "hilfe-anfordern",
                   "get-started", "erste-schritte", "phone-link", "smartphone-link",
-                  "windows-backup", "windows-sicherung", "quick-assist", "remotehilfe")
+                  "windows-backup", "windows-sicherung", "quick-assist", "remotehilfe",
+                  "camera", "kamera")
 
 
 def hidden_apps(settings):
