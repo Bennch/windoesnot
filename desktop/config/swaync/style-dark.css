@@ -107,6 +107,6 @@ scrollbar slider:hover { background: rgba(255, 255, 255, 0.3); }
 .blank-window { background: transparent; }
 .notification-group { margin-bottom: 10px; }
 .notification-group-headers { font-weight: bold; color: #ffffff; margin-bottom: 5px; }
-.low { border-left: 3px solid #999999; }
+.low { border-left: 3px solid #FE6F2D; }
 .normal { border-left: 3px solid #FE6F2D; }
 .critical { border-left: 3px solid #ff4444; background: rgba(255, 68, 68, 0.1); }

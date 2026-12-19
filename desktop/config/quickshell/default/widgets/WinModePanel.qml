@@ -109,6 +109,31 @@ Item {
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: mini.toggled() }
     }
 
+    // Round icon button with a tooltip (Benni: icons like play/pause, no long text buttons).
+    component IconBtn: Rectangle {
+        id: ib
+        property string icon: ""
+        property string tip: ""
+        property bool primary: false
+        signal clicked()
+        width: 36; height: 36; radius: 18
+        color: primary ? panel.accentColor : (ibMouse.containsMouse ? panel.tileHover : panel.tileColor)
+        Image {
+            anchors.centerIn: parent; width: 18; height: 18; sourceSize.width: 36; sourceSize.height: 36
+            source: Qt.resolvedUrl("../img/Win11-dark/" + ib.icon); fillMode: Image.PreserveAspectFit
+            layer.enabled: true
+            layer.effect: MultiEffect { colorization: 1.0; colorizationColor: ib.primary ? "#ffffff" : panel.textColor }
+        }
+        MouseArea { id: ibMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ib.clicked() }
+        Rectangle {
+            visible: ibMouse.containsMouse && ib.tip !== ""
+            anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.top; anchors.bottomMargin: 6
+            width: tipText.width + 16; height: tipText.height + 8; radius: 6; z: 10
+            color: panel.darkMode ? "#2b2b2b" : "#ffffff"; border.width: 1; border.color: panel.darkMode ? "#444" : "#ccc"
+            Text { id: tipText; anchors.centerIn: parent; text: ib.tip; font.pixelSize: UiI.UiScale.px(11); color: panel.textColor }
+        }
+    }
+
     component Chip: Rectangle {
         id: chip
         property string label: ""
@@ -211,7 +236,7 @@ Item {
                             delegate: Rectangle {
                                 id: tile
                                 required property var modelData
-                                width: grid.cell; height: 82; radius: 10
+                                width: grid.cell; height: 74; radius: 10
                                 color: tileMouse.containsMouse ? panel.tileHover : panel.tileColor
                                 Behavior on color { ColorAnimation { duration: 120 } }
                                 Column {
@@ -316,14 +341,18 @@ Item {
                 width: parent.width
                 Text { text: panel.tr("panel.windows").replace("%1", panel.st.open_windows || 0); font.pixelSize: UiI.UiScale.px(11); color: panel.subColor; anchors.verticalCenter: parent.verticalCenter }
             }
-            Flow {
-                width: parent.width; spacing: 8
-                Chip { visible: panel.state === "stopped" || panel.state === "paused" || panel.state === "saved"; primary: true
-                       label: panel.state === "paused" ? panel.tr("btn.resume") : panel.tr("btn.start"); onClicked: panel.run(["start"]) }
-                Chip { visible: panel.state === "running"; label: panel.tr("btn.pause"); onClicked: panel.run(["pause"]) }
-                Chip { visible: panel.state === "running" || panel.state === "paused"; label: panel.tr("btn.save"); onClicked: panel.run(["save"]) }
-                Chip { visible: panel.ready && panel.state !== "stopped"; label: panel.tr("btn.shutdown"); onClicked: panel.run(["shutdown"]) }
-                Chip { label: panel.tr("panel.settings"); onClicked: panel.openSettings() }
+            Row {
+                spacing: 8
+                IconBtn { visible: panel.state === "stopped" || panel.state === "paused" || panel.state === "saved"; primary: true
+                          icon: "actions/symbolic/media-playback-start-symbolic.svg"
+                          tip: panel.state === "paused" ? panel.tr("btn.resume") : panel.tr("btn.start"); onClicked: panel.run(["start"]) }
+                IconBtn { visible: panel.state === "running"; icon: "actions/symbolic/media-playback-pause-symbolic.svg"
+                          tip: panel.tr("btn.pause"); onClicked: panel.run(["pause"]) }
+                IconBtn { visible: panel.state === "running" || panel.state === "paused"; icon: "actions/symbolic/document-save-symbolic.svg"
+                          tip: panel.tr("btn.save"); onClicked: panel.run(["save"]) }
+                IconBtn { visible: panel.ready && panel.state !== "stopped"; icon: "actions/symbolic/system-shutdown-symbolic.svg"
+                          tip: panel.tr("btn.shutdown"); onClicked: panel.run(["shutdown"]) }
+                IconBtn { icon: "emblems/symbolic/emblem-system-symbolic.svg"; tip: panel.tr("panel.settings"); onClicked: panel.openSettings() }
             }
         }
     }
