@@ -137,7 +137,7 @@ fi
 if $installed && ! $dry && [[ ! -f $disk ]]; then echo 'No installed VM disk exists' >&2; exit 1; fi
 if ! $dry; then
     mkdir -p "$vm"
-    [[ -e $disk ]] || qemu-img create -f qcow2 "$disk" 64G
+    [[ -e $disk ]] || qemu-img create -f qcow2 "$disk" "${WINDOESNOT_VM_DISK_SIZE:-64G}"
     if [[ $vm_bios == 0 && ! -e $vm/OVMF_VARS.fd ]]; then cp "$template" "$vm/OVMF_VARS.fd"; fi
 fi
 # Never open the same writable VM disk from two instances.
