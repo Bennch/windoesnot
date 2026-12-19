@@ -81,7 +81,7 @@ def status(enabled, host_facts):
             "notepad_session": host.get("notepad_session") == "restore",
             "lean": True, "open_windows": user.get("windows") or 0,
             "memory_pending": bool(host.get("memory_pending")),
-            "setup": {"phase": setup.get("stage") or user.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0,
+            "setup": {"phase": setup.get("stage") or user.get("stage") or "install", "percent": setup.get("percent", user.get("percent", 0)),
                       "problem": i18n.localize((user.get("problem") or {}).get("text") or ""), "paused": bool(user.get("paused")),
                       # The step Windows is on right now (tune: runtimes, theme ...), when known.
                       "detail": i18n.localize(_stage_detail(setup.get("stages"), setup.get("stage") or user.get("stage") or ""))}

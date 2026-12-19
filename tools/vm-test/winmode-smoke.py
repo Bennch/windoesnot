@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VMCTL = ROOT / "tools/vmctl.py"
 CLI = "/usr/bin/windoesnot-winmode"
-STEPS = ("status", "launch", "close", "relaunch", "idle", "resources")
+STEPS = ("status", "launch", "close", "relaunch", "idle", "resources", "clipboard", "lifecycle")
 
 
 class Failure(Exception):
@@ -37,7 +37,7 @@ class Smoke:
         if self.dry_run:
             print("$", shlex.join(command))
             return ""
-        result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=45)
+        result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=210)
         output = result.stdout.strip()
         if check and result.returncode:
             raise Failure(f"{shlex.join(command)}: exit {result.returncode}; stdout={output!r}; stderr={result.stderr.strip()!r}")
@@ -108,14 +108,14 @@ class Smoke:
         output = self.guest("/usr/bin/ss", "-tn")
         return [line for line in output.splitlines() if re.search(r"\bESTAB\b", line) and re.search(r":3389\b", line)]
 
-    def launch(self, app_id):
+    def launch(self, app_id, timeout=30):
         baseline = {str(c.get("address")) for c in self.clients()}
         reply = self.cli("launch", app_id)
         if self.dry_run:
             self.clients()
             self.connection()
             return {"address": "<window-address>", "title": "<visible-title>"}, {"launch": reply}
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + timeout
         last_clients, last_socket = [], []
         while True:
             last_clients = self.clients()
@@ -125,7 +125,7 @@ class Smoke:
             if candidates and last_socket:
                 return candidates[0], {"launch": reply, "window": candidates[0], "rdp": last_socket}
             if time.monotonic() >= deadline:
-                raise Failure(f"No new visible Windows window and established RDP socket for {app_id} within 30 s; "
+                raise Failure(f"No new visible Windows window and established RDP socket for {app_id} within {timeout} s; "
                               f"clients={last_clients!r}; ss={last_socket!r}")
             time.sleep(2)
 
@@ -254,6 +254,71 @@ class Smoke:
         finally:
             self.cli("set", "ram_gb", str(original))
 
+    def wait_state(self, expected, timeout=180):
+        deadline = time.monotonic() + timeout
+        while True:
+            status = self.cli("status")
+            if self.dry_run or status.get("state") == expected:
+                return status
+            if time.monotonic() >= deadline:
+                raise Failure(f"Expected {expected} within {timeout} s; last status={status!r}")
+            time.sleep(2)
+
+    def stop_notepad(self):
+        # Run in the nested Windows guest through its own QGA, via the Linux guest.
+        script = ("from winmode import config, qga; import sys; "
+                  "code,out,err=qga.powershell(config.load()['domain'], "
+                  "'Stop-Process -Name Notepad -Force -ErrorAction SilentlyContinue', 60); "
+                  "print(out); print(err, file=sys.stderr); sys.exit(code)")
+        self.guest("/usr/bin/python3", "-c", script)
+
+    def check_clipboard(self):
+        app_id = next(app_id for app_id, app in self.apps.items()
+                      if app_id.lower() == "notepad" or app.get("name", "").lower() == "notepad")
+        window, opened = self.launch(app_id, timeout=180)
+        token = f"WDNSMOKE{int(time.time())}ABCD1234"
+        try:
+            self.session("/usr/bin/wl-copy", "--", token)
+            self.session("/usr/bin/windoesnot-hyprctl", "dispatch", "focuswindow",
+                         f"address:{window['address']}")
+            self.vmctl("hmp", "sendkey ctrl-v")
+            if not self.dry_run:
+                time.sleep(2)
+            self.vmctl("hmp", "sendkey ctrl-a")
+            self.vmctl("hmp", "sendkey ctrl-c")
+            if not self.dry_run:
+                time.sleep(2)
+            copied = self.session("/usr/bin/wl-paste", "--no-newline")
+            if not self.dry_run and copied != token:
+                raise Failure(f"Clipboard round trip mismatch: expected {token!r}, got {copied!r}")
+            return {"launch": opened, "text": token, "copied": copied}
+        finally:
+            self.stop_notepad()
+
+    def check_lifecycle(self):
+        app_id = next(app_id for app_id, app in self.apps.items()
+                      if app_id.lower() == "notepad" or app.get("name", "").lower() == "notepad")
+        events = []
+        for action, expected in (("pause", "paused"), ("save", "saved"),
+                                 ("shutdown", "stopped"), ("start", "running")):
+            started = time.monotonic()
+            reply = self.cli(action)
+            status = self.wait_state(expected)
+            events.append({"action": action, "state": status, "reply": reply,
+                           "seconds": round(time.monotonic() - started, 2)})
+            if action in ("pause", "save"):
+                started = time.monotonic()
+                window, opened = self.launch(app_id, timeout=180)
+                events.append({"action": "launch", "after": action, "window": opened,
+                               "seconds": round(time.monotonic() - started, 2)})
+                self.close(window)
+        started = time.monotonic()
+        window, opened = self.launch(app_id, timeout=180)
+        events.append({"action": "launch", "after": "start", "window": opened,
+                       "seconds": round(time.monotonic() - started, 2)})
+        self.close(window)
+        return {"events": events}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -273,6 +338,8 @@ def main():
             "relaunch": ("status", "launch", "close", "relaunch"),
             "idle": ("status", "launch", "close", "idle"),
             "resources": ("status", "resources"),
+            "clipboard": ("status", "clipboard"),
+            "lifecycle": ("status", "lifecycle"),
         }
         required = dependencies[args.only] if args.only else STEPS
         if not smoke.record("status", smoke.check_status):
@@ -308,6 +375,12 @@ def main():
             smoke.record("idle", smoke.check_idle, launch_failure=True)
         if "resources" in required:
             smoke.record("resources", smoke.check_resources)
+        if "clipboard" in required or "lifecycle" in required:
+            smoke.find_apps(["notepad"])
+        if "clipboard" in required:
+            smoke.record("clipboard", smoke.check_clipboard, launch_failure=True)
+        if "lifecycle" in required:
+            smoke.record("lifecycle", smoke.check_lifecycle, launch_failure=True)
     except Exception as exc:
         smoke.rows.append({"step": "setup", "result": "FAIL", "seconds": 0, "evidence": {"error": str(exc)}})
     print(f"{'STEP':30} {'RESULT':6} {'SECONDS':>8}")

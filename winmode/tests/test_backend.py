@@ -59,6 +59,14 @@ class Contract(unittest.TestCase):
         self.assertEqual(out["setup"]["phase"], "tune")
         self.assertEqual(out["setup"]["detail"], "Installing runtimes")
 
+    def test_setup_percent_uses_host_snapshot_even_when_zero(self):
+        def answer(which, method):
+            if which == "agent":
+                return {"state": "setup", "percent": 53}
+            return {"state": "SettingUp", "setup": {"stage": "install", "percent": 0}}
+        with mock.patch.object(backend, "_json", side_effect=answer):
+            self.assertEqual(self.run_backend("status")["setup"]["percent"], 0)
+
     def test_setup_needs_explicit_terms_and_supported_version(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(backend.BackendError, "licence_terms_required"):

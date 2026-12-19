@@ -1786,6 +1786,8 @@ class Setup(unittest.TestCase):
             state = {"setup": {"running": True, "stage": "install", "options": {"office": False},
                                "licence": {"source": "none"},
                                "stages": {"media": {"state": "done"}, "install": {"state": "active", "percent": 50}}}}
+            def save_state(self):
+                pass
 
         s = setup.Setup(Svc())
         st = s.status()
@@ -1794,6 +1796,15 @@ class Setup(unittest.TestCase):
         self.assertEqual(st["percent"], 56)
         self.assertEqual(st["stages"][2]["title"], "Activation")
         self.assertTrue(st["left"].startswith("About "))
+
+        # A retry can reset the current stage, but the overall percentage
+        # remains at its last reported value, including after service reload.
+        Svc.state["setup"]["stages"]["install"]["percent"] = 20
+        self.assertEqual(s.status()["percent"], 56)
+        self.assertEqual(setup.Setup(Svc()).status()["percent"], 56)
+        Svc.state["setup"] = {"running": True, "options": {"office": False},
+                              "licence": {"source": "none"}, "stages": {}}
+        self.assertEqual(s.status()["percent"], 0)
 
 
 class UninstallApp(unittest.TestCase):

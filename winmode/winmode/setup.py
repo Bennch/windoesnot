@@ -616,11 +616,21 @@ class Setup:
             remaining = (rec.get("download") or {}).get("remaining", 0)
             minutes_left += remaining / self.speed / 60 - MINUTES["media"] * (1 - ((rec.get("stages") or {}).get("media") or {}).get("percent", 0) / 100.0)
         minutes = max(1, round(minutes_left))
+        percent = round(100 * done_weight / total) if total else 0
+        # A retry may reset stage percentages, and changing Office changes the
+        # denominator. Keep the high-water mark with this setup record.
+        with self.lock:
+            current = self.rec
+            if current is rec and percent > current.get("percent", 0):
+                current = dict(current, percent=percent)
+                self.svc.state["setup"] = current
+                self.svc.save_state()
+            percent = max(percent, current.get("percent", 0))
         return {
             "running": bool(rec.get("running")),
             "stage": rec.get("stage"),
             "stages": stages,
-            "percent": round(100 * done_weight / total) if total else 0,
+            "percent": percent,
             "left": "About a minute left" if minutes <= 1 else f"About {minutes} minutes left",
             "paused": bool(rec.get("paused")),
             "problem": rec.get("problem"),
