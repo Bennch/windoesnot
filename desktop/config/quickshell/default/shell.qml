@@ -1031,13 +1031,10 @@ PanelWindow {
         var popupW = 380
         var popupH = Math.round(weatherPopupCol.height + 30)
         var taskbarH = 45
+        // Bottom right like the other taskbar popups, exactly where the
+        // weather-popup-config rule maps it: moving it over the icon afterwards
+        // made it jump sideways when it opened (Benni 19.12.2026).
         var px = scr.x + scr.width - popupW - 8
-        if (weatherPopupIconItem) {
-            // Centred over the taskbar icon, kept inside the monitor.
-            var iconPos = weatherPopupIconItem.mapToItem(panelWindow.contentItem, 0, 0)
-            px = Math.round(scr.x + iconPos.x + weatherPopupIconItem.width / 2 - popupW / 2)
-            px = Math.max(scr.x + 4, Math.min(scr.x + scr.width - popupW - 4, px))
-        }
         var posProc = weatherPosProc
         if (posProc.running) return posProc
         posProc.command = popupFitCommand("quickshell-weather", popupW, popupH, px, scr.y + scr.height - taskbarH - popupH)
