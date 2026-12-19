@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QImage>
 #include <QObject>
 
 #include <freerdp/client/cliprdr.h>
@@ -24,6 +25,16 @@ public:
     void detach(CliprdrClientContext *context);
 
 private:
+    struct Contents {
+        bool hasText = false;
+        bool hasImage = false;
+        QString text;
+        QImage image;
+
+        bool operator==(const Contents &) const = default;
+    };
+
+    static Contents desktopContents();
     static UINT monitorReady(CliprdrClientContext *context, const CLIPRDR_MONITOR_READY *ready);
     static UINT serverCapabilities(CliprdrClientContext *context, const CLIPRDR_CAPABILITIES *caps);
     static UINT serverFormatList(CliprdrClientContext *context, const CLIPRDR_FORMAT_LIST *list);
@@ -48,4 +59,6 @@ private:
     QByteArray m_text;
     QByteArray m_image;
     bool m_settingOwn = false;
+    bool m_announced = false;
+    Contents m_lastAnnounced;
 };

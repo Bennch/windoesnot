@@ -100,6 +100,14 @@ Clipboard::Clipboard(QObject *parent)
             announce();
         }
     });
+    // On Wayland, Qt can only see another application's selection when one of
+    // our windows has keyboard focus. A copy made while we were unfocused may
+    // therefore arrive without a dataChanged signal when focus returns.
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *window) {
+        if (window) {
+            QMetaObject::invokeMethod(this, &Clipboard::announce, Qt::QueuedConnection);
+        }
+    });
 }
 
 void Clipboard::attach(CliprdrClientContext *context)
@@ -107,6 +115,7 @@ void Clipboard::attach(CliprdrClientContext *context)
     std::lock_guard lock(m_lock);
     m_context = context;
     m_ready = false;
+    m_announced = false;
     context->custom = this;
     context->MonitorReady = monitorReady;
     context->ServerCapabilities = serverCapabilities;
@@ -122,6 +131,7 @@ void Clipboard::detach(CliprdrClientContext *context)
     if (m_context == context) {
         m_context = nullptr;
         m_ready = false;
+        m_announced = false;
     }
     context->custom = nullptr;
 }
@@ -238,6 +248,10 @@ void Clipboard::fetchNext()
         m_settingOwn = true;
         QGuiApplication::clipboard()->setMimeData(mime);
         m_settingOwn = false;
+        // A clipboard manager may take ownership of this same copy. Its
+        // dataChanged signal must not advertise it back to Windows.
+        m_lastAnnounced = desktopContents();
+        m_announced = true;
         if (qEnvironmentVariableIsSet("WINDOESNOT_RDP_DEBUG")) {
             qInfo("clipboard: the desktop's clipboard now holds Windows' copy");
         }
@@ -273,29 +287,54 @@ void Clipboard::received(quint32 format, const QByteArray &data)
     fetchNext();
 }
 
-void Clipboard::announce()
+Clipboard::Contents Clipboard::desktopContents()
 {
     const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    Contents contents;
+    if (mime) {
+        contents.hasText = mime->hasText();
+        contents.hasImage = mime->hasImage();
+        if (contents.hasText) {
+            contents.text = mime->text();
+        }
+        if (contents.hasImage) {
+            contents.image = qvariant_cast<QImage>(mime->imageData());
+        }
+    }
+    return contents;
+}
+
+void Clipboard::announce()
+{
+    // An unfocused Wayland client has no reliable view of the selection. In
+    // particular, an empty offer here must not clear Windows' clipboard.
+    if (QGuiApplication::platformName().startsWith(QLatin1String("wayland")) && !QGuiApplication::focusWindow()) {
+        return;
+    }
+    const Contents contents = desktopContents();
     QList<CLIPRDR_FORMAT> formats;
-    if (mime && mime->hasText()) {
+    if (contents.hasText) {
         formats.append({cfUnicodeText, nullptr});
     }
-    if (mime && mime->hasImage()) {
+    if (contents.hasImage) {
         formats.append({cfDib, nullptr});
     }
     std::lock_guard lock(m_lock);
     if (qEnvironmentVariableIsSet("WINDOESNOT_RDP_DEBUG")) {
-        qInfo("clipboard: announce text %d picture %d, channel %d ready %d", mime && mime->hasText(),
-              mime && mime->hasImage(), m_context != nullptr, m_ready);
+        qInfo("clipboard: inspect text %d picture %d, channel %d ready %d changed %d", contents.hasText,
+              contents.hasImage, m_context != nullptr, m_ready, !m_announced || !(contents == m_lastAnnounced));
     }
-    if (!m_context || !m_ready) {
+    if (!m_context || !m_ready || (m_announced && contents == m_lastAnnounced)) {
         return;
     }
     CLIPRDR_FORMAT_LIST list = {};
     list.common.msgType = CB_FORMAT_LIST;
     list.numFormats = UINT32(formats.size());
     list.formats = formats.data();
-    (void)m_context->ClientFormatList(m_context, &list);
+    if (m_context->ClientFormatList(m_context, &list) == CHANNEL_RC_OK) {
+        m_lastAnnounced = contents;
+        m_announced = true;
+    }
 }
 
 void Clipboard::answer(quint32 format)
