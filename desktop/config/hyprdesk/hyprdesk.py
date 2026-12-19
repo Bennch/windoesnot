@@ -225,7 +225,6 @@ def _build_swaync_css(accent, r, dark):
         txt      = "#ffffff"
         subtxt   = "#cccccc"
         timetxt  = "#999999"
-        low_col  = "#999999"
         scroll   = "rgba(255, 255, 255, 0.2)"
         scroll_h = "rgba(255, 255, 255, 0.3)"
         btn_bg   = "rgba(255, 255, 255, 0.05)"
@@ -239,7 +238,6 @@ def _build_swaync_css(accent, r, dark):
         txt      = "#000000"
         subtxt   = "#333333"
         timetxt  = "#666666"
-        low_col  = "#666666"
         scroll   = "rgba(0, 0, 0, 0.2)"
         scroll_h = "rgba(0, 0, 0, 0.3)"
         btn_bg   = "rgba(0, 0, 0, 0.03)"
@@ -356,7 +354,7 @@ scrollbar slider:hover {{ background: {scroll_h}; }}
 .blank-window {{ background: transparent; }}
 .notification-group {{ margin-bottom: 10px; }}
 .notification-group-headers {{ font-weight: bold; color: {txt}; margin-bottom: 5px; }}
-.low {{ border-left: 3px solid {low_col}; }}
+.low {{ border-left: 3px solid {accent}; }}
 .normal {{ border-left: 3px solid {accent}; }}
 .critical {{ border-left: 3px solid #ff4444; background: rgba(255, 68, 68, 0.1); }}
 """
