@@ -62,6 +62,8 @@ BOOT_WAIT = 300
 BOOT_TRIES = 3
 # How long setup.ps1 has inside Windows, from the start of the tune stage.
 TUNE_LIMIT = 2 * 3600
+# stage.json unchanged this long with setup.ps1's transcript closed: it stopped.
+STALL_SECONDS = 15 * 60
 # How long Windows has to answer its agent once started for a later stage.
 AGENT_WAIT = 600
 # The task a retry of the tune stage runs setup.ps1 from again.
@@ -1793,10 +1795,31 @@ class Setup:
             name = stage.get("name")
             if name in GUEST_STEPS:
                 self.set_stage("tune", "active", 100 * GUEST_STEPS.index(name) // len(GUEST_STEPS))
+            if self.guest_setup_ended(stage):
+                # setup.ps1 stopped without failed/ready (19.12.2026: a locked
+                # stage.json ended it): the retry runs it again, skipping done steps.
+                raise RuntimeError(f"setup.ps1 stopped during {name or 'an unknown step'}")
             time.sleep(10)
         self.guest_cleanup(f"Unregister-ScheduledTask -TaskName '{RERUN_TASK}' -Confirm:$false -ErrorAction SilentlyContinue")
         self.set_stage("tune", "done", 100)
         self.stage_done("tune")
+
+    def guest_setup_ended(self, stage, quiet=STALL_SECONDS):
+        """True when stage.json has not moved for a while and setup.ps1's
+        transcript is closed: the script is no longer running."""
+        try:
+            moved = time.mktime(time.strptime(str(stage.get("time", ""))[:19], "%Y-%m-%dT%H:%M:%S"))
+        except ValueError:
+            return False
+        if time.time() - moved < quiet:
+            return False
+        try:
+            code, out, _ = qga.powershell(self.cfg["domain"],
+                r"Get-Content -Tail 3 'C:\ProgramData\WinDoesNot\setup.log' -ErrorAction SilentlyContinue", 20)
+        except (virsh.VirshError, TimeoutError):
+            return False
+        return code == 0 and ("PowerShell-Aufzeichnung" in out or "PowerShell transcript end" in out
+                              or "Endzeit" in out or "End time" in out)
 
     def rerun_guest_setup(self, domain):
         """setup.ps1 runs once, at Windows' first sign-in. To run it again

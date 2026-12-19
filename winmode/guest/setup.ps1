@@ -21,9 +21,30 @@ $settings = Get-Content "$here\settings.json" -Raw | ConvertFrom-Json
 $drive = $settings.drive
 Remove-Item "$state\ready.json" -ErrorAction SilentlyContinue
 
+# State files the host reads over the guest agent every few seconds: a write
+# while it has the file open fails with "used by another process", which used
+# to end this whole script (19.12.2026, setup stuck at 97 %). Write a temporary
+# file and move it into place, retrying for a few seconds.
+function Write-State($file, $text, [switch]$Required) {
+    $target = "$state\$file"
+    for ($i = 0; $i -lt 40; $i++) {
+        try {
+            $tmp = "$target.$PID.tmp"
+            Set-Content -Encoding UTF8 -Path $tmp -Value $text -ErrorAction Stop
+            Move-Item -Force -Path $tmp -Destination $target -ErrorAction Stop
+            return
+        } catch {
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    Remove-Item "$target.$PID.tmp" -Force -ErrorAction SilentlyContinue
+    if ($Required) { throw "could not write $file" }
+    Write-Host "warning: could not write $file"
+}
+
 function Stage($name, $status, $detail) {
     $line = @{ name = $name; state = $status; detail = $detail; time = (Get-Date).ToString('s') } | ConvertTo-Json -Compress
-    Set-Content -Encoding UTF8 -Path "$state\stage.json" -Value $line
+    Write-State 'stage.json' $line
     Write-Host "[$((Get-Date).ToString('HH:mm:ss'))] $name $status $detail"
 }
 
@@ -302,7 +323,7 @@ Step 'runtimes' $false {
 # windoesnot-guest applies theme.json in each session and keeps it up to date.
 Step 'theme' $false {
     if ($settings.theme) {
-        $settings.theme | ConvertTo-Json -Compress | Set-Content -Encoding UTF8 "$state\theme.json"
+        Write-State 'theme.json' ($settings.theme | ConvertTo-Json -Compress)
         $p = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
         $light = if ($settings.theme.dark) { 0 } else { 1 }
         Set-Value $p 'AppsUseLightTheme' $light
@@ -323,7 +344,7 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 2
 }
 $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-@{
+$readyJson = @{
     state = 'ready'
     edition = $cv.EditionID
     build = "$($cv.CurrentBuild).$($cv.UBR)"
@@ -332,7 +353,15 @@ $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     shared_folder = [bool](Test-Path "$($settings.drive):\Documents")
     guest_agent = (Get-Service QEMU-GA).Status.ToString()
     boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s')
-} | ConvertTo-Json | Set-Content -Encoding UTF8 "$state\ready.json"
+} | ConvertTo-Json
+# the host polls this file: temporary file + move, retried while it has it open
+for ($i = 0; $i -lt 40; $i++) {
+    try {
+        Set-Content -Encoding UTF8 -Path "$state\ready.json.tmp" -Value $readyJson -ErrorAction Stop
+        Move-Item -Force -Path "$state\ready.json.tmp" -Destination "$state\ready.json" -ErrorAction Stop
+        break
+    } catch { Start-Sleep -Milliseconds 250 }
+}
 '@
     Set-Content -Encoding UTF8 -Path "$state\ready.ps1" -Value $ready
     Copy-Item "$here\settings.json" "$state\settings.json" -Force
