@@ -11,7 +11,6 @@ import "./i18n" as UiI
 PanelWindow {
     id: topNotificationBar
     // Wheel volume changes: shell.qml shows the volume popup for them.
-    signal playerVolumeShown(real volume, string name)
     signal systemVolumeScrolled()
     visible: true
     implicitWidth: Math.min(853, screen ? screen.width : 853)  // 1/3 Bildschirmbreite (zentriert via hyprland.conf)
@@ -288,53 +287,15 @@ PanelWindow {
                         }
                         onClicked: toggleSwayncProc.running = true
                         onWheel: function(wheel) {
-                            var delta = wheel.angleDelta.y / 120
-                            var player = topNotificationBar.activePlayer
-
-                            // Smarte Lautstärke: Erst Player, dann System
-                            if (player && player.canControl && player.volumeSupported) {
-                                var currentVol = player.volume
-                                var newVol = currentVol + (delta * 0.05)
-
-                                if (delta > 0) {
-                                    // Scroll UP: Erhöhe
-                                    if (currentVol < 1.0) {
-                                        player.volume = Math.min(1.0, newVol); topNotificationBar.playerVolumeShown(Math.min(1.0, newVol), player.identity || "")
-                                    } else {
-                                        Qt.createQmlObject(
-                                            'import Quickshell.Io; Process { ' +
-                                            'command: ["windoesnot-bounded", "8", "bash", "-c", "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"]; ' +
-                                            'running: true }',
-                                            notifMouseArea
-                                        )
-                                        topNotificationBar.systemVolumeScrolled()
-                                    }
-                                } else {
-                                    // Scroll DOWN: Verringere
-                                    if (currentVol > 0.0) {
-                                        player.volume = Math.max(0.0, newVol); topNotificationBar.playerVolumeShown(Math.max(0.0, newVol), player.identity || "")
-                                    } else {
-                                        Qt.createQmlObject(
-                                            'import Quickshell.Io; Process { ' +
-                                            'command: ["windoesnot-bounded", "8", "bash", "-c", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"]; ' +
-                                            'running: true }',
-                                            notifMouseArea
-                                        )
-                                        topNotificationBar.systemVolumeScrolled()
-                                    }
-                                }
-                            } else {
-                                // Kein Player oder Volume nicht unterstützt -> direkt System-Volume
-                                var changeCmd = delta > 0 ? "5%+" : "5%-"
-                                Qt.createQmlObject(
-                                    'import Quickshell.Io; Process { ' +
-                                    'command: ["windoesnot-bounded", "8", "bash", "-c", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ ' + changeCmd + '"]; ' +
-                                    'running: true }',
-                                    notifMouseArea
-                                )
-                                topNotificationBar.systemVolumeScrolled()
-                            }
-                            wheel.accepted = true
+                            // The whole system volume (the popup shows it)
+                            var changeCmd = wheel.angleDelta.y > 0 ? "5%+" : "5%-"
+                            Qt.createQmlObject(
+                                'import Quickshell.Io; Process { ' +
+                                'command: ["windoesnot-bounded", "8", "bash", "-c", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ ' + changeCmd + '"]; ' +
+                                'running: true }',
+                                topNotificationBar
+                            )
+                            topNotificationBar.systemVolumeScrolled()
                         }
                         z: 100
                     }
@@ -430,57 +391,15 @@ PanelWindow {
                             }
                         }
                         onWheel: function(wheel) {
-                            var delta = wheel.angleDelta.y / 120
-                            var player = topNotificationBar.activePlayer
-
-                            // Smarte Lautstärke: Erst Player, dann System
-                            if (player && player.canControl && player.volumeSupported) {
-                                var currentVol = player.volume
-                                var newVol = currentVol + (delta * 0.05)
-
-                                if (delta > 0) {
-                                    // Scroll UP: Erhöhe
-                                    if (currentVol < 1.0) {
-                                        // Player-Volume noch nicht bei 100%
-                                        player.volume = Math.min(1.0, newVol); topNotificationBar.playerVolumeShown(Math.min(1.0, newVol), player.identity || "")
-                                    } else {
-                                        // Player schon bei 100%, erhöhe System
-                                        Qt.createQmlObject(
-                                            'import Quickshell.Io; Process { ' +
-                                            'command: ["windoesnot-bounded", "8", "bash", "-c", "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"]; ' +
-                                            'running: true }',
-                                            mediaMouseArea
-                                        )
-                                        topNotificationBar.systemVolumeScrolled()
-                                    }
-                                } else {
-                                    // Scroll DOWN: Verringere
-                                    if (currentVol > 0.0) {
-                                        // Player-Volume noch nicht bei 0%
-                                        player.volume = Math.max(0.0, newVol); topNotificationBar.playerVolumeShown(Math.max(0.0, newVol), player.identity || "")
-                                    } else {
-                                        // Player schon bei 0%, verringere System
-                                        Qt.createQmlObject(
-                                            'import Quickshell.Io; Process { ' +
-                                            'command: ["windoesnot-bounded", "8", "bash", "-c", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"]; ' +
-                                            'running: true }',
-                                            mediaMouseArea
-                                        )
-                                        topNotificationBar.systemVolumeScrolled()
-                                    }
-                                }
-                            } else {
-                                // Kein Player oder Volume nicht unterstützt -> direkt System-Volume
-                                var changeCmd = delta > 0 ? "5%+" : "5%-"
-                                Qt.createQmlObject(
-                                    'import Quickshell.Io; Process { ' +
-                                    'command: ["windoesnot-bounded", "8", "bash", "-c", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ ' + changeCmd + '"]; ' +
-                                    'running: true }',
-                                    mediaMouseArea
-                                )
-                                topNotificationBar.systemVolumeScrolled()
-                            }
-                            wheel.accepted = true
+                            // The whole system volume (the popup shows it)
+                            var changeCmd = wheel.angleDelta.y > 0 ? "5%+" : "5%-"
+                            Qt.createQmlObject(
+                                'import Quickshell.Io; Process { ' +
+                                'command: ["windoesnot-bounded", "8", "bash", "-c", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ ' + changeCmd + '"]; ' +
+                                'running: true }',
+                                topNotificationBar
+                            )
+                            topNotificationBar.systemVolumeScrolled()
                         }
                     }
 

@@ -4293,7 +4293,6 @@ TopNotificationBar {
         mediaPlayer.player = topBar.activePlayer
         mediaPlayer.visible = true
     }
-    onPlayerVolumeShown: (volume, name) => { if (!audioWindow.visible) volumeOverlay.showPlayerLevel(volume, name) }
     onSystemVolumeScrolled: { if (!audioWindow.visible) volumeOverlay.showOverlay() }
 }
 
