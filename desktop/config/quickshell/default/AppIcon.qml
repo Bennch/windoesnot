@@ -8,6 +8,8 @@ Image {
 
     property string iconName: ""
     property bool isCustomIcon: false
+    // Programs that run in Windows mode carry a small Windows tile at the corner.
+    property bool windowsApp: false
     property string fallbackIcon: appReplace ? appReplace.fallbackIcon : "img/console.svg"
     property int fallbackAttempt: 0
     property var iconCandidates: []
@@ -117,4 +119,21 @@ Image {
     fillMode: Image.PreserveAspectFit
     layer.enabled: true
     layer.smooth: true
+
+    Rectangle {
+        visible: root.windowsApp
+        width: Math.round(root.width * 0.46); height: width; radius: Math.max(3, width / 4)
+        anchors.right: parent.right; anchors.bottom: parent.bottom
+        // Inside the icon: the layer clips anything past its edges.
+        color: "#0078d4"
+        border.width: 1.5; border.color: Qt.rgba(0, 0, 0, 0.35)
+        Grid {
+            anchors.centerIn: parent
+            columns: 2; spacing: Math.max(1, Math.round(parent.width / 14))
+            Repeater {
+                model: 4
+                Rectangle { width: Math.round(parent.parent.width * 0.26); height: width; color: "#ffffff"; radius: 0.5 }
+            }
+        }
+    }
 }

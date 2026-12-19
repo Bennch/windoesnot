@@ -5465,6 +5465,7 @@ FloatingWindow {
                                                     anchors.centerIn: parent
                                                     iconName: icon
                                                     isCustomIcon: customIcon
+                                                    windowsApp: (cmd || "").indexOf("windoesnot-winmode launch") === 0
                                                     width: 32
                                                     height: 32
                                                 }
@@ -5706,6 +5707,7 @@ FloatingWindow {
                                                     anchors.centerIn: parent
                                                     iconName: icon
                                                     isCustomIcon: customIcon
+                                                    windowsApp: (cmd || "").indexOf("windoesnot-winmode launch") === 0
                                                     width: 32
                                                     height: 32
                                                 }
@@ -5952,6 +5954,7 @@ FloatingWindow {
                                                             anchors.centerIn: parent
                                                             iconName: icon
                                                             isCustomIcon: customIcon
+                                                            windowsApp: (cmd || "").indexOf("windoesnot-winmode launch") === 0
                                                             width: 32; height: 32
                                                         }
                                                     }
