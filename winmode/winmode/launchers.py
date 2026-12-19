@@ -21,7 +21,15 @@ PREFIX = "windows."
 
 # Hidden from Start until someone shows them in Settings: Edge and the Store
 # are what almost nobody wants a second copy of next to their own browser.
-DEFAULT_HIDDEN = ("microsoft-edge", "microsoft-store")
+# Kept out of Start until the person chooses otherwise: Windows' own tools
+# that WinDoesNot does better (Snipping Tool only sees Windows windows) or that
+# make no sense in Windows mode (Xbox without a real GPU, Windows backup, tips).
+# Ids come from the app's name in Windows, so German and English names.
+DEFAULT_HIDDEN = ("microsoft-edge", "microsoft-store",
+                  "snipping-tool", "xbox", "game-bar", "xbox-game-bar",
+                  "feedback-hub", "tips", "tipps", "get-help", "hilfe-anfordern",
+                  "get-started", "erste-schritte", "phone-link", "smartphone-link",
+                  "windows-backup", "windows-sicherung", "quick-assist", "remotehilfe")
 
 
 def hidden_apps(settings):
