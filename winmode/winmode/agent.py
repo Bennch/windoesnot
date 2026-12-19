@@ -298,6 +298,9 @@ class Agent:
         self.preparing = None
         self.device_answer = None
         self.device_waiting = []
+        self.connection_devices = "never"
+        self.connection_app = None
+        self.connection_app_seen = False
         self.waking = False
         self.removing = False
         self.launches = {}
@@ -616,6 +619,8 @@ class Agent:
             rec["info"][name] = value if value is not None else round((now or time.monotonic()) - rec["t0"], 3)
 
     def window_appeared(self, app_id, handle, now, how):
+        if app_id == getattr(self, "connection_app", None):
+            self.connection_app_seen = True
         rec = self.launches.get(app_id)
         if rec and handle not in rec["known"]:
             del self.launches[app_id]
@@ -834,9 +839,9 @@ class Agent:
         self.waking = True
 
         def woke(reply):
-            self.waking = False
-            pending, self.queue = self.queue, []
             if not reply.get("ok"):
+                self.waking = False
+                pending, self.queue = self.queue, []
                 self.record_problem("start", "Windows mode couldn't start.",
                                     details=reply.get("error") or reply.get("message"))
                 for item in pending:
@@ -844,15 +849,17 @@ class Agent:
                 log("wake failed:", reply.get("error"))
                 return
             if self.conn.open:
+                self.waking = False
+                pending, self.queue = self.queue, []
                 for item in pending:
                     self.launch_in_session(*item, wake=reply)
                 return
-            self.queue = pending
             # Where Windows is comes from the service; an agent that started
             # before it could answer asks again first, rather than connect
             # to nowhere.
             def connect():
-                self.ask_devices(lambda: self.credentials(lambda creds: self.open_connection(creds, reply)))
+                self.ask_devices(lambda: self.credentials(lambda creds: self.open_connection(creds, reply)),
+                                 self.queue[0][:4] if self.queue else None)
 
             if self.host.get("guest_address"):
                 connect()
@@ -1016,7 +1023,8 @@ class Agent:
             return
         log("the connection got Windows' hello and no more; connecting again (try", state["tries"], ")")
         # The service checks again that no app is open before signing out.
-        if program and not any(self.app_for(w) for w in self.windows):
+        if (program and not any(self.app_for(w) for w in self.windows)
+                and not self.connection_app_seen):
             self.fresh_session(program, state)
             return
         if program and state["tries"] == 1:
@@ -1066,6 +1074,9 @@ class Agent:
                                      printers=bool(self.options.get("printers")), devices=self.device_setting())
             try:
                 self.conn.start(rdp_args, creds["password"])
+                self.connection_devices = self.device_setting()
+                self.connection_app = app_id
+                self.connection_app_seen = False
                 self.watch_rail(program, state["tries"])
             except OSError as e:
                 log("couldn't connect to Windows again:", e)
@@ -1076,6 +1087,20 @@ class Agent:
                   done=lambda _: self.call("EndIdleSession", done=signed_out, timeout=60))
 
     def launch_in_session(self, path, args, name, app_id, started, done, wake):
+        if self.options.get("devices", "ask") == "ask" and self.needs_devices(path, name, app_id):
+            if self.device_answer is None:
+                self.ask_devices(lambda: self.launch_in_session(path, args, name, app_id, started, done, wake),
+                                 (path, args, name, app_id))
+                return
+            if self.device_answer == "always" and self.connection_devices != "always":
+                if (not any(self.app_for(w) != "" for w in self.windows)
+                        and (self.connection_app in (None, app_id)
+                             or self.connection_app_seen)):
+                    self.conn.stop_now()
+                    self.queue.append((path, args, name, app_id, started, done))
+                    self.wake_then_launch()
+                    return
+                self.notify(t("Camera and microphone will be available the next time Windows mode starts."))
         self.start_timing(app_id, started, {"from": wake.get("from"), "wake_seconds": wake.get("seconds"), "via": "session"})
 
         # A connection that has only just opened is still signing in, and the
@@ -1304,12 +1329,29 @@ class Agent:
             return devices
         return self.device_answer or "never"
 
-    def ask_devices(self, then):
-        """With camera and microphone on "ask", the first connection of a
-        session asks first (windoesnot-windows-program --ask-devices). The
-        answer holds until the agent restarts, or for good when the person
-        ticks "remember"; then the connection goes ahead."""
-        if self.options.get("devices", "ask") != "ask" or self.device_answer:
+    def needs_devices(self, path, name, app_id):
+        """Recognise calling and recording apps by Start ID, executable or name."""
+        entry = getattr(self, "registry", {}).get(app_id, {})
+        candidates = {str(app_id).lower(), str(name).lower(), str(entry.get("name", "")).lower(),
+                      launchers.exe_stem(path), launchers.exe_stem(entry.get("target", ""))}
+        known = ("teams", "msteams", "zoom", "zoomus", "skype", "webex", "discord", "slack",
+                 "whatsapp", "signal", "obs", "obs64", "obs32", "audacity", "windowscamera",
+                 "microsoft.windowscamera", "camera", "soundrecorder", "voicerecorder",
+                 "microsoft.windows.soundrecorder", "microsoft teams", "obs studio", "windows camera",
+                 "voice recorder", "sound recorder", "signal desktop", "skype for business", "lync",
+                 "kamera", "windows-kamera", "sprachrekorder")
+        if any(value == key or value.startswith(key + ".") or value.startswith(key + "-")
+               for value in candidates for key in known):
+            return True
+        # A compatibility entry can override the built-in list for new apps.
+        info = {"file": os.path.basename(path.replace("\\", "/")), "product": name}
+        match = compat.lookup(info, compat.load_db())
+        return bool(match and match.get("devices"))
+
+    def ask_devices(self, then, program=None):
+        """Ask only for a program that needs camera or microphone."""
+        if (self.options.get("devices", "ask") != "ask" or self.device_answer
+                or not program or not self.needs_devices(program[0], program[2], program[3])):
             then()
             return
         if not getattr(self, "device_waiting", None):
@@ -1461,6 +1503,10 @@ class Agent:
             for item in pending:
                 item[5]("Windows mode couldn't sign in to Windows. Restart the PC, then try again.")
             return
+        if self.conn.running:
+            for item in pending:
+                self.launch_in_session(*item, wake=wake)
+            return
         path, args, name, app_id, started, done = pending[0]
         info = {"from": wake.get("from"), "wake_seconds": wake.get("seconds"), "via": "new connection"}
         if isinstance(wake.get("stages"), dict):
@@ -1473,6 +1519,9 @@ class Agent:
                                  printers=bool(self.options.get("printers")), devices=self.device_setting())
         try:
             self.conn.start(rdp_args, creds["password"])
+            self.connection_devices = self.device_setting()
+            self.connection_app = app_id
+            self.connection_app_seen = False
         except OSError as e:
             self.record_problem("app", "That Windows app didn't open.", name, str(e))
             done(f"Windows mode couldn't open {name}. ({e.strerror})")

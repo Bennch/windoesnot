@@ -29,7 +29,8 @@
    "alternative": {
     "storeId": "com.discordapp.Discord",
     "text": "Discord has a WinDoesNot version in the Store, so it doesn't need Windows app support."
-   }
+   },
+   "devices": true
   },
   {
    "id": "steam",
@@ -62,7 +63,8 @@
    "alternative": {
     "storeId": "us.zoom.Zoom",
     "text": "Zoom has a WinDoesNot version in the Store, so it doesn't need Windows app support."
-   }
+   },
+   "devices": true
   },
   {
    "id": "slack",
@@ -78,7 +80,8 @@
    "alternative": {
     "storeId": "com.slack.Slack",
     "text": "Slack has a WinDoesNot version in the Store, so it doesn't need Windows app support."
-   }
+   },
+   "devices": true
   },
   {
    "id": "microsoft-teams",
@@ -96,7 +99,8 @@
    "alternative": {
     "webApp": "https://teams.microsoft.com",
     "text": "Teams works best as a WinDoesNot app, with calls and sharing your whole screen."
-   }
+   },
+   "devices": true
   },
   {
    "id": "microsoft-office",
@@ -319,7 +323,8 @@
    "alternative": {
     "storeId": "org.audacityteam.Audacity",
     "text": "Audacity has a WinDoesNot version in the Store, so it doesn't need Windows app support."
-   }
+   },
+   "devices": true
   },
   {
    "id": "obs-studio",
@@ -335,7 +340,8 @@
    "alternative": {
     "storeId": "com.obsproject.Studio",
     "text": "OBS Studio has a WinDoesNot version in the Store, so it doesn't need Windows app support."
-   }
+   },
+   "devices": true
   },
   {
    "id": "handbrake",
@@ -378,7 +384,8 @@
    "alternative": {
     "storeId": "org.signal.Signal",
     "text": "Signal has a WinDoesNot version in the Store, so it doesn't need Windows app support."
-   }
+   },
+   "devices": true
   },
   {
    "id": "whatsapp",
@@ -393,7 +400,8 @@
    "alternative": {
     "webApp": "https://web.whatsapp.com",
     "text": "WhatsApp works in its own window from web.whatsapp.com, with calls."
-   }
+   },
+   "devices": true
   },
   {
    "id": "dropbox",

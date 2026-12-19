@@ -50,6 +50,7 @@ def lang():
 
 
 DE = {
+    "Camera and microphone will be available the next time Windows mode starts.": "Kamera und Mikrofon sind ab dem nächsten Start des Windows-Modus verfügbar.",
     "Windows mode": "Windows-Modus",
     "Windows desktop": "Windows-Desktop",
     "Activate Windows": "Windows aktivieren",

@@ -640,10 +640,116 @@ class Reliability(unittest.TestCase):
         a = agent.Agent.__new__(agent.Agent)
         a.queue, a.waking, a.launches, a.windows, a.loading = [], False, {}, [], {}
         a.removing, a.preparing = False, None
+        a.options, a.registry = {"devices": "ask"}, {}
         a.calls = []
         a.call_json = lambda method, args=None, signature=None, done=None, timeout=600: a.calls.append((method, done))
         a.app_window_stage = lambda app_id, stage: None
         return a
+
+    def test_editor_waits_for_credentials_and_opens_only_one_connection(self):
+        from winmode import agent
+        a = self.bare_agent()
+        a.host = {"guest_address": "127.0.0.1", "computer_name": "PC"}
+        a.conn = Client()
+        a.conn.open = False
+        a.connection_devices, a.connection_app = "never", None
+        a.refreshed = True
+        a.drive_folder = lambda: None
+        a.start_timing = lambda *args: None
+        a.mark = lambda *args: None
+        a.watch_rail = lambda *args: None
+        a.launch_in_session = lambda *args, **kwargs: None
+        credentials = []
+        a.credentials = credentials.append
+        done = []
+        a.queue.append((r"C:\Windows\notepad.exe", [], "Editor", "notepad", 0, done.append))
+        a.wake_then_launch()
+        self.assertEqual(len(a.calls), 1)
+        a.calls[0][1]({"ok": True, "from": "running"})
+        self.assertEqual(len(credentials), 1)  # No camera question for Editor.
+        self.assertTrue(a.waking)
+        a.queue.append((r"C:\Windows\calc.exe", [], "Calculator", "calculator", 0, done.append))
+        a.wake_then_launch()
+        self.assertEqual(len(a.calls), 1)  # No second Wake while sign-in is pending.
+        credentials[0]({"account": "user", "password": "secret"})
+        self.assertEqual(len(a.conn.started), 1)
+        self.assertNotIn("/microphone:sys:pulse", a.conn.started[0])
+        self.assertEqual(a.connection_app, "notepad")
+        self.assertEqual(done, [""])
+
+    def test_device_app_recognition_and_open_window_stays_open(self):
+        a = self.bare_agent()
+        a.connection_devices, a.connection_app = "never", None
+        a.device_answer = "always"
+        a.conn = Client(running=True)
+        a.conn.open = True
+        a.windows = [{"hwnd": 1, "image": r"C:\Windows\notepad.exe"}]
+        a.app_for = lambda w: "notepad"
+        a.start_timing = lambda *args: None
+        notices = []
+        a.notify = notices.append
+        a.registry = {}
+        self.assertFalse(a.needs_devices(r"C:\Windows\notepad.exe", "Editor", "notepad"))
+        for path, name, app_id in ((r"C:\Program Files\Zoom\Zoom.exe", "Zoom", "zoom"),
+                                   (r"C:\Windows\Camera.exe", "Camera", "camera"),
+                                   (r"C:\Program Files\OBS\obs64.exe", "OBS Studio", "obs")):
+            self.assertTrue(a.needs_devices(path, name, app_id))
+        a.launch_in_session(r"C:\Program Files\Zoom\Zoom.exe", [], "Zoom", "zoom", 0,
+                            lambda _: None, {"from": "running"})
+        self.assertEqual(a.conn.stopped, 0)
+        self.assertEqual(len(notices), 1)
+
+    def test_device_question_is_deferred_until_a_calling_app(self):
+        from winmode import agent
+        a = self.bare_agent()
+        a.device_answer, a.device_waiting = None, []
+        events = []
+        child = type("Child", (), {"pid": 42, "stdout": io.BytesIO(b"always")})()
+        watches = []
+        with mock.patch.object(agent.subprocess, "Popen", return_value=child) as started, \
+             mock.patch.object(agent.GLib, "child_watch_add", lambda *args: watches.append(args)), \
+             mock.patch.object(agent.GLib, "spawn_close_pid"):
+            a.ask_devices(lambda: events.append("editor"),
+                          (r"C:\Windows\notepad.exe", [], "Editor", "notepad"))
+            self.assertEqual(events, ["editor"])
+            started.assert_not_called()
+            a.ask_devices(lambda: events.append("zoom"),
+                          (r"C:\Program Files\Zoom\Zoom.exe", [], "Zoom", "zoom"))
+            self.assertEqual(events, ["editor"])
+            self.assertEqual(started.call_count, 1)
+            watches[0][2](42, 0, child.stdout)
+        self.assertEqual(events, ["editor", "zoom"])
+        self.assertEqual(a.device_setting(), "always")
+
+    def test_allowed_devices_reconnect_only_without_other_windows(self):
+        a = self.bare_agent()
+        a.device_answer = "always"
+        a.connection_devices, a.connection_app, a.connection_app_seen = "never", None, False
+        a.conn = Client(running=True)
+        a.windows = []
+        wakes = []
+        a.wake_then_launch = lambda: wakes.append(True)
+        a.launch_in_session(r"C:\Program Files\Zoom\Zoom.exe", [], "Zoom", "zoom", 0,
+                            lambda _: None, {"from": "running"})
+        self.assertEqual(a.conn.stopped, 1)
+        self.assertEqual(len(a.queue), 1)
+        self.assertEqual(wakes, [True])
+
+    def test_recovery_does_not_sign_out_after_editor_window_was_seen(self):
+        from winmode import agent
+        a = self.bare_agent()
+        a.connection_app, a.connection_app_seen = "notepad", False
+        a.launches = {"notepad": {"known": set(), "info": {}, "t0": 0}}
+        a.record_launch = lambda *args: None
+        a.window_appeared("notepad", 1, 1, "window on screen")
+        a.app_for = lambda _: None
+        a.fresh_session = lambda *args: self.fail("Editor session was signed out")
+        timers = []
+        with mock.patch.object(agent.GLib, "timeout_add", lambda delay, fn: timers.append(fn)):
+            a.recover_rail((r"C:\Windows\notepad.exe", [], "Editor", "notepad"),
+                           {"tries": 1, "hello": 0})
+        self.assertTrue(a.connection_app_seen)
+        self.assertEqual(len(timers), 1)
 
     def test_a_launch_waiting_for_a_session_that_ended_reconnects(self):
         # The last app closed just as this one opened: Windows signed the
