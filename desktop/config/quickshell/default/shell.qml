@@ -5010,8 +5010,8 @@ FloatingWindow {
                         // Nav-Items
                         Repeater {
                             model: ListModel {
-                                ListElement { sectionId: "allApps";      label: "Alle Apps";      icon: "img/Win11-dark/actions/symbolic/view-app-grid-symbolic.svg" }
-                                ListElement { sectionId: "personalized"; label: "Personalisiert"; icon: "img/Win11-dark/actions/symbolic/ephy-starred-symbolic.svg" }
+                                ListElement { sectionId: "allApps";      icon: "img/Win11-dark/actions/symbolic/view-app-grid-symbolic.svg" }
+                                ListElement { sectionId: "personalized"; icon: "img/Win11-dark/actions/symbolic/ephy-starred-symbolic.svg" }
                             }
                             delegate: Rectangle {
                                 id: sideNavRect
@@ -5074,12 +5074,12 @@ FloatingWindow {
                         // Ordner-Links
                         Repeater {
                             model: ListModel {
-                                ListElement { label: "Desktop";   icon: "img/Win11-dark/places/symbolic/user-desktop-symbolic.svg";      xdgKey: "DESKTOP" }
-                                ListElement { label: "Dokumente"; icon: "img/Win11-dark/places/symbolic/folder-documents-symbolic.svg";  xdgKey: "DOCUMENTS" }
-                                ListElement { label: "Downloads"; icon: "img/Win11-dark/places/symbolic/folder-download-symbolic.svg";   xdgKey: "DOWNLOAD" }
-                                ListElement { label: "Bilder";    icon: "img/Win11-dark/places/symbolic/folder-pictures-symbolic.svg";   xdgKey: "PICTURES" }
-                                ListElement { label: "Musik";     icon: "img/Win11-dark/places/symbolic/folder-music-symbolic.svg";      xdgKey: "MUSIC" }
-                                ListElement { label: "Videos";    icon: "img/Win11-dark/places/symbolic/folder-videos-symbolic.svg";     xdgKey: "VIDEOS" }
+                                ListElement { icon: "img/Win11-dark/places/symbolic/user-desktop-symbolic.svg";      xdgKey: "DESKTOP" }
+                                ListElement { icon: "img/Win11-dark/places/symbolic/folder-documents-symbolic.svg";  xdgKey: "DOCUMENTS" }
+                                ListElement { icon: "img/Win11-dark/places/symbolic/folder-download-symbolic.svg";   xdgKey: "DOWNLOAD" }
+                                ListElement { icon: "img/Win11-dark/places/symbolic/folder-pictures-symbolic.svg";   xdgKey: "PICTURES" }
+                                ListElement { icon: "img/Win11-dark/places/symbolic/folder-music-symbolic.svg";      xdgKey: "MUSIC" }
+                                ListElement { icon: "img/Win11-dark/places/symbolic/folder-videos-symbolic.svg";     xdgKey: "VIDEOS" }
                             }
                             delegate: Rectangle {
                                 width: parent.width

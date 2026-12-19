@@ -1,4 +1,9 @@
 var strings = {
+    "media.player": "Media player",
+    "media.noTitle": "No title",
+    "alignment.searching": "Searching…",
+    "ollama.saveRestart": "Save and restart",
+    "ollama.notDetected": "Not detected",
     "terminal.sessionStopped": "Terminal session is not running.",
     "ollama.modelLocation": "Model location",
     "background.imageFilter": "Images",

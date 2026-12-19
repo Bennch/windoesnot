@@ -419,7 +419,7 @@ FloatingWindow {
                 }
 
                 Text {
-                    text: mediaPlayerWindow.player?.identity || "Media Player"
+                    text: mediaPlayerWindow.player?.identity || Lang.get("media.player", mediaPlayerWindow.uiLanguage)
                     color: "#ffffff"
                     font.pixelSize: UiI.UiScale.px(16)
                     font.bold: true
@@ -477,7 +477,7 @@ FloatingWindow {
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
-                        text: mediaPlayerWindow.player?.trackTitle || "Kein Titel"
+                        text: mediaPlayerWindow.player?.trackTitle || Lang.get("media.noTitle", mediaPlayerWindow.uiLanguage)
                         color: "#ffffff"
                         font.pixelSize: UiI.UiScale.px(18)
                         font.bold: true

@@ -511,7 +511,7 @@ Item {
                 limit: usageLimitRequestLimit,
                 reset: usageLimitRequestResetAt,
                 remainingRatio: usageLimitRequestRemaining / usageLimitRequestLimit,
-                label: "Requests"
+                label: Lang.get("agent.requests", uiLanguage)
             })
         if (usageLimitTokenLimit > 0)
             metrics.push({
@@ -520,7 +520,7 @@ Item {
                 limit: usageLimitTokenLimit,
                 reset: usageLimitTokenResetAt,
                 remainingRatio: usageLimitTokenRemaining / usageLimitTokenLimit,
-                label: "Tokens"
+                label: Lang.get("agent.tokens", uiLanguage)
             })
         if (usageLimitInputTokenLimit > 0)
             metrics.push({
@@ -529,7 +529,7 @@ Item {
                 limit: usageLimitInputTokenLimit,
                 reset: usageLimitInputTokenResetAt,
                 remainingRatio: usageLimitInputTokenRemaining / usageLimitInputTokenLimit,
-                label: "Input"
+                label: Lang.get("agent.input", uiLanguage)
             })
         if (usageLimitOutputTokenLimit > 0)
             metrics.push({
@@ -538,7 +538,7 @@ Item {
                 limit: usageLimitOutputTokenLimit,
                 reset: usageLimitOutputTokenResetAt,
                 remainingRatio: usageLimitOutputTokenRemaining / usageLimitOutputTokenLimit,
-                label: "Output"
+                label: Lang.get("agent.output", uiLanguage)
             })
         if (metrics.length === 0) return null
         metrics.sort(function(a, b) { return a.remainingRatio - b.remainingRatio })

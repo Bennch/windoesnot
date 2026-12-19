@@ -972,7 +972,7 @@ Item {
 
                         Text {
                             anchors.centerIn: parent
-                            text: Lang.get("ollama.btnSave") + " & Restart"
+                            text: Lang.get("ollama.saveRestart")
                             font.pixelSize: UiI.UiScale.px(11)
                             color: ollamaPanel.accentColor
                         }
@@ -1054,7 +1054,7 @@ Item {
                         Text {
                             property string url: ollamaPanel.currentSource === "docker"
                                 ? ollamaPanel.dockerUrl : ollamaPanel.nativeUrl
-                            text: url !== "" ? url : "nicht erkannt"
+                            text: url !== "" ? url : Lang.get("ollama.notDetected")
                             font.pixelSize: UiI.UiScale.px(11)
                             color: ollamaPanel.darkMode ? "#555" : "#6e6e6e"
                         }

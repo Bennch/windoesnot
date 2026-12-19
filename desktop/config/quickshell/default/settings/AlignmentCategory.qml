@@ -109,7 +109,7 @@ Column {
         }
         geocodeRunning = true
         geocodeStatus.color = settingsMenu.darkMode ? "#888" : "#666"
-        geocodeStatus.text = "Suche läuft…"
+        geocodeStatus.text = Lang.get("alignment.searching", _lang)
         suggestionsModel.clear()
         geocodeConfirmProc.command = ["bash", "-c",
             "curl -s --max-time 8 -H 'User-Agent: QuickshellDesktop/1.0' 'https://nominatim.openstreetmap.org/search?q=" + encodeURIComponent(city) + "&format=json&limit=1&addressdetails=1'"

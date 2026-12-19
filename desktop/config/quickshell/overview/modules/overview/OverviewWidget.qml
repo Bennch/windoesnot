@@ -667,7 +667,7 @@ Item {
             WorkspaceStrip {
                 overview: root
                 visible: root.showNamedWorkspaces && root.visibleNamedWorkspaces.length > 0
-                title: "Named Workspaces"
+                title: WinDoesNotTheme.german ? "Benannte Arbeitsflächen" : "Named Workspaces"
                 workspaces: root.visibleNamedWorkspaces
                 columns: Config.options.overview.columns
                 activeWorkspace: root.activeWorkspaceHasNumber ? "" : `name:${root.monitor?.activeWorkspace?.name ?? ""}`
@@ -683,7 +683,7 @@ Item {
             WorkspaceStrip {
                 overview: root
                 visible: root.showSpecialWorkspaces
-                title: "Special Workspaces"
+                title: WinDoesNotTheme.german ? "Besondere Arbeitsflächen" : "Special Workspaces"
                 workspaces: root.visibleSpecialWorkspaces.map(name => `special:${name}`)
                 columns: root.specialWorkspaceColumns
                 showCreateTile: true

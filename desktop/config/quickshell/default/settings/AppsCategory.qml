@@ -887,7 +887,7 @@ Column {
             function updateFilteredApps() {
                 if (!settingsMenu || !settingsMenu.desktopAppsModel) {
                     overrideListView.model = []
-                    appCountText.text = "0 Apps"
+                    appCountText.text = "0 " + Lang.get("apps.appsCount", _lang)
                     return
                 }
 

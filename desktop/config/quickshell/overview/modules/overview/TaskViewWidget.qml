@@ -50,7 +50,7 @@ Item {
                     Rectangle { width: 208; height: 117; radius: 9; color: "#e727282e"; border.width: modelData === root.workspaceId ? 2 : 1; border.color: modelData === root.workspaceId ? WinDoesNotTheme.accentColor : "#443f4148"
                         Text { anchors.centerIn: parent; text: modelData; font.pixelSize: 32; color: "#667f828a" }
                         MouseArea { anchors.fill: parent; onClicked: HyprlandData.dispatch(`workspace ${modelData}`) } }
-                    Text { width: 208; horizontalAlignment: Text.AlignHCenter; text: "Desktop " + modelData; color: "#eeeeee"; font.pixelSize: 13 }
+                    Text { width: 208; horizontalAlignment: Text.AlignHCenter; text: (WinDoesNotTheme.german ? "Arbeitsfläche " : "Desktop ") + modelData; color: "#eeeeee"; font.pixelSize: 13 }
                 }
             }
             Column { spacing: 7
