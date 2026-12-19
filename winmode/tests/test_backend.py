@@ -43,6 +43,21 @@ class Contract(unittest.TestCase):
         self.assertEqual(out["devices"], "ask")
         self.assertIsNone(out["error"])
 
+    def test_status_while_setting_up_shows_current_step(self):
+        # The agent sends the stages as a list (setup.py snapshot); a dict-only reader crashed status during setup.
+        def answer(which, method):
+            if which == "agent":
+                return {"state": "setup", "stage": "tune", "percent": 96, "stages": [
+                    {"id": "media", "detail": "Your own copy", "state": "done", "percent": 100},
+                    {"id": "tune", "detail": "Installing runtimes", "state": "active", "percent": 40}]}
+            return {"state": "Off", "setup": {"stage": "tune", "stages": [
+                {"id": "tune", "detail": "Installing runtimes", "state": "active", "percent": 40}]}}
+        with mock.patch.object(backend, "_json", side_effect=answer):
+            out = self.run_backend("status")
+        self.assertEqual(out["state"], "setting_up")
+        self.assertEqual(out["setup"]["phase"], "tune")
+        self.assertEqual(out["setup"]["detail"], "Installing runtimes")
+
     def test_setup_needs_explicit_terms_and_supported_version(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(backend.BackendError, "licence_terms_required"):

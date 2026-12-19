@@ -83,8 +83,18 @@ def status(enabled, host_facts):
             "setup": {"phase": setup.get("stage") or user.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0,
                       "problem": i18n.localize((user.get("problem") or {}).get("text") or ""), "paused": bool(user.get("paused")),
                       # The step Windows is on right now (tune: runtimes, theme ...), when known.
-                      "detail": i18n.localize((((setup.get("stages") or {}).get(setup.get("stage") or user.get("stage") or "")) or {}).get("detail") or "")}
+                      "detail": i18n.localize(_stage_detail(setup.get("stages"), setup.get("stage") or user.get("stage") or ""))}
             if state == "setting_up" else None, "error": error, **facts}
+
+
+def _stage_detail(stages, stage):
+    """The detail line of the current setup stage; the agent sends stages as a list of {id, detail, ...}."""
+    if isinstance(stages, dict):
+        stages = [dict(v, id=k) for k, v in stages.items() if isinstance(v, dict)]
+    for item in stages if isinstance(stages, list) else []:
+        if isinstance(item, dict) and item.get("id") == stage:
+            return item.get("detail") or ""
+    return ""
 
 
 def apps():
