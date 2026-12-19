@@ -288,6 +288,12 @@ class OtherEditions(unittest.TestCase):
         with self.assertRaises(isocheck.Unusable):
             isocheck.edition_image(images[:1], "11l")
 
-    def test_ltsc_setup_drops_the_product_key(self):
-        text = (Path(__file__).resolve().parents[1] / "winmode" / "setup.py").read_text()
-        self.assertIn('re.sub(r"\\s*<ProductKey>.*?</ProductKey>", "", f.read(), flags=re.S)', text)
+    def test_ltsc_setup_drops_the_product_key_and_names_the_image(self):
+        import xml.dom.minidom
+        from winmode import setup
+        template = (Path(__file__).resolve().parents[1] / "data" / "templates" / "autounattend.xml.in").read_text()
+        text = setup.unattend_without_key(template, 2)
+        self.assertNotIn("<ProductKey>", text)
+        self.assertIn("<Key>/IMAGE/INDEX</Key><Value>2</Value>", text)
+        self.assertLess(text.index("<InstallFrom>"), text.index("<InstallTo>"))
+        xml.dom.minidom.parseString(text.replace("@", "x"))

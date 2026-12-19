@@ -423,6 +423,14 @@ def xml_escape(s):
             .replace('"', "&quot;").replace("'", "&apos;"))
 
 
+def unattend_without_key(text, index):
+    """The answer file for a version installed without a product key: no
+    <ProductKey>, and the setup image named by its index in install.wim."""
+    text = re.sub(r"\s*<ProductKey>.*?</ProductKey>", "", text, flags=re.S)
+    install_from = ("\n          <InstallFrom><MetaData wcm:action=\"add\"><Key>/IMAGE/INDEX</Key>"
+                    f"<Value>{int(index)}</Value></MetaData></InstallFrom>")
+    return text.replace("<OSImage>", "<OSImage>" + install_from, 1)
+
 def render(name, values):
     with open(os.path.join(TEMPLATES, name), encoding="utf-8") as f:
         text = f.read()
@@ -1511,10 +1519,12 @@ class Setup:
                 "LANG": lang, "INPUT_LOCALE": keyboard, "TIMEZONE": xml_escape(tz), "COMPUTER_NAME": computer,
                 "ACCOUNT": self.cfg["account"], "PASSWORD": xml_escape(pw), "PRODUCT_KEY": key, "FULL_NAME": "WinDoesNot"}))
         if self.version() == "11l":
-            # One edition, evaluation: without <ProductKey> setup installs it without asking.
+            # Evaluation without a key: the image holds Enterprise LTSC and
+            # Enterprise N LTSC, and with no key Setup asks which one (seen
+            # in the test VM), so the edition isocheck chose is named by index.
             path = os.path.join(work, "autounattend.xml")
             with open(path, encoding="utf-8") as f:
-                text = re.sub(r"\s*<ProductKey>.*?</ProductKey>", "", f.read(), flags=re.S)
+                text = unattend_without_key(f.read(), isocheck.check(WINDOWS_ISO, "11l")["index"])
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         guest = os.path.join(config.DATA, "guest")
