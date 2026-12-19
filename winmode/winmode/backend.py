@@ -145,6 +145,10 @@ def run(argv, versions, enabled, host_facts):
         return result
     if command == "status" and not args:
         return status(enabled, host_facts)
+    if command == "problems" and not args:
+        return {"problems": _json("agent", "Problems")}
+    if command == "problems-clear" and not args:
+        return _result("agent", "ClearProblems")
     if command == "versions" and not args:
         return {"demo": False, "versions": [dict(v, available=v["id"] in SETUP_VERSIONS) for v in versions]}
     if command == "apps" and not args:

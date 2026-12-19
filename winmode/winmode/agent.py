@@ -24,12 +24,14 @@ import uuid
 
 from gi.repository import Gio, GLib
 
-from . import compat, config, dbusutil, documents, install, launchers, msdl, paths, rdp, theme
+from . import compat, config, dbusutil, documents, install, launchers, msdl, paths, problems, rdp, theme
 
 XML = """
 <node>
   <interface name="org.windoesnot.WindowsMode1">
     <method name="Status"><arg type="s" direction="out"/></method>
+    <method name="Problems"><arg type="s" direction="out"/></method>
+    <method name="ClearProblems"><arg type="s" direction="out"/></method>
     <method name="Launch">
       <arg name="app" type="s" direction="in"/>
       <arg name="files" type="as" direction="in"/>
@@ -301,6 +303,7 @@ class Agent:
         self.last_launch = None
         self.last_app = None
         self.refreshed = False
+        self.last_setup_problem = None
         # Installers handed over by RunInstaller, by program name: once their
         # windows have all closed, Windows' Start menu is read again so the
         # new app gets its Start entry.
@@ -353,6 +356,8 @@ class Agent:
         self.ended_launches = []
         self.export = dbusutil.Exported(session, config.OBJECT_PATH, XML, config.AGENT_INTERFACE, {
             "Status": (self.m_status, "s", False),
+            "Problems": (self.m_problems, "s", False),
+            "ClearProblems": (self.m_clear_problems, "s", False),
             "Launch": (self.m_launch, "s", False),
             "LaunchProgram": (self.m_launch_program, "s", False),
             "RunInstaller": (self.m_run_installer, "s", False),
@@ -524,6 +529,13 @@ class Agent:
                         log("installer cleanup:", e)
                 was = (self.host.get("setup") or {}).get("running")
                 self.host = st
+                problem = (st.get("setup") or {}).get("problem")
+                fingerprint = json.dumps(problem, sort_keys=True) if problem else None
+                if fingerprint and fingerprint != self.last_setup_problem:
+                    title = problem.get("text") if isinstance(problem, dict) else str(problem)
+                    detail = problem.get("detail", "") if isinstance(problem, dict) else ""
+                    self.record_problem("setup", title or "Windows setup had a problem.", details=detail)
+                self.last_setup_problem = fingerprint
                 if was and not (st.get("setup") or {}).get("running") and st.get("state") != "NotInstalled":
                     self.setup_finished()
                 if isinstance(st.get("windows"), list):
@@ -693,12 +705,27 @@ class Agent:
 
     def connection_changed(self, is_open):
         log("connection", "open" if is_open else "closed")
+        if not is_open and any(self.app_for(w) for w in self.windows):
+            def disconnected():
+                if (not self.conn.running and self.host.get("state") == "Running"
+                        and any(self.app_for(w) for w in self.windows)):
+                    self.record_problem("connection", "Windows mode lost its connection to Windows.",
+                                        details="Remote Desktop connection closed without reconnecting")
+                return False
+            GLib.timeout_add_seconds(10, disconnected)
         self.call("ConnectionChanged", (is_open,), "(b)")
         self.changed()
 
     def auth_failed(self):
         log("Windows refused the stored password; a new one is set next time")
+        self.record_problem("connection", "Windows mode couldn't sign in to Windows.", details="AUTH_FAILED")
         dbusutil.in_thread(self.keyring.forget, self.host.get("account", "windoesnot"))
+
+    def record_problem(self, kind, title, app="", details=""):
+        try:
+            problems.add(kind, title, app, details)
+        except OSError as exc:
+            log("couldn't save Windows mode problem:", exc)
 
     def shared_folders(self):
         """The person's own choice from Settings, else setup's defaults."""
@@ -809,6 +836,8 @@ class Agent:
             self.waking = False
             pending, self.queue = self.queue, []
             if not reply.get("ok"):
+                self.record_problem("start", "Windows mode couldn't start.",
+                                    details=reply.get("error") or reply.get("message"))
                 for item in pending:
                     item[5](reply.get("message") or "Windows mode couldn't start. Try again, or restart the PC.")
                 log("wake failed:", reply.get("error"))
@@ -981,6 +1010,8 @@ class Agent:
         state["tries"] += 1
         if state["tries"] > RAIL_TRIES:
             log("the connection to Windows still shows no windows after", state["tries"] - 1, "new tries")
+            self.record_problem("connection", "Windows mode lost its connection to Windows.",
+                                details=f"No windows after {state['tries'] - 1} reconnection attempts")
             return
         log("the connection got Windows' hello and no more; connecting again (try", state["tries"], ")")
         # The service checks again that no app is open before signing out.
@@ -1008,6 +1039,7 @@ class Agent:
                     self.watch_rail(None, state["tries"])
                 except OSError as e:
                     log("couldn't connect to Windows again:", e)
+                    self.record_problem("connection", "Windows mode couldn't reconnect to Windows.", details=str(e))
             self.ask_devices(lambda: self.credentials(go))
             return False
         GLib.timeout_add(RAIL_AGAIN_MS, again)
@@ -1036,6 +1068,7 @@ class Agent:
                 self.watch_rail(program, state["tries"])
             except OSError as e:
                 log("couldn't connect to Windows again:", e)
+                self.record_problem("connection", "Windows mode couldn't reconnect to Windows.", details=str(e))
 
         # The service signs nothing out while it counts a connection open.
         self.call("ConnectionChanged", (False,), "(b)",
@@ -1073,6 +1106,7 @@ class Agent:
                     GLib.timeout_add(100, lambda: (attempt(), False)[1])
                 else:
                     log("launch failed:", reply)
+                    self.record_problem("app", "That Windows app didn't open.", name, json.dumps(reply))
                     done("That Windows app didn't open. Try again.")
             self.call_json("Launch", (path, args, ""), "(sass)", got, timeout=110)
         attempt()
@@ -1421,6 +1455,8 @@ class Agent:
         if not pending:
             return
         if not creds.get("password"):
+            self.record_problem("connection", "Windows mode couldn't sign in to Windows.",
+                                details="No stored sign-in password")
             for item in pending:
                 item[5]("Windows mode couldn't sign in to Windows. Restart the PC, then try again.")
             return
@@ -1437,6 +1473,7 @@ class Agent:
         try:
             self.conn.start(rdp_args, creds["password"])
         except OSError as e:
+            self.record_problem("app", "That Windows app didn't open.", name, str(e))
             done(f"Windows mode couldn't open {name}. ({e.strerror})")
             return
         self.watch_rail((path, args, name, app_id))
@@ -1508,6 +1545,13 @@ class Agent:
 
     def m_status(self, sender):
         return json.dumps(self.status())
+
+    def m_problems(self, sender):
+        return json.dumps(problems.read())
+
+    def m_clear_problems(self, sender):
+        problems.clear()
+        return ""
 
     def m_launch(self, sender, app_id, files, defer):
         app = self.registry.get(app_id)

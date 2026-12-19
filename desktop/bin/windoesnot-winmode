@@ -9,6 +9,7 @@ Commands (all print one JSON object, exit code 0 on success):
   status                       state + settings + running summary
   versions                     selectable Windows versions
   apps                         Windows programs for the start menu / Settings list
+  problems | problems-clear    recent failures / clear their history
   setup <version-id>           start (demo: simulate) the installation
   start | pause | save | shutdown | cancel-setup
   launch <app-id> [file ...]   open a Windows program, optionally with shared files
@@ -148,6 +149,14 @@ def main(argv):
     data = load()
     if cmd == 'status':
         out = status()
+    elif cmd == 'problems' and not args:
+        out = {'problems': [
+            {'time': '2026-12-19T10:00:00+00:00', 'kind': 'app', 'title': "That Windows app didn't open.",
+             'app': 'Paint', 'details': 'Launch failed: timeout'},
+            {'time': '2026-12-18T16:30:00+00:00', 'kind': 'connection',
+             'title': "Windows mode couldn't sign in to Windows.", 'app': '', 'details': 'AUTH_FAILED'}]}
+    elif cmd == 'problems-clear' and not args:
+        out = {'ok': True}
     elif cmd == 'versions':
         out = {'demo': True, 'versions': VERSIONS}
     elif cmd == 'catalog':
