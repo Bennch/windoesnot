@@ -85,11 +85,19 @@ def status(enabled, host_facts):
 
 
 def apps():
-    hidden = launchers.hidden_apps(_settings())
+    settings = _settings()
+    hidden = launchers.hidden_apps(settings)
+    pinned = settings.get("pinned_apps", [])
+    pinned = pinned if isinstance(pinned, list) else []
+    history = config.read_json(os.path.join(config.user_data_dir(), "history.json"), {})
+    history = history if isinstance(history, dict) else {}
     registry = launchers.load_registry()
     return {"demo": False, "apps": [
         {"id": app_id, "name": app.get("name", app_id), "exe": app.get("target", ""),
-         "wm_class": launchers.wm_class(dict(app, id=app_id)), "visible": app_id not in hidden}
+         "wm_class": launchers.wm_class(dict(app, id=app_id)), "visible": app_id not in hidden,
+         "icon": str(icon) if (icon := Path(config.icons_dir()) / (launchers.PREFIX + app_id + ".png")).is_file() else "",
+         "launches": count if isinstance((count := history.get(app_id)), int) and not isinstance(count, bool) and count >= 0 else 0,
+         "pinned": app_id in pinned, "pin_order": pinned.index(app_id) if app_id in pinned else -1}
         for app_id, app in sorted(registry.items())]}
 
 
@@ -268,6 +276,22 @@ def run(argv, versions, enabled, host_facts):
         settings["hidden_apps"] = sorted(hidden)
         _save_settings(settings)
         launchers.set_visibility(app_id, value == "on")
+        return {"ok": True}
+    if command == "app-pinned" and len(args) == 2:
+        app_id, value = args
+        registry = launchers.load_registry()
+        if app_id not in registry or value not in ("on", "off"):
+            raise BackendError("bad_app_or_value")
+        settings = _settings()
+        pinned = settings.get("pinned_apps", [])
+        pinned = pinned if isinstance(pinned, list) else []
+        pinned = [item for item in pinned if item in registry]
+        if value == "on" and app_id not in pinned:
+            pinned.append(app_id)
+        elif value == "off":
+            pinned = [item for item in pinned if item != app_id]
+        settings["pinned_apps"] = pinned
+        _save_settings(settings)
         return {"ok": True}
     if command == "uninstall-app" and len(args) == 1:
         if args[0] not in launchers.load_registry():

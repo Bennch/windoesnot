@@ -148,6 +148,37 @@ class Contract(unittest.TestCase):
             self.assertIn("NoDisplay=true", open(path).read())
             self.assertFalse(self.run_backend("apps")["apps"][0]["visible"])
 
+    def test_apps_include_icon_launches_and_pin_order(self):
+        registry = {"word": {"name": "Word"}, "paint": {"name": "Paint"}, "calc": {"name": "Calculator"}}
+        with tempfile.TemporaryDirectory() as temp, \
+             mock.patch.object(launchers, "load_registry", return_value=registry), \
+             mock.patch.object(backend.config, "icons_dir", return_value=temp), \
+             mock.patch.object(backend.config, "user_data_dir", return_value=temp), \
+             mock.patch.object(backend, "_settings", return_value={"hidden_apps": ["calc"], "pinned_apps": ["paint", "word"]}):
+            (Path(temp) / "windows.word.png").write_bytes(b"png")
+            (Path(temp) / "history.json").write_text(json.dumps({"word": 3, "paint": 8, "calc": "bad"}))
+            rows = {app["id"]: app for app in self.run_backend("apps")["apps"]}
+        self.assertEqual(rows["word"]["icon"], str(Path(temp) / "windows.word.png"))
+        self.assertEqual(rows["paint"]["icon"], "")
+        self.assertEqual([rows[app]["pin_order"] for app in ("paint", "word", "calc")], [0, 1, -1])
+        self.assertEqual([rows[app]["pinned"] for app in ("paint", "word", "calc")], [True, True, False])
+        self.assertEqual([rows[app]["launches"] for app in ("paint", "word", "calc")], [8, 3, 0])
+        self.assertFalse(rows["calc"]["visible"])
+
+    def test_app_pinned_persists_order_and_validates_registry(self):
+        with tempfile.TemporaryDirectory() as temp, \
+             mock.patch.object(backend.config, "user_data_dir", return_value=temp), \
+             mock.patch.object(launchers, "load_registry", return_value={"word": {}, "paint": {}}):
+            self.run_backend("app-pinned", "word", "on")
+            self.run_backend("app-pinned", "paint", "on")
+            self.run_backend("app-pinned", "word", "on")
+            self.assertEqual(backend._settings()["pinned_apps"], ["word", "paint"])
+            self.run_backend("app-pinned", "paint", "off")
+            self.assertEqual(backend._settings()["pinned_apps"], ["word"])
+            for app_id, value in (("missing", "on"), ("word", "maybe")):
+                with self.assertRaisesRegex(backend.BackendError, "bad_app_or_value"):
+                    self.run_backend("app-pinned", app_id, value)
+
     def test_rdp_loading_window_text_stays_one_argument(self):
         out = rdp.loading_arguments("windows.app\n/printer", "App\r\n/drive:all,/", "icon")
         self.assertEqual(out[:2], ["--app-id", "windows.app /printer"])

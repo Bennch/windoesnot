@@ -21,6 +21,21 @@ Item {
 
     property var st: ({ state: "not_setup" })
     property var apps: []
+    property bool showAllApps: false
+    property var menuApp: null
+    property real menuX: 0
+    property real menuY: 0
+    readonly property var visibleApps: {
+        var result = apps.filter(function(a) { return a.visible })
+        result.sort(function(a, b) {
+            if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+            if (a.pinned && b.pinned) return a.pin_order - b.pin_order
+            if (a.launches !== b.launches) return b.launches - a.launches
+            return a.name.localeCompare(b.name, uiLanguage)
+        })
+        return result
+    }
+    readonly property var shownApps: showAllApps ? visibleApps : visibleApps.slice(0, 6)
     readonly property string state: st.state || "not_setup"
     readonly property bool ready: state !== "not_setup" && state !== "setting_up"
     readonly property bool docsShared: {
@@ -48,7 +63,7 @@ Item {
     function refresh() { if (!statusProc.running) statusProc.running = true }
     function run(args) { actProc.command = ["windoesnot-winmode"].concat(args); actProc.running = true }
 
-    onWindowVisibleChanged: if (windowVisible) { refresh(); appsProc.running = true }
+    onWindowVisibleChanged: if (windowVisible) { refresh(); appsProc.running = true } else { menuApp = null; showAllApps = false }
     Component.onCompleted: { refresh(); appsProc.running = true }
     onReadyChanged: appsProc.running = true
 
@@ -64,7 +79,7 @@ Item {
         command: ["windoesnot-winmode", "apps"]
         stdout: StdioCollector { id: appsOut }
         onExited: {
-            try { panel.apps = (JSON.parse(appsOut.text).apps || []).filter(function(a) { return a.visible }) } catch (e) {}
+            try { panel.apps = JSON.parse(appsOut.text).apps || [] } catch (e) {}
         }
     }
     Process { id: actProc; onExited: { panel.refresh(); appsProc.running = true } }
@@ -181,10 +196,10 @@ Item {
                 anchors.fill: parent
                 spacing: 8
                 Text { text: panel.tr("panel.programs"); font.pixelSize: UiI.UiScale.px(13); font.bold: true; color: panel.subColor }
-                Text { visible: panel.apps.length === 0; width: parent.width; wrapMode: Text.WordWrap; text: panel.tr("panel.noApps"); font.pixelSize: UiI.UiScale.px(12); color: panel.subColor }
+                Text { visible: panel.visibleApps.length === 0; width: parent.width; wrapMode: Text.WordWrap; text: panel.tr("panel.noApps"); font.pixelSize: UiI.UiScale.px(12); color: panel.subColor }
                 Flickable {
-                    visible: panel.apps.length > 0
-                    width: parent.width; height: parent.height - 26
+                    visible: panel.visibleApps.length > 0
+                    width: parent.width; height: parent.height - 26 - (allAppsLink.visible ? 28 : 0)
                     contentWidth: width; contentHeight: grid.height
                     clip: true; boundsBehavior: Flickable.StopAtBounds
                     Grid {
@@ -192,8 +207,9 @@ Item {
                         columns: 3; spacing: 8
                         readonly property real cell: (parent.width - spacing * (columns - 1)) / columns
                         Repeater {
-                            model: panel.apps
+                            model: panel.shownApps
                             delegate: Rectangle {
+                                id: tile
                                 required property var modelData
                                 width: grid.cell; height: 82; radius: 10
                                 color: tileMouse.containsMouse ? panel.tileHover : panel.tileColor
@@ -202,14 +218,58 @@ Item {
                                     anchors.centerIn: parent; width: parent.width - 12; spacing: 6
                                     Rectangle {
                                         anchors.horizontalCenter: parent.horizontalCenter; width: 36; height: 36; radius: 9
+                                        clip: true
                                         color: Qt.rgba(panel.accentColor.r, panel.accentColor.g, panel.accentColor.b, 0.2)
-                                        Text { anchors.centerIn: parent; text: modelData.name.charAt(0).toUpperCase(); font.pixelSize: UiI.UiScale.px(17); font.bold: true; color: panel.accentColor }
+                                        Image { id: appIcon; anchors.fill: parent; source: modelData.icon ? "file://" + modelData.icon : ""; fillMode: Image.PreserveAspectFit; sourceSize.width: 72; sourceSize.height: 72 }
+                                        Text { visible: appIcon.status !== Image.Ready; anchors.centerIn: parent; text: modelData.name.charAt(0).toUpperCase(); font.pixelSize: UiI.UiScale.px(17); font.bold: true; color: panel.accentColor }
                                     }
                                     Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: modelData.name; font.pixelSize: UiI.UiScale.px(11); color: panel.textColor }
                                 }
+                                Text { visible: modelData.pinned; anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 5; text: "📌"; font.pixelSize: UiI.UiScale.px(11); color: panel.accentColor }
                                 MouseArea {
-                                    id: tileMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { panel.run(["launch", modelData.id]); panel.closeRequested() }
+                                    id: tileMouse; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.RightButton) {
+                                            var point = tile.mapToItem(body, 0, 0)
+                                            panel.menuX = Math.min(point.x, body.width - 150)
+                                            panel.menuY = Math.min(point.y + tile.height, body.height - 78)
+                                            panel.menuApp = modelData
+                                        } else { panel.menuApp = null; panel.run(["launch", modelData.id]); panel.closeRequested() }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    id: allAppsLink
+                    visible: panel.visibleApps.length > 6
+                    text: panel.tr(panel.showAllApps ? "panel.fewerApps" : "panel.allApps")
+                    font.pixelSize: UiI.UiScale.px(12); color: panel.accentColor
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { panel.showAllApps = !panel.showAllApps; panel.menuApp = null } }
+                }
+            }
+            Rectangle {
+                visible: panel.menuApp !== null && panel.ready
+                x: panel.menuX; y: panel.menuY; z: 10
+                width: 150; height: 76; radius: 9
+                color: panel.darkMode ? "#383838" : "#ffffff"
+                border.color: panel.darkMode ? "#555555" : "#bcbcbc"
+                Column {
+                    anchors.fill: parent; anchors.margins: 4
+                    Repeater {
+                        model: [panel.menuApp && panel.menuApp.pinned ? panel.tr("panel.unpin") : panel.tr("panel.pin"), panel.tr("panel.hide")]
+                        delegate: Rectangle {
+                            required property string modelData
+                            required property int index
+                            width: 142; height: 34; radius: 6
+                            color: menuMouse.containsMouse ? panel.tileHover : "transparent"
+                            Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 8; text: modelData; font.pixelSize: UiI.UiScale.px(12); color: panel.textColor }
+                            MouseArea {
+                                id: menuMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (panel.menuApp) panel.run(index === 0 ? ["app-pinned", panel.menuApp.id, panel.menuApp.pinned ? "off" : "on"] : ["app-visible", panel.menuApp.id, "off"])
+                                    panel.menuApp = null
                                 }
                             }
                         }
