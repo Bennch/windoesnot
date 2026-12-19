@@ -131,7 +131,7 @@ class Smoke:
 
     def close(self, window):
         address = str(window["address"])
-        self.session("/usr/bin/hyprctl", "dispatch", "closewindow", f"address:{address}")
+        self.session("/usr/bin/windoesnot-hyprctl", "dispatch", "closewindow", f"address:{address}")
         if self.dry_run:
             self.clients()
             return {"address": address}
