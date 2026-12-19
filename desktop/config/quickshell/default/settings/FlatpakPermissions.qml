@@ -11,6 +11,9 @@ Column {
     property var settingsMenu: null
     property string language: settingsMenu ? settingsMenu.uiLanguage : "de"
     property var appList: []
+    property string appQuery: ""
+    readonly property var shownApps: appQuery === "" ? appList : appList.filter(function (a) {
+        return (a.name + " " + a.id).toLowerCase().indexOf(appQuery.toLowerCase()) >= 0 })
     property string appId: ""
     property var permissions: ({})
     property string infoText: ""
@@ -62,11 +65,35 @@ Column {
     Text { visible: page.ready && !page.failed && page.appList.length === 0; text: page.tr("empty"); color: page.mutedColor }
     Text { visible: page.failed; text: page.tr("error"); color: "#cc4444" }
     Tools.SystemToolsButton { visible: page.failed; settingsMenu: page.settingsMenu; text: page.tr("retry"); onClicked: page.appId ? page.load(page.appId) : page.start(["windoesnot-bounded", "15", "flatpak", "list", "--app", "--columns=application,name"], "list") }
-    Tools.SystemToolsChoice {
-        settingsMenu: page.settingsMenu
-        width: Math.min(parent.width, 400); visible: page.appList.length > 0; enabled: page.ready
-        model: page.appList.map(function(app) { return app.name })
-        onActivated: function(index) { page.load(page.appList[index].id) }
+    Row {
+        visible: page.appList.length > 0
+        width: parent.width; spacing: 10
+        // Search: filters the list; Enter opens the first match.
+        Rectangle {
+            width: Math.min(260, (parent.width - 10) / 2); height: 34; radius: 8; color: "transparent"; border.width: 1
+            border.color: appSearch.activeFocus ? settingsMenu.accentColor : page.lineColor
+            anchors.verticalCenter: parent.verticalCenter
+            TextInput {
+                id: appSearch
+                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                verticalAlignment: TextInput.AlignVCenter; clip: true; selectByMouse: true
+                font.pixelSize: UiI.UiScale.px(13); color: page.textColor; selectionColor: settingsMenu.accentColor
+                onTextChanged: page.appQuery = text.trim()
+                Keys.onEscapePressed: text = ""
+                onAccepted: if (page.shownApps.length > 0) page.load(page.shownApps[0].id)
+                Text {
+                    visible: parent.text.length === 0; anchors.verticalCenter: parent.verticalCenter
+                    text: page.tr("search"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor
+                }
+            }
+        }
+        Tools.SystemToolsChoice {
+            settingsMenu: page.settingsMenu
+            width: Math.min(400, parent.width - Math.min(260, (parent.width - 10) / 2) - 10); enabled: page.ready && page.shownApps.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            model: page.shownApps.length > 0 ? page.shownApps.map(function(app) { return app.name }) : [page.tr("noMatch")]
+            onActivated: function(index) { if (page.shownApps[index]) page.load(page.shownApps[index].id) }
+        }
     }
 
     // Reusable table card: rows separated by thin lines

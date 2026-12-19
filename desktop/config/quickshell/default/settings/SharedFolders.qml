@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs as Dialogs
 import Quickshell.Io
 import "." as Tools
 import "../i18n/Lang.js" as Lang
@@ -33,6 +34,20 @@ Column {
     }
     Process { id: removeProc; onExited: page.refresh() }
     function stop(name) { removeProc.command = ["windoesnot-share", "remove", name]; removeProc.running = true }
+    // Pick a folder, then the share dialog (shell.qml, IPC windoesnot-share) opens for it.
+    Process { id: openShareProc; onExited: page.refresh() }
+    function pickFolder() { if (page.settingsMenu) page.settingsMenu.fileDialogOpen = true; folderPick.open() }
+    Dialogs.FolderDialog {
+        id: folderPick
+        title: page.tr("folders.choose")
+        onAccepted: {
+            if (page.settingsMenu) page.settingsMenu.fileDialogOpen = false
+            var path = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+            openShareProc.command = ["qs", "-c", "default", "ipc", "call", "windoesnot-share", "open", path]
+            openShareProc.running = true
+        }
+        onRejected: if (page.settingsMenu) page.settingsMenu.fileDialogOpen = false
+    }
 
     Text { visible: page.available; text: page.tr("folders.title"); font.pixelSize: UiI.UiScale.px(18); font.bold: true; color: page.textColor }
     Rectangle {
@@ -41,10 +56,22 @@ Column {
         Column {
             id: rows; x: 1; y: 1; width: parent.width - 2
             Column {
+                id: emptyState
                 visible: page.shares.length === 0
                 x: 20; width: parent.width - 40; topPadding: 28; bottomPadding: 28; spacing: 12
+                opacity: emptyArea.containsMouse ? 1 : 0.92
                 Image { anchors.horizontalCenter: parent.horizontalCenter; width: 48; height: 48; source: Qt.resolvedUrl("../img/folder.svg"); sourceSize.width: 96; sourceSize.height: 96; fillMode: Image.PreserveAspectFit; opacity: 0.8 }
                 Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: page.tr("folders.empty"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor }
+                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: page.tr("folders.add"); font.pixelSize: UiI.UiScale.px(13); font.bold: true
+                       color: page.settingsMenu ? page.settingsMenu.accentColor : "#fe6f2d" }
+            }
+            // The whole empty card is the button: click to share a folder.
+            MouseArea {
+                id: emptyArea
+                visible: page.shares.length === 0
+                width: parent.width; height: emptyState.height; y: emptyState.y
+                hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                onClicked: page.pickFolder()
             }
             Repeater {
                 model: page.shares
@@ -66,6 +93,15 @@ Column {
                             settingsMenu: page.settingsMenu; text: page.tr("folders.stop"); onClicked: page.stop(modelData.name)
                         }
                     }
+                }
+            }
+            Item {
+                visible: page.shares.length > 0
+                width: parent.width; height: visible ? 56 : 0
+                Rectangle { width: parent.width; height: 1; color: page.lineColor }
+                Tools.SystemToolsButton {
+                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                    settingsMenu: page.settingsMenu; primary: true; text: page.tr("folders.add"); onClicked: page.pickFolder()
                 }
             }
         }
