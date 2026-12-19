@@ -2044,6 +2044,8 @@ var strings = {
     "winmode.apps.internet": "Internet",
     "winmode.apps.search": "Search programs …",
     "winmode.apps.noMatch": "No program found.",
+    "winmode.problems.space": "Windows mode needs %1 free and this PC has %2. Setup carries on as soon as there is enough space.",
+    "winmode.problems.offline": "Waiting for the internet. Setup carries on by itself as soon as you're back online.",
     "winmode.problems.title": "Recent problems",
     "winmode.problems.none": "No problems lately.",
     "winmode.problems.copy": "Copy",

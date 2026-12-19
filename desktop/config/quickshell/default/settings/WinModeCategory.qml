@@ -109,7 +109,15 @@ Column {
         "That Windows app didn't open.": "problems.t.app",
         "Windows setup had a problem.": "problems.t.setup"
     })
-    function problemTitle(p) { var k = problemTitles[p.title]; return k ? tr(k) : p.title }
+    // Setup texts with numbers in them (space) and the offline wait.
+    function problemText(t) {
+        if (!t) return ""
+        var m = /needs (.+?) free and this PC has (.+?)\./.exec(t)
+        if (m) return tr("problems.space").replace("%1", m[1].replace(".", _lang === "de" ? "," : ".")).replace("%2", m[2].replace(".", _lang === "de" ? "," : "."))
+        if (t.indexOf("Waiting for the internet") === 0) return tr("problems.offline")
+        return t
+    }
+    function problemTitle(p) { var k = problemTitles[p.title]; return k ? tr(k) : problemText(p.title) }
     function problemTime(p) {
         var d = new Date(p.time)
         return isNaN(d.getTime()) ? "" : d.toLocaleString(Qt.locale(_lang === "de" ? "de_DE" : "en_GB"), Locale.ShortFormat)
@@ -169,7 +177,9 @@ Column {
             Rectangle {
                 id: badge
                 x: 20; y: 20; width: 56; height: 56; radius: 14
-                color: Qt.rgba(page.stateColor(page.state).r, page.stateColor(page.state).g, page.stateColor(page.state).b, 0.18)
+                // Neutral grey tile (Benni: grey, not a brown state tint); the dot shows the state.
+                color: page.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.07)
+                border.width: 1; border.color: page.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
                 Image {
                     anchors.centerIn: parent; width: 30; height: 30; sourceSize.width: 60; sourceSize.height: 60
                     source: Qt.resolvedUrl("../img/windows-mode-symbolic.svg"); fillMode: Image.PreserveAspectFit
@@ -204,7 +214,7 @@ Column {
                     Text {
                         visible: !!(page.st.setup && page.st.setup.problem)
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: page.st.setup && page.st.setup.problem ? page.st.setup.problem : ""
+                        text: page.st.setup && page.st.setup.problem ? page.problemText(page.st.setup.problem) : ""
                         font.pixelSize: UiI.UiScale.px(12); font.bold: true; color: "#e5484d"
                     }
                 }

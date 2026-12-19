@@ -2044,6 +2044,8 @@ var strings = {
     "winmode.apps.internet": "Internet",
     "winmode.apps.search": "Programm suchen …",
     "winmode.apps.noMatch": "Kein Programm gefunden.",
+    "winmode.problems.space": "Für den Windows-Modus werden %1 freier Speicher gebraucht, dieser PC hat %2. Die Einrichtung geht weiter, sobald genug Platz frei ist.",
+    "winmode.problems.offline": "Warte auf Internet. Die Einrichtung geht von selbst weiter, sobald du wieder online bist.",
     "winmode.problems.title": "Letzte Probleme",
     "winmode.problems.none": "Zuletzt gab es keine Probleme.",
     "winmode.problems.copy": "Kopieren",
