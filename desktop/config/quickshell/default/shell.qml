@@ -629,6 +629,12 @@ PanelWindow {
                             var execNameNorm = normalize(execName)
 
                             var matched = false
+                            // Substring checks use only the last part of a dotted class: in
+                            // "me.windoesnot.controller" the whole class contains "does" (win-does-not),
+                            // which put every WinDoesNot app under the pinned Does button.
+                            var classKey = clientClass.includes(".") ? clientClass.split(".").pop() : clientClass
+                            var initialKey = clientInitialClass.includes(".") ? clientInitialClass.split(".").pop() : clientInitialClass
+                            var longEnough = function(a) { return a.length >= 3 }
 
                             // Match strategies (in order of preference):
                             // 1. Exact class match
@@ -636,17 +642,17 @@ PanelWindow {
                                 matched = true
                             }
                             // 2. Class contains app name or vice versa
-                            else if (clientClass.includes(appName) || appName.includes(clientClass)) {
+                            else if ((longEnough(appName) && classKey.includes(appName)) || (longEnough(classKey) && appName.includes(classKey))) {
                                 matched = true
                             }
                             // 3. Class contains executable name or vice versa
-                            else if (execName && (clientClass.includes(execName) || execName.includes(clientClass))) {
+                            else if (execName && ((longEnough(execName) && classKey.includes(execName)) || (longEnough(classKey) && execName.includes(classKey)))) {
                                 matched = true
                             }
                             // 4. Initial class match
-                            else if (clientInitialClass && (clientInitialClass.includes(appName) ||
-                                     appName.includes(clientInitialClass) ||
-                                     (execName && clientInitialClass.includes(execName)))) {
+                            else if (initialKey && ((longEnough(appName) && initialKey.includes(appName)) ||
+                                     (longEnough(initialKey) && appName.includes(initialKey)) ||
+                                     (execName && longEnough(execName) && initialKey.includes(execName)))) {
                                 matched = true
                             }
                             // 5. Check if class parts match (e.g., "org.gnome.Nautilus" contains "nautilus")
