@@ -25,6 +25,9 @@ Column {
     property var versions: []
     property var apps: []
     property var perms: ({})
+    property string appQuery: ""
+    readonly property var shownApps: appQuery === "" ? apps : apps.filter(function (a) {
+        return (a.name + " " + a.exe).toLowerCase().indexOf(appQuery.toLowerCase()) >= 0 })
     property string chosen: ""
     property bool confirmRemove: false
     property bool termsOk: false
@@ -290,13 +293,40 @@ Column {
                     x: 20; width: parent.width - 40; topPadding: 24; bottomPadding: 24
                     Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: page.tr("apps.empty"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor }
                 }
+                Item {
+                    visible: page.apps.length > 4
+                    width: parent.width; height: visible ? 56 : 0
+                    Rectangle {
+                        x: 16; width: parent.width - 32; height: 34; anchors.verticalCenter: parent.verticalCenter; radius: 8
+                        color: "transparent"; border.width: 1
+                        border.color: appSearch.activeFocus ? page.accent : page.lineColor
+                        TextInput {
+                            id: appSearch
+                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                            verticalAlignment: TextInput.AlignVCenter; clip: true; selectByMouse: true
+                            font.pixelSize: UiI.UiScale.px(13); color: page.textColor; selectionColor: page.accent
+                            onTextChanged: page.appQuery = text.trim()
+                            Keys.onEscapePressed: text = ""
+                            Text {
+                                visible: parent.text.length === 0; anchors.verticalCenter: parent.verticalCenter
+                                text: page.tr("apps.search"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor
+                            }
+                        }
+                    }
+                }
+                Text {
+                    visible: page.apps.length > 0 && page.shownApps.length === 0
+                    x: 20; width: parent.width - 40; height: visible ? 48 : 0; verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                    text: page.tr("apps.noMatch"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor
+                }
                 Repeater {
-                    model: page.apps
+                    model: page.shownApps
                     delegate: Column {
                         required property var modelData
                         required property int index
                         width: parent.width
-                        Divider { visible: index > 0 }
+                        Divider { visible: index > 0 || page.apps.length > 4 }
                         Item {
                             width: parent.width; height: 58
                             Rectangle {

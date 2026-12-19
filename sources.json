@@ -20,7 +20,7 @@
   "windoesnot-store": {
     "url": "https://github.com/Bennch/windoesnot-store",
     "path": "store",
-    "commit": "aa89ccdb421ae3dd37afa58f94a79da31010a69b"
+    "commit": "f6a2b5cfeb91622cc8ca29c2bf8722da142cddc0"
   },
   "windoesnot-device-manager": {
     "url": "https://github.com/Bennch/windoesnot-device-manager",

@@ -19,7 +19,11 @@
         "Store: Seite „Für Windows“ mit kuratierten Windows-Programmen (Office 2016 bis 2024 und 365, Creative Cloud, SketchUp, StarMoney …), echte Symbole, in der Suche zu finden und vor dem Einrichten ausgegraut sichtbar; Office wahlweise über das Deployment Tool oder das Installationsabbild.",
         "Store: Im Sofort-Modus verschwindet der Warteschlangen-Knopf; ein Hinweis bietet an, die Warteschlange abzuschalten.",
         "Taskleiste: Drucker-Symbol, solange ein Druckauftrag wartet, mit Warteschlange pro Drucker und Abbrechen.",
-        "Einstellungen: Die Lizenzbestätigung für den Windows-Modus steht direkt über „Einrichten“."
+        "Einstellungen: Die Lizenzbestätigung für den Windows-Modus steht direkt über „Einrichten“.",
+        "Windows-Modus: Neben Windows 11 Pro gibt es Windows 11 Tiny und Tiny Core (schlanker, ohne Extras), Windows 10 Pro und Windows 11 Enterprise LTSC als Testversion (ca. 90 Tage, ohne Schlüssel).",
+        "Windows-Modus: „Immer laufen lassen“ hält Windows auch ohne offenes Programm am Laufen. Internet lässt sich pro Windows-Programm abschalten, die Programmliste in den Einstellungen hat eine Suche.",
+        "Windows-Modus: Kamera und Mikrofon für Windows-Apps, mit der Wahl Fragen, Erlauben oder Nie.",
+        "Installer: Der Windows-Modus lässt sich bei den Windows-Programmen ankreuzen. Er wird nach der ersten Anmeldung eingerichtet, danach kommen die gewählten Windows-Programme dazu."
       ],
       "en": [
         "Adaptive glass: panels open at the opacity they measured last and fade slowly; a dead band ignores measuring noise, all panels share one backdrop value, Lite Mode switches without a fade. Switch in Settings > Appearance.",
@@ -35,7 +39,11 @@
         "Store: a \"For Windows\" page with curated Windows programs (Office 2016 to 2024 and 365, Creative Cloud, SketchUp, StarMoney …), real icons, found by search and shown greyed out before setup; Office from the Deployment Tool or the installation image.",
         "Store: in immediate mode the queue button disappears; a hint offers to switch the queue off.",
         "Taskbar: a printer icon while a print job waits, with the queue per printer and cancel.",
-        "Settings: the licence confirmation for Windows mode sits right above Set up."
+        "Settings: the licence confirmation for Windows mode sits right above Set up.",
+        "Windows mode: besides Windows 11 Pro there are Windows 11 Tiny and Tiny Core (leaner, without extras), Windows 10 Pro and a Windows 11 Enterprise LTSC evaluation (about 90 days, no key).",
+        "Windows mode: \"Keep running\" keeps Windows running with no program open. Internet can be turned off per Windows program, and the program list in Settings has a search.",
+        "Windows mode: camera and microphone for Windows apps, with the choice Ask, Allow or Never.",
+        "Installer: Windows mode can be ticked among the Windows programs. It is set up after the first sign-in, then the chosen Windows programs are added."
       ]
     },
     {

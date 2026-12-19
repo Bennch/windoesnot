@@ -2034,6 +2034,8 @@ var strings = {
     "winmode.apps.empty": "Noch keine Programme. Installiere eins mit einer .exe- oder .msi-Datei.",
     "winmode.apps.inStart": "Im Startmenü",
     "winmode.apps.internet": "Internet",
+    "winmode.apps.search": "Programm suchen …",
+    "winmode.apps.noMatch": "Kein Programm gefunden.",
     "winmode.apps.open": "Öffnen",
     "winmode.apps.install": "Programm von diesem Rechner installieren",
     "winmode.apps.installDesc": "Wähle eine .exe- oder .msi-Datei. Sie wird in Windows geöffnet. Du kannst sie auch im Dateimanager per Doppelklick starten.",
