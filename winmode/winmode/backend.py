@@ -79,6 +79,7 @@ def status(enabled, host_facts):
             "folders": _folders(opts.get("folders") or []), "network": "internet", "autosave": host.get("when_idle") not in ("keep", "run"), "keepRunning": host.get("when_idle") == "run",
             "notepad_session": host.get("notepad_session") == "restore",
             "lean": True, "open_windows": user.get("windows") or 0,
+            "memory_pending": bool(host.get("memory_pending")),
             "setup": {"phase": setup.get("stage") or user.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0,
                       "problem": i18n.localize((user.get("problem") or {}).get("text") or ""), "paused": bool(user.get("paused")),
                       # The step Windows is on right now (tune: runtimes, theme ...), when known.

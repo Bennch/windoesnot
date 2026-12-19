@@ -293,5 +293,11 @@ if __name__ == '__main__':
                 print(json.dumps({'id': sys.argv[2], 'state': 'running', 'phase': 'uninstall' if sys.argv[1] == 'uninstall-catalog' else 'install'}), flush=True)
             print(json.dumps(backend.run(sys.argv[1:], VERSIONS, enabled, host_facts)))
         except (backend.BackendError, ValueError) as exc:
-            print(json.dumps({'ok': False, 'error': str(exc)}))
+            try:
+                from winmode import i18n
+                message = i18n.localize(str(exc))
+            except Exception:
+                message = str(exc)
+            # 'message' in the desktop language for Settings, 'error' unchanged for scripts.
+            print(json.dumps({'ok': False, 'error': str(exc), 'message': message}))
             sys.exit(1)

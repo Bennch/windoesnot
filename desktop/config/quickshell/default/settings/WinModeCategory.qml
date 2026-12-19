@@ -81,7 +81,9 @@ Column {
         return page.mutedColor
     }
     function runSetup() { actProc.command = ["env", "WINDOESNOT_WINMODE_TERMS_ACCEPTED=1"].concat(ownIso !== "" ? ["WINDOESNOT_WINMODE_ISO=" + ownIso] : []).concat(["windoesnot-winmode", "setup", chosen]); actProc.running = true }
-    function run(args) { actProc.command = ["windoesnot-winmode"].concat(args); actProc.running = true }
+    function run(args) { page.actError = ""; actProc.command = ["windoesnot-winmode"].concat(args); actProc.running = true }
+    // The service's answer when a change did not go through (e.g. more memory than this PC can spare).
+    property string actError: ""
     function refresh() { if (!statusProc.running) statusProc.running = true }
 
     Component.onCompleted: { refresh(); versionsProc.running = true; appsProc.running = true; problemsProc.running = true }
@@ -149,7 +151,14 @@ Column {
         var d = new Date(p.time)
         return isNaN(d.getTime()) ? "" : d.toLocaleString(Qt.locale(_lang === "de" ? "de_DE" : "en_GB"), Locale.ShortFormat)
     }
-    Process { id: actProc; onExited: { page.refresh(); appsProc.running = true; problemsProc.running = true } }
+    Process { id: actProc
+              stdout: StdioCollector { id: actOut }
+              onExited: (code) => {
+                  var msg = ""
+                  try { var r = JSON.parse(actOut.text || "{}"); if (r.ok === false || r.error) msg = r.message || r.error || "" } catch (e) {}
+                  if (!msg && code !== 0) msg = page.tr("resources.failed")
+                  page.actError = msg
+                  page.refresh(); appsProc.running = true; problemsProc.running = true } }
     Process { id: pickFolderProc; command: ["windoesnot-windows-program", "--winmode-pick-folder"]; onExited: page.refresh() }
     // An outside file chooser: keep Settings open while it has the focus.
     Process { id: pickProc; command: ["windoesnot-windows-program", "--winmode-pick"]
@@ -473,14 +482,14 @@ Column {
                 width: parent.width
                 // Changes only apply to a shut-down Windows: say so instead of greyed buttons that do nothing.
                 Item {
-                    visible: page.state !== "stopped"
+                    visible: page.state !== "stopped" && page.state !== "not_setup"
                     width: parent.width; height: visible ? lockRow.height + 24 : 0
                     Rectangle { anchors.fill: parent; anchors.margins: 1; radius: 7; color: Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.10) }
                     Row {
                         id: lockRow
                         x: 16; y: 12; width: parent.width - 32; spacing: 12
                         Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width - (lockBtn.visible ? lockBtn.width + 12 : 0)
-                               text: page.tr(page.state === "setting_up" ? "resources.lockedSetup" : "resources.locked")
+                               text: page.tr(page.state === "setting_up" ? "resources.lockedSetup" : (page.st.memory_pending ? "resources.pending" : "resources.nextStart"))
                                wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor }
                         Tools.SystemToolsButton { id: lockBtn; anchors.verticalCenter: parent.verticalCenter; settingsMenu: page.settingsMenu
                             visible: page.ready && page.state !== "setting_up"; text: page.tr("btn.shutdown"); onClicked: page.run(["shutdown"]) }
@@ -501,7 +510,7 @@ Column {
                         Tools.SegmentedTabs {
                             width: parent.width
                             settingsMenu: page.settingsMenu
-                            enabled: page.state === "stopped"
+                            enabled: page.ready
                             opacity: enabled ? 1 : 0.55
                             model: [0, 1, 2].map(function (i) { return page.tr("resources." + ["economy", "balanced", "power"][i]) + " · " + perfRow.steps[i] + " GB" })
                             currentIndex: perfRow.steps.indexOf(page.st.ram_gb || 4)
@@ -515,19 +524,20 @@ Column {
                     desc: page.tr("resources.hostRam").replace("%1", page.st.host_ram_gb || 0)
                     Row {
                         spacing: 8
-                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "−"; enabled: page.state === "stopped" && (page.st.ram_gb || 4) > 2; onClicked: page.run(["set", "ram_gb", String((page.st.ram_gb || 4) - 1)]) }
-                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "+"; enabled: page.state === "stopped" && (page.st.ram_gb || 4) < Math.floor((page.st.host_ram_gb || 8) / 2); onClicked: page.run(["set", "ram_gb", String((page.st.ram_gb || 4) + 1)]) }
+                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "−"; enabled: page.ready && (page.st.ram_gb || 4) > 4; onClicked: page.run(["set", "ram_gb", String((page.st.ram_gb || 4) - 1)]) }
+                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "+"; enabled: page.ready && (page.st.ram_gb || 4) < Math.floor((page.st.host_ram_gb || 8) * 0.75); onClicked: page.run(["set", "ram_gb", String((page.st.ram_gb || 4) + 1)]) }
                     }
                 }
                 Divider {}
+                Text {
+                    visible: page.actError !== ""
+                    x: 16; width: parent.width - 32; height: visible ? implicitHeight + 12 : 0; wrapMode: Text.WordWrap
+                    text: page.actError; font.pixelSize: UiI.UiScale.px(12); font.bold: true; color: "#e5484d"
+                }
                 Row2 {
-                    title: page.tr("resources.cpus") + ": " + (page.st.cpus || 2)
-                    desc: page.tr("resources.stoppedOnly")
-                    Row {
-                        spacing: 8
-                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "−"; enabled: page.state === "stopped" && (page.st.cpus || 2) > 1; onClicked: page.run(["set", "cpus", String((page.st.cpus || 2) - 1)]) }
-                        Tools.SystemToolsButton { settingsMenu: page.settingsMenu; text: "+"; enabled: page.state === "stopped" && (page.st.cpus || 2) < Math.floor((page.st.host_cpus || 4) / 2); onClicked: page.run(["set", "cpus", String((page.st.cpus || 2) + 1)]) }
-                    }
+                    // Windows gets every processor thread, up to 8, at each cold start (system.match_cpus).
+                    title: page.tr("resources.cpus") + ": " + Math.max(2, Math.min(8, page.st.host_cpus || 4))
+                    desc: page.tr("resources.cpusAuto")
                 }
                 Divider {}
                 Row2 {

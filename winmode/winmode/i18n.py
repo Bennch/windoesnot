@@ -50,6 +50,8 @@ def lang():
 
 
 DE = {
+    "That's more memory than this PC can spare.": "Das ist mehr Arbeitsspeicher, als dieser Rechner entbehren kann.",
+    "Windows mode couldn't change its memory. Try again.": "Der Windows-Modus konnte den Arbeitsspeicher nicht ändern. Versuche es erneut.",
     "Installing drivers for the virtual machine": "Treiber für die virtuelle Maschine werden installiert",
     "Connecting your shared folders": "Deine freigegebenen Ordner werden verbunden",
     "Installing the WinDoesNot helper": "Der WinDoesNot-Helfer wird installiert",
