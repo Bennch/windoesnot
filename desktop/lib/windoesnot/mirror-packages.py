@@ -56,7 +56,8 @@ def process(folder, run=subprocess.run):
     if not failed:
         done.touch()
     # Session notification is best effort; root services normally lack a user bus.
-    run(['notify-send', 'WinDoesNot', 'Paketumzug abgeschlossen / Package migration finished'], check=False)
+    message = 'Paketumzug abgeschlossen' if os.environ.get('LANG', '').lower().startswith('de') else 'Package migration finished'
+    run(['notify-send', 'WinDoesNot', message], check=False)
     if failed:
         raise RuntimeError('Some packages failed')
 

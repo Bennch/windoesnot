@@ -28,6 +28,11 @@ SIGN_IN_HOSTS = ('accounts.google.com', 'login.microsoftonline.com', 'login.live
 # Looks like current Safari: web apps such as WhatsApp Web refuse unknown engines.
 USER_AGENT = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) '
               'Version/18.0 Safari/605.1.15')
+GERMAN = os.environ.get('LANG', '').lower().startswith('de')
+
+
+def tr(de, en):
+    return de if GERMAN else en
 
 
 def base_domain(host):
@@ -157,11 +162,13 @@ class WebApp(Gtk.Application):
             return True
         if isinstance(request, (WebKit.UserMediaPermissionRequest, WebKit.GeolocationPermissionRequest,
                                 WebKit.ClipboardPermissionRequest)):
-            what = {WebKit.UserMediaPermissionRequest: 'camera/microphone', WebKit.GeolocationPermissionRequest: 'location',
-                    WebKit.ClipboardPermissionRequest: 'clipboard'}[type(request)]
+            what = {WebKit.UserMediaPermissionRequest: tr('Kamera/Mikrofon', 'camera/microphone'),
+                    WebKit.GeolocationPermissionRequest: tr('Standort', 'location'),
+                    WebKit.ClipboardPermissionRequest: tr('Zwischenablage', 'clipboard')}[type(request)]
             dialog = Gtk.AlertDialog()
-            dialog.set_message(f'{self.title}: allow access to {what}?')
-            dialog.set_buttons(['Deny', 'Allow'])
+            dialog.set_message(tr(f'{self.title}: Zugriff auf {what} erlauben?',
+                                  f'{self.title}: allow access to {what}?'))
+            dialog.set_buttons([tr('Ablehnen', 'Deny'), tr('Erlauben', 'Allow')])
             dialog.set_default_button(0)
             dialog.set_cancel_button(0)
 

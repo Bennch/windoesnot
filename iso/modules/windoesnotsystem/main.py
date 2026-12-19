@@ -64,14 +64,17 @@ def run():
     mode = libcalamares.job.configuration.get('mode')
     value = libcalamares.globalstorage.value('rootMountPoint')
     if mode not in ('online', 'offline') or not isinstance(value, str) or not value:
-        return ('Invalid installation target', 'The installation mode or root mount point is missing.')
+        return (text('Ungültiges Installationsziel', 'Invalid installation target'),
+                text('Installationsmodus oder Einhängepunkt für das Zielsystem fehlt.', 'The installation mode or root mount point is missing.'))
     root = Path(value).resolve()
     if root == Path('/') or not (root / 'etc/windoesnot-image-build').is_file():
-        return ('Invalid installation target', 'Refusing to modify the live root.')
+        return (text('Ungültiges Installationsziel', 'Invalid installation target'),
+                text('Das laufende Live-System darf nicht verändert werden.', 'Refusing to modify the live root.'))
 
     show(0.05, 'Prozessor wird erkannt …', 'Detecting the processor …')
     if stage('pacman', mode):
-        return (text('Paketquellen konnten nicht eingerichtet werden', 'Package sources could not be configured'), 'See the installation log for details.')
+        return (text('Paketquellen konnten nicht eingerichtet werden', 'Package sources could not be configured'),
+                text('Einzelheiten stehen im Installationsprotokoll.', 'See the installation log for details.'))
     level = record(root).get('cpu_level')
     if level in LEVELS:
         show(0.2, f'Prozessor unterstützt {LEVELS[level]}: optimierte CachyOS-Pakete eingeschaltet',

@@ -10,8 +10,12 @@ sys.path.insert(0, '/usr/share/windoesnot/iso')
 import boot_environment as boot
 
 
+def text(de, en):
+    return de if str(libcalamares.globalstorage.value('locale')).startswith('de') else en
+
+
 def pretty_name():
-    return 'Vorhandenes Startmenü prüfen und ergänzen' if str(libcalamares.globalstorage.value('locale')).startswith('de') else 'Check and extend the existing boot menu'
+    return text('Vorhandenes Startmenü prüfen und ergänzen', 'Check and extend the existing boot menu')
 
 
 def run():
@@ -81,22 +85,25 @@ def run():
         else:
             raise RuntimeError('Unknown boot integration stage')
     except Exception as error:
-        german = str(storage.value('locale')).startswith('de')
         detail = str(error)
-        if german:
-            if 'requires “Install alongside”' in detail:
-                detail = 'Die Weiterverwendung benötigt „Parallel dazu installieren“. Starte den Installer erneut und wähle diese Option bei der Speicheraufteilung.'
-            elif 'Existing Linux boot files would overlap:' in detail:
-                detail = 'Auf der gewählten EFI-Systempartition liegen bereits Linux-Startdateien mit gleichen Namen. Sie wurden nicht überschrieben. Verwende eine separate EFI-Systempartition für WinDoesNot.'
-            elif 'at least 480 MiB free' in detail:
-                detail = 'Die EFI-Systempartition benötigt mindestens 480 MiB freien Platz für die beiden Linux-Kernel und ihre Startdateien. Verwende eine größere oder separate EFI-Systempartition.'
-            elif 'Choose the existing menu’s EFI' in detail:
-                detail = 'Wähle die EFI-Systempartition des vorhandenen Menüs und erhalte ihren Inhalt. Die gewählte Partition gehört zu einem anderen Startmenü.'
-            elif 'unencrypted installation target' in detail:
-                detail = 'Die automatische Weiterverwendung unterstützt derzeit unverschlüsselte Zielsysteme. Für ein verschlüsseltes WinDoesNot-Ziel wähle die normale GRUB-Installation.'
-            else:
-                libcalamares.utils.warning(detail)
-                detail = 'Das vorhandene Startmenü konnte nicht unverändert und eindeutig übernommen werden. Die Installation wurde angehalten. Prüfe die Startmenü- und Datenträgerauswahl; technische Einzelheiten stehen im Installationsprotokoll.'
-        return ('Startmenü konnte nicht sicher eingerichtet werden' if german else 'Could not safely configure the boot menu',
-                detail)
+        libcalamares.utils.warning('windoesnotbootreuse: ' + detail)
+        if 'requires “Install alongside”' in detail:
+            detail = text('Die Weiterverwendung benötigt „Parallel dazu installieren“. Starte den Installer erneut und wähle diese Option bei der Speicheraufteilung.',
+                          'Keeping the existing boot menu requires “Install alongside”. Restart the installer and select it on the partition page.')
+        elif 'Existing Linux boot files would overlap:' in detail:
+            detail = text('Auf der gewählten EFI-Systempartition liegen bereits Linux-Startdateien mit gleichen Namen. Sie wurden nicht überschrieben. Verwende eine separate EFI-Systempartition für WinDoesNot.',
+                          'Existing Linux boot files on the selected EFI system partition would overlap. Use a separate EFI system partition for WinDoesNot.')
+        elif 'at least 480 MiB free' in detail:
+            detail = text('Die EFI-Systempartition benötigt mindestens 480 MiB freien Platz für die beiden Linux-Kernel und ihre Startdateien. Verwende eine größere oder separate EFI-Systempartition.',
+                          'The EFI system partition needs at least 480 MiB free for the Linux kernels and boot files. Use a larger or separate EFI system partition.')
+        elif 'Choose the existing menu’s EFI' in detail:
+            detail = text('Wähle die EFI-Systempartition des vorhandenen Menüs und erhalte ihren Inhalt. Die gewählte Partition gehört zu einem anderen Startmenü.',
+                          'Select the EFI system partition of the existing boot menu and preserve its contents. The selected partition belongs to another boot menu.')
+        elif 'unencrypted installation target' in detail:
+            detail = text('Die automatische Weiterverwendung unterstützt derzeit unverschlüsselte Zielsysteme. Für ein verschlüsseltes WinDoesNot-Ziel wähle die normale GRUB-Installation.',
+                          'Automatic boot menu reuse currently requires an unencrypted installation target. Choose a normal GRUB installation for an encrypted target.')
+        else:
+            detail = text('Das vorhandene Startmenü konnte nicht unverändert und eindeutig übernommen werden. Die Installation wurde angehalten. Prüfe die Startmenü- und Datenträgerauswahl; technische Einzelheiten stehen im Installationsprotokoll.',
+                          'The existing boot menu could not be reused safely. Check the boot menu and disk selection; technical details are in the installation log.')
+        return (text('Startmenü konnte nicht sicher eingerichtet werden', 'Could not safely configure the boot menu'), detail)
     return None
