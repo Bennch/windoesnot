@@ -78,5 +78,6 @@ if(BUILD_TESTING)
     qt_add_executable(clipboard-test tests/clipboard-test.cpp)
     target_link_libraries(clipboard-test PRIVATE Qt6::Test windoesnot-rdp-engine)
     add_test(NAME clipboard COMMAND clipboard-test)
-    set_tests_properties(clipboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # Offscreen and no desktop theme plugin: the gtk3 theme aborts without an X display (package builds).
+    set_tests_properties(clipboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=;DISPLAY=;WAYLAND_DISPLAY=")
 endif()
