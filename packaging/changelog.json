@@ -23,7 +23,15 @@
         "Windows-Modus: Neben Windows 11 Pro gibt es Windows 11 Tiny und Tiny Core (schlanker, ohne Extras), Windows 10 Pro und Windows 11 Enterprise LTSC als Testversion (ca. 90 Tage, ohne Schlüssel).",
         "Windows-Modus: „Immer laufen lassen“ hält Windows auch ohne offenes Programm am Laufen. Internet lässt sich pro Windows-Programm abschalten, die Programmliste in den Einstellungen hat eine Suche.",
         "Windows-Modus: Kamera und Mikrofon für Windows-Apps, mit der Wahl Fragen, Erlauben oder Nie.",
-        "Installer: Der Windows-Modus lässt sich bei den Windows-Programmen ankreuzen. Er wird nach der ersten Anmeldung eingerichtet, danach kommen die gewählten Windows-Programme dazu."
+        "Installer: Der Windows-Modus lässt sich bei den Windows-Programmen ankreuzen. Er wird nach der ersten Anmeldung eingerichtet, danach kommen die gewählten Windows-Programme dazu.",
+        "Neuer Slogan: „Alles wie gewohnt. Nur besser.“ (Terminal-Begrüßung, Website).",
+        "Einstellungen: Bereiche einer Seite (Wartung & Kernel, Info, Backups, Leistung im Windows-Modus) und die Tabs im Audio-Widget sind ein einheitlicher Umschalter mit gleitender Markierung.",
+        "Backups: oben „Dateien sichern | Systemstände“, es ist immer nur der gewählte Teil zu sehen.",
+        "Windows-Modus: „Letzte Probleme“ in den Einstellungen (was zuletzt schiefging, Details aufklappen und kopieren, Liste leeren); der Status nennt die installierte Version (z. B. LTSC).",
+        "Windows-Modus LTSC: Setup blieb ohne Produktschlüssel bei „Image auswählen“ stehen, jetzt läuft die Installation ohne Eingriff durch.",
+        "Startmenü: Programme aus dem Windows-Modus tragen ein kleines Windows-Abzeichen am Icon.",
+        "Store: Die Windows-Programme-Suche findet alle rund 17.400 Pakete aus winget (von uns getestete zuerst), mit Detailseite (Herausgeber, Version, Lizenz, Beschreibung, Links) und Installation im Windows-Modus.",
+        "Store: mehrere Apps auf einmal auswählen und gemeinsam installieren oder entfernen (Häkchen an der Kachel oder Strg+Klick, Leiste unten)."
       ],
       "en": [
         "Adaptive glass: panels open at the opacity they measured last and fade slowly; a dead band ignores measuring noise, all panels share one backdrop value, Lite Mode switches without a fade. Switch in Settings > Appearance.",
@@ -43,7 +51,15 @@
         "Windows mode: besides Windows 11 Pro there are Windows 11 Tiny and Tiny Core (leaner, without extras), Windows 10 Pro and a Windows 11 Enterprise LTSC evaluation (about 90 days, no key).",
         "Windows mode: \"Keep running\" keeps Windows running with no program open. Internet can be turned off per Windows program, and the program list in Settings has a search.",
         "Windows mode: camera and microphone for Windows apps, with the choice Ask, Allow or Never.",
-        "Installer: Windows mode can be ticked among the Windows programs. It is set up after the first sign-in, then the chosen Windows programs are added."
+        "Installer: Windows mode can be ticked among the Windows programs. It is set up after the first sign-in, then the chosen Windows programs are added.",
+        "New slogan: “Everything you're used to. Just better.” (terminal greeting, website).",
+        "Settings: the sections of a page (Maintenance & Kernel, Info, Backups, performance in Windows mode) and the tabs in the audio widget are one segmented switch with a sliding highlight.",
+        "Backups: “Back up files | System states” at the top; only the chosen part is shown.",
+        "Windows mode: “Recent problems” in Settings (what went wrong lately, details to open and copy, clear the list); the status names the installed version (e.g. LTSC).",
+        "Windows mode LTSC: without a product key Setup stopped at “Select image”; it now installs unattended.",
+        "Start menu: programs from Windows mode carry a small Windows tile on their icon.",
+        "Store: the Windows programs search finds all ~17,400 winget packages (ours tested first), with a details page (publisher, version, licence, description, links) and installation in Windows mode.",
+        "Store: pick several apps at once and install or remove them together (tick on the tile or Ctrl+click, bar at the bottom)."
       ]
     },
     {
