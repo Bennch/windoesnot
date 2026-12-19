@@ -33,8 +33,8 @@ Item {
 
     Rectangle {
         id: highlight
-        visible: tabs.count > 0
-        x: 4 + tabs.currentIndex * tabs.segment
+        visible: tabs.count > 0 && tabs.currentIndex >= 0
+        x: 4 + Math.max(0, tabs.currentIndex) * tabs.segment
         y: 4
         width: tabs.segment
         height: tabs.height - 8

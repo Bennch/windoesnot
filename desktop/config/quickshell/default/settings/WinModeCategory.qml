@@ -394,26 +394,26 @@ Column {
         Card {
             Column {
                 width: parent.width
-                Row2 {
+                Item {
                     id: perfRow
                     // Three steps worked out from this computer's memory (never more than half of it).
                     readonly property int hostGb: page.st.host_ram_gb || 8
                     readonly property var steps: [4, Math.max(4, Math.min(16, Math.floor(hostGb / 4))), Math.max(4, Math.min(32, Math.floor(hostGb / 2)))]
-                    title: page.tr("resources.perf")
-                    desc: page.tr("resources.perfDesc")
-                    Row {
-                        spacing: 8
-                        Repeater {
-                            model: ["economy", "balanced", "power"]
-                            delegate: Tools.SystemToolsButton {
-                                required property string modelData
-                                required property int index
-                                settingsMenu: page.settingsMenu
-                                primary: (page.st.ram_gb || 4) === perfRow.steps[index]
-                                enabled: page.state === "stopped"
-                                text: page.tr("resources." + modelData) + " · " + perfRow.steps[index] + " GB"
-                                onClicked: page.run(["set", "ram_gb", String(perfRow.steps[index])])
-                            }
+                    width: parent.width; height: perfCol.height + 28
+                    Column {
+                        id: perfCol
+                        x: 16; y: 14; width: parent.width - 32; spacing: 3
+                        Text { width: parent.width; text: page.tr("resources.perf"); font.pixelSize: UiI.UiScale.px(14); color: page.textColor; wrapMode: Text.WordWrap }
+                        Text { width: parent.width; text: page.tr("resources.perfDesc"); font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor; wrapMode: Text.WordWrap }
+                        Item { width: 1; height: 8 }
+                        Tools.SegmentedTabs {
+                            width: parent.width
+                            settingsMenu: page.settingsMenu
+                            enabled: page.state === "stopped"
+                            opacity: enabled ? 1 : 0.55
+                            model: [0, 1, 2].map(function (i) { return page.tr("resources." + ["economy", "balanced", "power"][i]) + " · " + perfRow.steps[i] + " GB" })
+                            currentIndex: perfRow.steps.indexOf(page.st.ram_gb || 4)
+                            onActivated: (index) => page.run(["set", "ram_gb", String(perfRow.steps[index])])
                         }
                     }
                 }
