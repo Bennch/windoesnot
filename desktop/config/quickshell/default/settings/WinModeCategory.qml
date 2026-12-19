@@ -94,7 +94,11 @@ Column {
         id: statusProc
         command: ["windoesnot-winmode", "status"]
         stdout: StdioCollector { id: statusOut }
-        onExited: { try { page.st = JSON.parse(statusOut.text) } catch (e) {} }
+        onExited: {
+            try { page.st = JSON.parse(statusOut.text) } catch (e) {}
+            // Windows finds its programs a little after setup ends: keep asking while the list is still empty.
+            if (page.ready && page.apps.length === 0 && !appsProc.running) appsProc.running = true
+        }
     }
     Process {
         id: versionsProc
