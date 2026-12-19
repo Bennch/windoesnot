@@ -2228,7 +2228,9 @@ class Service:
         return defer
 
     def m_catalog_action(self, sender, item_id, action, language, source, defer):
-        row = catalog.get(item_id)
+        dynamic_id = item_id.removeprefix("winget:") if item_id.startswith("winget:") else None
+        row = ({"source": "winget", "wingetId": dynamic_id, "id": item_id}
+               if dynamic_id and catalog.winget_known(dynamic_id) else catalog.get(item_id))
         if row is None or action not in ("install", "uninstall"):
             return json.dumps({"ok": False, "error": "unknown catalog action"})
         if action == "install" and source not in (row.get("sources") or [row["source"]]):

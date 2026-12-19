@@ -117,6 +117,20 @@ def run(argv, versions, enabled, host_facts):
             return {"ok": True, "apps": rows, "status_available": bool(state.get("ok"))}
         except (BackendError, ValueError):
             return {"ok": True, "apps": rows, "status_available": False}
+    if command == "install-winget" and len(args) == 1:
+        package_id = args[0]
+        if not catalog.winget_known(package_id):
+            raise BackendError("unknown_winget_app")
+        wake = json.loads(_call("host", "Wake", timeout=180))
+        if not wake.get("ok"):
+            return {"ok": False, "error": wake.get("message") or wake.get("error")}
+        result = json.loads(_call("host", "CatalogAction", ("winget:" + package_id, "install", "", "winget"), "(ssss)", timeout=5600))
+        if result.get("ok"):
+            try:
+                _call("agent", "RefreshApps", timeout=180)
+            except BackendError:
+                pass
+        return result
     if command in ("install-catalog", "uninstall-catalog") and args:
         if command == "uninstall-catalog" and len(args) != 1:
             raise BackendError("invalid_catalog_source")

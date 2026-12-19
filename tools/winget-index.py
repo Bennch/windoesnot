@@ -240,7 +240,7 @@ def main():
         row["publisher"] = publishers.get(row["id"], row["publisher"])
     output = DATA / "winget-index.json"
     output.write_text("[\n" + ",\n".join("  " + json.dumps(
-        {k: row[k] for k in ("id", "name", "publisher", "version", "tags")},
+        {**{k: row[k] for k in ("id", "name", "publisher", "version", "tags")}, "manifest": row["_path"]},
         ensure_ascii=False, separators=(",", ":")) for row in sorted(rows, key=lambda x: x["id"].casefold()))
         + "\n]\n")
     summary = dict(packages=len(rows), bytes=output.stat().st_size, sample=len(selected),

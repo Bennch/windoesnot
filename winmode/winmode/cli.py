@@ -26,6 +26,7 @@ agent itself.
   windoesnot-winmode install-guest             put this package's windoesnot-guest into Windows
   windoesnot-winmode guest '<json>'            send windoesnot-guest one request (troubleshooting)
   windoesnot-winmode install-catalog <id> [--source odt|img]  install a catalog app
+  windoesnot-winmode install-winget <winget-id>  install an indexed winget app
 """
 
 import json
