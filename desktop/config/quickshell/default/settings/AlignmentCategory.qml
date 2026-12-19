@@ -71,20 +71,25 @@ Column {
                         settingsMenu.weatherCity = name
                         settingsMenu.weatherLatitude = parseFloat(r.lat)
                         settingsMenu.weatherLongitude = parseFloat(r.lon)
-                        if (settingsMenu.pendingWeatherOn) { settingsMenu.weatherEnabled = true; settingsMenu.pendingWeatherOn = false }
+                        alignmentRoot.placeChosen()
                         geocodeStatus.text = "✓ " + name + (addr.country ? ", " + addr.country : "")
                         geocodeStatus.color = "#4caf50"
                         suggestionsModel.clear()
                     } else {
-                        geocodeStatus.text = "Kein Ergebnis gefunden"
+                        geocodeStatus.text = Lang.get("alignment.placeNotFound", _lang)
                         geocodeStatus.color = "#e53935"
                     }
                 } catch(e) {
-                    geocodeStatus.text = "Fehler beim Abrufen"
+                    geocodeStatus.text = Lang.get("alignment.placeError", _lang)
                     geocodeStatus.color = "#e53935"
                 }
             }
         }
+    }
+
+    // A place came in from the weather switch in Apps: turn the weather on now.
+    function placeChosen() {
+        if (settingsMenu.pendingWeatherOn) { settingsMenu.weatherEnabled = true; settingsMenu.pendingWeatherOn = false }
     }
 
     function geocodeCity() {
@@ -96,6 +101,7 @@ Column {
             settingsMenu.weatherLatitude = first.lat
             settingsMenu.weatherLongitude = first.lon
             cityTextField.text = first.cityName
+            alignmentRoot.placeChosen()
             geocodeStatus.text = "✓ " + first.displayText
             geocodeStatus.color = "#4caf50"
             suggestionsModel.clear()
@@ -534,6 +540,7 @@ Column {
                             settingsMenu.weatherLatitude = lat
                             settingsMenu.weatherLongitude = lon
                             cityTextField.text = cityName
+                            alignmentRoot.placeChosen()
                             geocodeStatus.text = "✓ " + displayText
                             geocodeStatus.color = "#4caf50"
                             suggestionsModel.clear()

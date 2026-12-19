@@ -30,7 +30,7 @@ DEFAULT_HIDDEN = ("microsoft-edge", "microsoft-store",
                   "feedback-hub", "tips", "tipps", "get-help", "hilfe-anfordern",
                   "get-started", "erste-schritte", "phone-link", "smartphone-link",
                   "windows-backup", "windows-sicherung", "quick-assist", "remotehilfe",
-                  "camera", "kamera")
+                  "camera", "kamera", "windows-camera", "windows-kamera")
 
 
 def hidden_apps(settings):

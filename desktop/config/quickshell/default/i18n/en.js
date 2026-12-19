@@ -1071,6 +1071,8 @@ var strings = {
 
     // === Alignment Category ===
     "alignment.taskbar": "Taskbar Alignment",
+    "alignment.placeNotFound":  "No place found",
+    "alignment.placeError":     "Could not look up the place",
     "alignment.centered": "Centered",
     "alignment.borderRadius": "Window Corner Radius",
     "alignment.windowGaps": "Window Gaps",
