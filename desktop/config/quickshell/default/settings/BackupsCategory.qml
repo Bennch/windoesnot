@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell.Io
-import Qt5Compat.GraphicalEffects
 import "." as Tools
 import "../i18n/Lang.js" as Lang
 import "../i18n" as UiI
@@ -204,47 +203,18 @@ Item {
         id: topColumn
         width: parent.width
         spacing: 25
-        // Two cards: what to look after, files or the system.
-        Row {
-            id: sectionCards
-            width: parent.width; spacing: 12
-            Repeater {
-                model: [
-                    { title: "backups.cardFiles", desc: "backups.cardFilesDesc", icon: "../img/Win11-dark/places/symbolic/folder-documents-symbolic.svg" },
-                    { title: "backups.cardSystem", desc: "backups.cardSystemDesc", icon: "../img/Win11-dark/apps/symbolic/org.gnome.Settings-file-history-symbolic.svg" }
-                ]
-                Rectangle {
-                    required property var modelData
-                    required property int index
-                    readonly property bool chosen: backupsCategory.section === index
-                    readonly property color accent: settingsMenu.accentColor
-                    width: (sectionCards.width - sectionCards.spacing) / 2
-                    height: cardText.implicitHeight + 32
-                    radius: Math.min(12, settingsMenu.borderRadius + 4)
-                    color: chosen ? Qt.rgba(accent.r, accent.g, accent.b, settingsMenu.darkMode ? 0.16 : 0.12)
-                                  : (cardArea.containsMouse ? (settingsMenu.darkMode ? "#2a2a2a" : "#ececec") : (settingsMenu.darkMode ? "#232323" : "#f4f4f4"))
-                    border.width: chosen ? 2 : 1
-                    border.color: chosen ? accent : (settingsMenu.darkMode ? "#3a3a3a" : "#d6d6d6")
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                    Image {
-                        id: cardIcon
-                        x: 16; y: 16; width: 28; height: 28
-                        sourceSize.width: 56; sourceSize.height: 56
-                        source: Qt.resolvedUrl(modelData.icon)
-                        layer.enabled: true
-                        layer.effect: ColorOverlay { color: chosen ? accent : (settingsMenu.darkMode ? "#dddddd" : "#333333") }
-                    }
-                    Column {
-                        id: cardText
-                        x: 58; y: 16; width: parent.width - 74; spacing: 3
-                        Text { width: parent.width; text: Lang.get(modelData.title, _lang); font.pixelSize: UiI.UiScale.px(15); font.bold: true
-                               color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"; elide: Text.ElideRight }
-                        Text { width: parent.width; text: Lang.get(modelData.desc, _lang); font.pixelSize: UiI.UiScale.px(12); wrapMode: Text.WordWrap
-                               color: settingsMenu.darkMode ? "#aaa" : "#666" }
-                    }
-                    MouseArea { id: cardArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backupsCategory.section = index }
-                }
-            }
+        // Two views of the page: file backup and system states.
+        Tools.SegmentedTabs {
+            width: parent.width
+            settingsMenu: backupsCategory.settingsMenu
+            model: [Lang.get("backups.cardFiles", _lang), Lang.get("backups.cardSystem", _lang)]
+            currentIndex: backupsCategory.section
+            onActivated: (index) => backupsCategory.section = index
+        }
+        Text {
+            width: parent.width; wrapMode: Text.WordWrap
+            text: Lang.get(backupsCategory.section === 0 ? "backups.cardFilesDesc" : "backups.cardSystemDesc", _lang)
+            font.pixelSize: UiI.UiScale.px(13); color: settingsMenu.darkMode ? "#aaa" : "#666"
         }
         Tools.FileBackupCard { visible: backupsCategory.section === 0; showTitle: false; settingsMenu: backupsCategory.settingsMenu }
     }

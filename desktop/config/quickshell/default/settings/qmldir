@@ -38,3 +38,4 @@ SystemToolsToggle 1.0 SystemToolsToggle.qml
 ThemePresets 1.0 ThemePresets.qml
 UpdateCategory 1.0 UpdateCategory.qml
 VmClipboardSettings 1.0 VmClipboardSettings.qml
+SegmentedTabs 1.0 SegmentedTabs.qml

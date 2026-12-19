@@ -9,21 +9,12 @@ Column {
     width: parent.width
     spacing: 18
 
-    Row {
+    Tools.SegmentedTabs {
         width: parent.width
-        spacing: 8
-        Repeater {
-            model: [page.tr("info.about"), page.tr("info.help")]
-            delegate: Tools.SystemToolsButton {
-                required property int index
-                required property string modelData
-                width: (page.width - 8) / 2
-                settingsMenu: page.settingsMenu
-                text: modelData
-                primary: page.section === index
-                onClicked: page.section = index
-            }
-        }
+        settingsMenu: page.settingsMenu
+        model: [page.tr("info.about"), page.tr("info.help")]
+        currentIndex: page.section
+        onActivated: (index) => page.section = index
     }
     Tools.AboutCategory {
         width: parent.width

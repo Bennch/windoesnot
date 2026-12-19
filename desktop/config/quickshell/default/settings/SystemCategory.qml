@@ -10,22 +10,13 @@ Column {
     height: sectionTabs.height + spacing + sectionLoader.height
     spacing: 18
 
-    Row {
+    Tools.SegmentedTabs {
         id: sectionTabs
         width: parent.width
-        spacing: 8
-        Repeater {
-            model: [page.tr("system.account"), page.tr("system.maintenance"), page.tr("system.kernel"), page.tr("system.diagnose")]
-            delegate: Tools.SystemToolsButton {
-                required property int index
-                required property string modelData
-                settingsMenu: page.settingsMenu
-                width: (page.width - 24) / 4
-                text: modelData
-                primary: page.section === index
-                onClicked: page.section = index
-            }
-        }
+        settingsMenu: page.settingsMenu
+        model: [page.tr("system.account"), page.tr("system.maintenance"), page.tr("system.kernel"), page.tr("system.diagnose")]
+        currentIndex: page.section
+        onActivated: (index) => page.section = index
     }
 
     Loader {
