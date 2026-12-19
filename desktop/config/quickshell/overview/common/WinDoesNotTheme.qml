@@ -17,6 +17,7 @@ Singleton {
     readonly property string defaultAccent: "#FE6F2D"
 
     property color accentColor: defaultAccent
+    property bool german: true
     property bool darkMode: true
     property int borderRadius: 6
     property color inactiveBorderColor: "#3a3a3a"
@@ -34,6 +35,8 @@ Singleton {
                 continue;
             const key = raw.substring(0, idx).trim();
             const value = raw.substring(idx + 1).trim();
+            if (key === "uiLanguage")
+                german = value.indexOf("de") === 0;
             if (key === "accentColor" && /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value))
                 accent = value;
             else if (key === "darkMode")

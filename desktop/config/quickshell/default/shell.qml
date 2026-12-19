@@ -7724,7 +7724,7 @@ FloatingWindow {
                     onExited: parent.hovered = false
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
-                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["bash", "-c", "nm-connection-editor & disown"]; running: true }', powerMenu)
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["bash", "-c", "if command -v windoesnot-network >/dev/null; then setsid windoesnot-network & else setsid nm-connection-editor & fi; disown -a"]; running: true }', powerMenu)
                     }
                 }
             }

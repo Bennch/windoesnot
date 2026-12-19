@@ -43,7 +43,7 @@ Item {
         }
     }
     Rectangle { id: strip; anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 188; color: "#e9141519"
+        height: 224; color: "#e9141519"
         Row { anchors.centerIn: parent; anchors.verticalCenterOffset: -22; spacing: 16  // the 45 px taskbar covers the bottom of the strip: centre in what is visible
             Repeater { model: root.desktops
                 delegate: Column { required property var modelData; spacing: 7
@@ -57,7 +57,7 @@ Item {
                 Rectangle { width: 208; height: 117; radius: 9; color: "#e727282e"
                     Text { anchors.centerIn: parent; text: "+"; font.pixelSize: 34; color: "#f2f2f2" }
                     MouseArea { anchors.fill: parent; onClicked: HyprlandData.dispatch("workspace empty") } }
-                Text { width: 208; horizontalAlignment: Text.AlignHCenter; text: "Neuer Desktop"; color: "#eeeeee"; font.pixelSize: 13 }
+                Text { width: 208; horizontalAlignment: Text.AlignHCenter; text: WinDoesNotTheme.german ? "Neuer Desktop" : "New desktop"; color: "#eeeeee"; font.pixelSize: 13 }
             }
         }
     }
