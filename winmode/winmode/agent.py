@@ -288,6 +288,8 @@ class Agent:
         self.system_bus = system
         self.options = config.read_json(config.user_config_file(), {}) or {}
         self.options.setdefault("open_files", True)
+        # Copy and paste between Linux and Windows apps just works; it can be switched off in Settings.
+        self.options.setdefault("clipboard", True)
         if self.options.get("devices") not in rdp.DEVICE_CHOICES:
             self.options["devices"] = "ask"
         self.registry = launchers.load_registry()
