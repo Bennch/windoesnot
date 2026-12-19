@@ -1668,7 +1668,7 @@ FloatingWindow {
 
     function updateGtkSettingsIni() {
         var preferDark = darkMode ? "1" : "0"
-        var cmd = "printf '[Settings]\\ngtk-theme-name=" + gtkTheme + "\\ngtk-application-prefer-dark-theme=" + preferDark + "\\n' > ~/.config/gtk-3.0/settings.ini && cp ~/.config/gtk-3.0/settings.ini ~/.config/gtk-4.0/settings.ini"
+        var cmd = "printf '[Settings]\\ngtk-theme-name=" + gtkTheme + "\\ngtk-icon-theme-name=Win11\\ngtk-application-prefer-dark-theme=" + preferDark + "\\n' > ~/.config/gtk-3.0/settings.ini && cp ~/.config/gtk-3.0/settings.ini ~/.config/gtk-4.0/settings.ini"
 
         console.log("Updating GTK settings.ini for XWayland apps:", gtkTheme, "dark=" + preferDark)
 

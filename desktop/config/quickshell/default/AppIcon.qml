@@ -70,7 +70,16 @@ Image {
         return candidates;
     }
 
+    // Right after the first login the icon theme / desktop entries can still be
+    // settling: an icon looked up too early stayed a magenta placeholder until the
+    // shell restarted (Firefox, VM 19.12.2026). Look every icon up once more.
+    property int lookupPass: 0
+    // Pass 1 empties the source for one tick so the image really loads again.
+    Timer { interval: 12000; running: root.lookupPass === 0; repeat: false
+            onTriggered: { root.lookupPass = 1; Qt.callLater(function() { root.lookupPass = 2 }) } }
+
     source: {
+        if (lookupPass === 1) return ""
         if (isCustomIcon) {
             return iconName
         }
@@ -113,6 +122,8 @@ Image {
     sourceSize: Qt.size(64, 64)
 
     asynchronous: true
+    // A placeholder from a too-early lookup must not stick in the pixmap cache.
+    cache: lookupPass === 2
     smooth: true
     antialiasing: true
     mipmap: true
