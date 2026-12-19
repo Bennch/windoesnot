@@ -2562,6 +2562,9 @@ class MonitorWindow:
             saved_trash = saved_positions.get("Papierkorb")
             reserved = [(saved_trash["x"], saved_trash["y"])] if saved_trash else []
             for item, pos in zip(fresh, self._slot_positions(len(fresh), None, None, reserved) if fresh else []):
+                live = self._live_start_positions()
+                if live and item.get("name") in ("WinDoesNot installieren", "Install WinDoesNot"):
+                    pos = live["installer"]
                 debug(f"  Adding NEW icon: '{item['name']}' at ({pos['x']}, {pos['y']})")
                 self.icons.append(DesktopIcon(self, item, pos=pos))
                 new_count += 1
@@ -2601,7 +2604,8 @@ class MonitorWindow:
                 debug(f"This is primary, showing trash here")
 
         if show_trash_here:
-            trash_pos = saved_positions.get("Papierkorb") or self._slot_positions(1, None, None)[0]
+            live = self._live_start_positions()
+            trash_pos = saved_positions.get("Papierkorb") or (live and live["trash"]) or self._slot_positions(1, None, None)[0]
             # Benutzerdefinierte Icons für vollen/leeren Papierkorb
             trash_icon_full = str(Path.home() / ".config/quickshell/default/img/icons8-full-bin-windows.svg")
             trash_icon_empty = str(Path.home() / ".config/quickshell/default/img/icons8-bin-windows-96.png")
@@ -3190,6 +3194,17 @@ class MonitorWindow:
             clipboard_read_files(got)
         except Exception as e:
             print(f"clipboard read failed: {e}", file=sys.stderr)
+
+    def _live_start_positions(self):
+        """Live medium: installer and trash centred one above the other (Benni 19.12.2026)."""
+        if not Path("/run/archiso").exists():
+            return None
+        geo = self.monitor.get_geometry()
+        grid = getattr(self, 'grid_size', GRID)
+        snap = (lambda v: int(round(v / grid) * grid)) if grid > 0 else int
+        x = snap(max(0, (geo.width - 96) / 2 - 32))
+        mid = geo.height / 2
+        return {"installer": {"x": x, "y": snap(max(0, mid - 240))}, "trash": {"x": x, "y": snap(max(0, mid - 16))}}
 
     def _slot_positions(self, n, x, y, reserved=()):
         """n Icon-Positionen: ab (x, y) im Raster, oder ab dem ersten freien Platz wenn x/y fehlen.

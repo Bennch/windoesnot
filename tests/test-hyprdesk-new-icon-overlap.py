@@ -14,6 +14,7 @@ win = SimpleNamespace(monitor_id='DP-1', monitor=SimpleNamespace(get_geometry=la
     app=SimpleNamespace(primary_monitor_id='DP-1', windows=[]), global_state=state, icons=[], trash_icon=None, show_trash=True,
     grid_size=16, is_trash_full=lambda: False, save_monitor_state=lambda: None)
 win._slot_positions = lambda n, x, y, reserved=(): hd.MonitorWindow._slot_positions(win, n, x, y, reserved)
+win._live_start_positions = lambda: None
 item = {'name': 'Setup.exe', 'icon_name': 'x', 'cmd': [], 'file_path': '/x/Setup.exe'}
 with patch.object(hd, 'DesktopIcon', FakeIcon), patch.object(hd, 'get_desktop_files', return_value=[item]):
     hd.MonitorWindow.load_desktop_icons(win)
