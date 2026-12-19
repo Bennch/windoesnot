@@ -12,6 +12,10 @@ Item {
 
     readonly property bool dark: !settingsMenu || settingsMenu.darkMode
     readonly property color accent: settingsMenu ? settingsMenu.accentColor : "#fe6f2d"
+    // Panels with glass pass their own see-through track colors.
+    property color trackColor: dark ? "#1e1e1e" : "#e9e9e9"
+    property color trackBorder: dark ? "#3a3a3a" : "#d0d0d0"
+    property int fontSize: 13
     readonly property int count: model ? model.length : 0
     readonly property real segment: count > 0 ? (width - 8) / count : 0
 
@@ -22,9 +26,9 @@ Item {
         id: track
         anchors.fill: parent
         radius: Math.min(height / 2, (settingsMenu ? settingsMenu.borderRadius : 8) + 6)
-        color: tabs.dark ? "#1e1e1e" : "#e9e9e9"
+        color: tabs.trackColor
         border.width: 1
-        border.color: tabs.dark ? "#3a3a3a" : "#d0d0d0"
+        border.color: tabs.trackBorder
     }
 
     Rectangle {
@@ -52,11 +56,11 @@ Item {
                 height: tabs.height - 8
                 Text {
                     anchors.centerIn: parent
-                    width: parent.width - 16
+                    width: parent.width - 8
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: parent.modelData
-                    font.pixelSize: UiI.UiScale.px(13)
+                    font.pixelSize: UiI.UiScale.px(tabs.fontSize)
                     font.bold: tabs.currentIndex === parent.index
                     color: tabs.currentIndex === parent.index ? tabs.accent
                          : segArea.containsMouse ? (tabs.dark ? "#ffffff" : "#111111")

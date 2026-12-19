@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import "../i18n/Lang.js" as Lang
 import "../i18n" as UiI
+import "../settings" as SettingsUi
 
 Item {
     id: audioPanel
@@ -385,53 +386,19 @@ Item {
             }
         }
 
-        // Switch between the per-app mixer and the output devices (saves space)
-        Rectangle {
+        // Switch between the per-app mixer and the output devices (saves space);
+        // the same segmented switch as the sections in Settings.
+        SettingsUi.SegmentedTabs {
             id: tabRow
             width: parent.width
-            height: 32
-            radius: 8
-            color: darkMode ? Qt.rgba(0.1, 0.1, 0.1, 0.5) : Qt.rgba(0.9, 0.9, 0.9, 0.8)
-            border.width: 1
-            border.color: darkMode ? Qt.rgba(0.23, 0.23, 0.23, 0.5) : Qt.rgba(0.7, 0.7, 0.7, 0.8)
-
-            Row {
-                anchors.fill: parent
-                spacing: 6
-
-                Repeater {
-                    model: [ { key: "audio.outputDevice", index: 0 }, { key: "audio.apps", index: 1 }, { key: "audio.sound", index: 2 } ]
-
-                    delegate: Rectangle {
-                        width: (tabRow.width - 12) / 3
-                        height: 32
-                        radius: 8
-                        property bool active: audioPanel.tab === modelData.index
-                        color: active ? audioPanel.accentColor
-                                      : (tabMouse.containsMouse ? (darkMode ? Qt.rgba(0.2, 0.2, 0.21, 0.6) : Qt.rgba(0.85, 0.85, 0.85, 0.8)) : "transparent")
-                        border.width: active ? 1 : 0
-                        border.color: active ? audioPanel.accentColor : "transparent"
-
-                        Behavior on color { ColorAnimation { duration: 150 } }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: Lang.get(modelData.key, uiLanguage)
-                            font.pixelSize: UiI.UiScale.px(12)
-                            font.weight: active ? Font.DemiBold : Font.Normal
-                            color: active ? "#ffffff" : (darkMode ? "#cccccc" : "#333333")
-                        }
-
-                        MouseArea {
-                            id: tabMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: audioPanel.tab = modelData.index
-                        }
-                    }
-                }
-            }
+            height: 34
+            settingsMenu: ({ darkMode: darkMode, accentColor: audioPanel.accentColor, borderRadius: 8 })
+            trackColor: darkMode ? Qt.rgba(0.1, 0.1, 0.1, 0.5) : Qt.rgba(0.9, 0.9, 0.9, 0.8)
+            trackBorder: darkMode ? Qt.rgba(0.23, 0.23, 0.23, 0.5) : Qt.rgba(0.7, 0.7, 0.7, 0.8)
+            model: [Lang.get("audio.outputDevice", uiLanguage), Lang.get("audio.apps", uiLanguage), Lang.get("audio.sound", uiLanguage)]
+            currentIndex: audioPanel.tab
+            fontSize: 12
+            onActivated: (index) => audioPanel.tab = index
         }
 
         // Apps: one slider per playing application
