@@ -4293,6 +4293,8 @@ TopNotificationBar {
         mediaPlayer.player = topBar.activePlayer
         mediaPlayer.visible = true
     }
+    onPlayerVolumeShown: (volume, name) => { if (!audioWindow.visible) volumeOverlay.showPlayerLevel(volume, name) }
+    onSystemVolumeScrolled: { if (!audioWindow.visible) volumeOverlay.showOverlay() }
 }
 
 // Media Player Window
@@ -4303,6 +4305,8 @@ MediaPlayerWindow {
     darkMode: settingsMenu.darkMode
     primaryMonitorName: settingsMenu.primaryMonitor
     uiLanguage: settingsMenu.uiLanguage
+    onPlayerVolumeShown: (volume, name) => { if (!audioWindow.visible) volumeOverlay.showPlayerLevel(volume, name) }
+    onSystemVolumeScrolled: { if (!audioWindow.visible) volumeOverlay.showOverlay() }
 }
 
 FloatingWindow {
@@ -7328,7 +7332,19 @@ FloatingWindow {
 
     // Function to manually show overlay
     function showOverlay() {
+        playerName = ""
         if (!volumeCheckProc.running) volumeCheckProc.running = true
+        visible = true
+        hideTimer.restart()
+    }
+
+    // A player's own volume (top bar or media player wheel): shown with
+    // the player's name, the system volume stays as it is.
+    property string playerName: ""
+    function showPlayerLevel(volume, name) {
+        playerName = name || "Player"
+        currentVolume = volume
+        isMuted = false
         visible = true
         hideTimer.restart()
     }
@@ -7385,6 +7401,7 @@ FloatingWindow {
                     if (volumeOverlay.lastVolume !== vol || volumeOverlay.lastMuted !== muted) {
                         if (volumeOverlay.lastVolume !== -1 && !audioWindow.visible) {
                             // Not the first check, and audio panel is closed, so show overlay
+                            volumeOverlay.playerName = ""
                             volumeOverlay.currentVolume = vol
                             volumeOverlay.isMuted = muted
                             volumeOverlay.visible = true
@@ -7445,7 +7462,9 @@ FloatingWindow {
                     font.pixelSize: UiI.UiScale.px(14)
                     font.weight: Font.Medium
                     color: "white"
-                    text: Lang.get("shell.volume", settingsMenu.uiLanguage)
+                    text: volumeOverlay.playerName !== "" ? volumeOverlay.playerName : Lang.get("shell.volume", settingsMenu.uiLanguage)
+                    width: Math.min(implicitWidth, 110)
+                    elide: Text.ElideRight
                 }
 
                 // Percentage

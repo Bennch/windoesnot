@@ -11,6 +11,9 @@ import "i18n/Lang.js" as Lang
 
 FloatingWindow {
     id: mediaPlayerWindow
+    // Wheel volume changes: shell.qml shows the volume popup for them.
+    signal playerVolumeShown(real volume, string name)
+    signal systemVolumeScrolled()
     visible: false
     implicitWidth: Math.min(853, screen ? Math.max(1, screen.width - 16) : 853)
     implicitHeight: Math.min(500, screen ? Math.max(1, screen.height - 61) : 500)
@@ -168,7 +171,7 @@ FloatingWindow {
                 if (delta > 0) {
                     // Scroll UP: Erhöhe
                     if (currentVol < 1.0) {
-                        player.volume = Math.min(1.0, newVol)
+                        player.volume = Math.min(1.0, newVol); mediaPlayerWindow.playerVolumeShown(Math.min(1.0, newVol), player.identity || "")
                     } else {
                         Qt.createQmlObject(
                             'import Quickshell.Io; Process { ' +
@@ -176,11 +179,12 @@ FloatingWindow {
                             'running: true }',
                             volumeScrollArea
                         )
+                        mediaPlayerWindow.systemVolumeScrolled()
                     }
                 } else {
                     // Scroll DOWN: Verringere
                     if (currentVol > 0.0) {
-                        player.volume = Math.max(0.0, newVol)
+                        player.volume = Math.max(0.0, newVol); mediaPlayerWindow.playerVolumeShown(Math.max(0.0, newVol), player.identity || "")
                     } else {
                         Qt.createQmlObject(
                             'import Quickshell.Io; Process { ' +
@@ -188,6 +192,7 @@ FloatingWindow {
                             'running: true }',
                             volumeScrollArea
                         )
+                        mediaPlayerWindow.systemVolumeScrolled()
                     }
                 }
             } else {
@@ -199,6 +204,7 @@ FloatingWindow {
                     'running: true }',
                     volumeScrollArea
                 )
+                mediaPlayerWindow.systemVolumeScrolled()
             }
             wheel.accepted = true
         }

@@ -10,6 +10,9 @@ import "./i18n" as UiI
 
 PanelWindow {
     id: topNotificationBar
+    // Wheel volume changes: shell.qml shows the volume popup for them.
+    signal playerVolumeShown(real volume, string name)
+    signal systemVolumeScrolled()
     visible: true
     implicitWidth: Math.min(853, screen ? screen.width : 853)  // 1/3 Bildschirmbreite (zentriert via hyprland.conf)
     implicitHeight: 45  // Feste Höhe - Fenster wird verschoben statt resized
@@ -296,7 +299,7 @@ PanelWindow {
                                 if (delta > 0) {
                                     // Scroll UP: Erhöhe
                                     if (currentVol < 1.0) {
-                                        player.volume = Math.min(1.0, newVol)
+                                        player.volume = Math.min(1.0, newVol); topNotificationBar.playerVolumeShown(Math.min(1.0, newVol), player.identity || "")
                                     } else {
                                         Qt.createQmlObject(
                                             'import Quickshell.Io; Process { ' +
@@ -304,11 +307,12 @@ PanelWindow {
                                             'running: true }',
                                             notifMouseArea
                                         )
+                                        topNotificationBar.systemVolumeScrolled()
                                     }
                                 } else {
                                     // Scroll DOWN: Verringere
                                     if (currentVol > 0.0) {
-                                        player.volume = Math.max(0.0, newVol)
+                                        player.volume = Math.max(0.0, newVol); topNotificationBar.playerVolumeShown(Math.max(0.0, newVol), player.identity || "")
                                     } else {
                                         Qt.createQmlObject(
                                             'import Quickshell.Io; Process { ' +
@@ -316,6 +320,7 @@ PanelWindow {
                                             'running: true }',
                                             notifMouseArea
                                         )
+                                        topNotificationBar.systemVolumeScrolled()
                                     }
                                 }
                             } else {
@@ -327,6 +332,7 @@ PanelWindow {
                                     'running: true }',
                                     notifMouseArea
                                 )
+                                topNotificationBar.systemVolumeScrolled()
                             }
                             wheel.accepted = true
                         }
@@ -436,7 +442,7 @@ PanelWindow {
                                     // Scroll UP: Erhöhe
                                     if (currentVol < 1.0) {
                                         // Player-Volume noch nicht bei 100%
-                                        player.volume = Math.min(1.0, newVol)
+                                        player.volume = Math.min(1.0, newVol); topNotificationBar.playerVolumeShown(Math.min(1.0, newVol), player.identity || "")
                                     } else {
                                         // Player schon bei 100%, erhöhe System
                                         Qt.createQmlObject(
@@ -445,12 +451,13 @@ PanelWindow {
                                             'running: true }',
                                             mediaMouseArea
                                         )
+                                        topNotificationBar.systemVolumeScrolled()
                                     }
                                 } else {
                                     // Scroll DOWN: Verringere
                                     if (currentVol > 0.0) {
                                         // Player-Volume noch nicht bei 0%
-                                        player.volume = Math.max(0.0, newVol)
+                                        player.volume = Math.max(0.0, newVol); topNotificationBar.playerVolumeShown(Math.max(0.0, newVol), player.identity || "")
                                     } else {
                                         // Player schon bei 0%, verringere System
                                         Qt.createQmlObject(
@@ -459,6 +466,7 @@ PanelWindow {
                                             'running: true }',
                                             mediaMouseArea
                                         )
+                                        topNotificationBar.systemVolumeScrolled()
                                     }
                                 }
                             } else {
@@ -470,6 +478,7 @@ PanelWindow {
                                     'running: true }',
                                     mediaMouseArea
                                 )
+                                topNotificationBar.systemVolumeScrolled()
                             }
                             wheel.accepted = true
                         }
