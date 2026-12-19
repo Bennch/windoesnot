@@ -2056,6 +2056,8 @@ var strings = {
     "winmode.apps.noMatch": "Kein Programm gefunden.",
     "winmode.problems.space": "Für den Windows-Modus werden %1 freier Speicher gebraucht, dieser PC hat %2. Die Einrichtung geht weiter, sobald genug Platz frei ist.",
     "winmode.problems.offline": "Warte auf Internet. Die Einrichtung geht von selbst weiter, sobald du wieder online bist.",
+    "winmode.resources.locked": "Leistung, Arbeitsspeicher und Kerne lassen sich nur ändern, wenn Windows heruntergefahren ist.",
+    "winmode.resources.lockedSetup": "Leistung, Arbeitsspeicher und Kerne lassen sich ändern, sobald die Einrichtung fertig ist und Windows heruntergefahren ist.",
     "winmode.problems.title": "Letzte Probleme",
     "winmode.problems.none": "Zuletzt gab es keine Probleme.",
     "winmode.problems.copy": "Kopieren",

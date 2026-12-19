@@ -2056,6 +2056,8 @@ var strings = {
     "winmode.apps.noMatch": "No program found.",
     "winmode.problems.space": "Windows mode needs %1 free and this PC has %2. Setup carries on as soon as there is enough space.",
     "winmode.problems.offline": "Waiting for the internet. Setup carries on by itself as soon as you're back online.",
+    "winmode.resources.locked": "Performance, memory and cores can only be changed while Windows is shut down.",
+    "winmode.resources.lockedSetup": "Performance, memory and cores can be changed once setup has finished and Windows is shut down.",
     "winmode.problems.title": "Recent problems",
     "winmode.problems.none": "No problems lately.",
     "winmode.problems.copy": "Copy",

@@ -124,7 +124,10 @@ Column {
     }
     Process { id: actProc; onExited: { page.refresh(); appsProc.running = true; problemsProc.running = true } }
     Process { id: pickFolderProc; command: ["windoesnot-windows-program", "--winmode-pick-folder"]; onExited: page.refresh() }
-    Process { id: pickProc; command: ["windoesnot-windows-program", "--winmode-pick"]; onExited: { page.refresh(); appsProc.running = true } }
+    // An outside file chooser: keep Settings open while it has the focus.
+    Process { id: pickProc; command: ["windoesnot-windows-program", "--winmode-pick"]
+              onRunningChanged: if (running) page.settingsMenu.fileDialogOpen = true
+              onExited: { page.settingsMenu.fileDialogOpen = false; page.refresh(); appsProc.running = true } }
 
     component Card: Rectangle {
         default property alias content: inner.data
@@ -404,6 +407,21 @@ Column {
         Card {
             Column {
                 width: parent.width
+                // Changes only apply to a shut-down Windows: say so instead of greyed buttons that do nothing.
+                Item {
+                    visible: page.state !== "stopped"
+                    width: parent.width; height: visible ? lockRow.height + 24 : 0
+                    Rectangle { anchors.fill: parent; anchors.margins: 1; radius: 7; color: Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.10) }
+                    Row {
+                        id: lockRow
+                        x: 16; y: 12; width: parent.width - 32; spacing: 12
+                        Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width - (lockBtn.visible ? lockBtn.width + 12 : 0)
+                               text: page.tr(page.state === "setting_up" ? "resources.lockedSetup" : "resources.locked")
+                               wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor }
+                        Tools.SystemToolsButton { id: lockBtn; anchors.verticalCenter: parent.verticalCenter; settingsMenu: page.settingsMenu
+                            visible: page.ready && page.state !== "setting_up"; text: page.tr("btn.shutdown"); onClicked: page.run(["shutdown"]) }
+                    }
+                }
                 Item {
                     id: perfRow
                     // Three steps worked out from this computer's memory (never more than half of it).
