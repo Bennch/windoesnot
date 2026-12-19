@@ -2099,6 +2099,7 @@ var strings = {
     "winmode.access.title": "Zugriff und Netzwerk",
     "winmode.access.clipboard": "Zwischenablage teilen",
     "winmode.access.clipboardDesc": "Kopierter Text und Bilder gehen zwischen Linux und Windows hin und her. Standardmäßig aus.",
+    "winmode.access.pendingReconnect": "Gilt, sobald alle Windows-Programme geschlossen sind.",
     "winmode.access.internet": "Internet für Windows",
     "winmode.access.internetDesc": "Windows darf ins Internet, aber nicht auf deine anderen Geräte im Heimnetz.",
     "winmode.access.autosave": "Bei Inaktivität sparen",

@@ -75,6 +75,7 @@ def status(enabled, host_facts):
             "version_label": VERSION_LABELS.get(version, "Windows 11 Pro") if version else "", "ram_gb": round((host.get("memory_bytes") or 0) / 1024**3) or 4,
             "cpus": host.get("cpus") or 2, "disk_gb": 64, "disk_used_gb": round((host.get("disk_bytes") or 0) / 1024**3, 2),
             "clipboard": bool(opts.get("clipboard")), "printers": bool(opts.get("printers")),
+            "options_pending": bool(user.get("options_pending")),
             "devices": opts.get("devices", "ask"),
             "folders": _folders(opts.get("folders") or []), "network": "internet", "autosave": host.get("when_idle") not in ("keep", "run"), "keepRunning": host.get("when_idle") == "run",
             "notepad_session": host.get("notepad_session") == "restore",
@@ -265,7 +266,10 @@ def run(argv, versions, enabled, host_facts):
         if key == "ram_gb":
             return _result("agent", "SetOption", ("memoryGb", str(int(value))), "(ss)")
         if key in ("clipboard", "printers") and value in ("on", "off", "true", "false", "1", "0"):
-            return _result("agent", "SetOption", (key, value), "(ss)")
+            answer = _call("agent", "SetOption", (key, value), "(ss)")
+            if answer not in ("", "pending"):
+                raise BackendError(str(answer))
+            return {"ok": True, "pending": answer == "pending"}
         if key == "folders":
             selected = value.split(",") if value else []
             if any(folder not in config.FOLDER_CHOICES for folder in selected):

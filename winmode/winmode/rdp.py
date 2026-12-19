@@ -151,13 +151,14 @@ def prepare_session(args, password, log_path, done, native=NATIVE_CLIENT):
     return proc
 
 
-def resume_arguments(host, port, account, domain, drive=None, devices="ask"):
+def resume_arguments(host, port, account, domain, drive=None, devices="ask", clipboard=False, printers=False):
     """A connection that brings back the windows already open in Windows'
     session, after a save to disk or a lost connection: Remote Desktop
     shows every window of the session it reconnects to. It asks for no
     app (windoesnot-guest's --start with nothing to start ends at once), so a
     reconnect later on starts nothing again either."""
-    return arguments(host, port, account, domain, "Windows mode", "", [], drive=drive, devices=devices)
+    return arguments(host, port, account, domain, "Windows mode", "", [], drive=drive, devices=devices,
+                     clipboard=clipboard, printers=printers)
 
 
 def drive_arguments(drive):

@@ -10,6 +10,7 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 from unittest import mock
+from types import SimpleNamespace
 
 from winmode import compat, config, firewall, ovmf, guestlink, launchers, lifecycle, paths, rdp, theme
 
@@ -32,6 +33,60 @@ class DomainDisplay(unittest.TestCase):
         videos = domain.findall("./devices/video/model")
         self.assertEqual(len(videos), 1)
         self.assertEqual(videos[0].get("type"), "vga")
+
+
+class LiveRedirectionOptions(unittest.TestCase):
+    def make_agent(self, windows):
+        from winmode import agent
+        svc = agent.Agent.__new__(agent.Agent)
+        svc.options = {"clipboard": False, "printers": False}
+        svc.options_pending = False
+        svc.options_reconnecting = False
+        svc.windows = windows
+        svc.host = {"guest_address": "127.0.0.1", "rdp_port": 3389}
+        svc.conn = SimpleNamespace(running=True, waiting=False, stop_now=mock.Mock(), start=mock.Mock())
+        svc.desktop = SimpleNamespace(running=False)
+        svc.queue = []
+        svc.waking = False
+        svc.tagger = None
+        svc.starting = None
+        svc.installers = {}
+        svc.installed_since_refresh = False
+        svc.reopen_if_needed = mock.Mock()
+        svc.changed = mock.Mock()
+        svc.watch_rail = mock.Mock()
+        svc.record_problem = mock.Mock()
+        svc.credentials = lambda done: done({"account": "user", "password": "secret"})
+        svc.drive_folder = lambda: None
+        svc.device_setting = lambda: "never"
+        svc.app_for = lambda w: w.get("app", "")
+        return svc
+
+    def test_no_windows_reconnects_with_new_flags(self):
+        from winmode import agent
+        svc = self.make_agent([])
+        with mock.patch.object(config, "write_json"):
+            self.assertEqual(agent.Agent.m_set_option(svc, None, "clipboard", "on", None), "")
+        svc.conn.stop_now.assert_called_once()
+        args = svc.conn.start.call_args.args[0]
+        self.assertIn("+clipboard", args)
+        self.assertNotIn("/printer", args)
+        self.assertFalse(svc.options_pending)
+        svc.watch_rail.assert_called_once_with(None)
+
+    def test_open_window_defers_until_it_closes(self):
+        from winmode import agent
+        svc = self.make_agent([{"app": "editor"}])
+        with mock.patch.object(config, "write_json"):
+            self.assertEqual(agent.Agent.m_set_option(svc, None, "printers", "on", None), "pending")
+        self.assertTrue(svc.options_pending)
+        svc.conn.start.assert_not_called()
+        agent.Agent.set_windows(svc, [])
+        svc.conn.stop_now.assert_called_once()
+        args = svc.conn.start.call_args.args[0]
+        self.assertIn("/printer", args)
+        self.assertIn("-clipboard", args)
+        self.assertFalse(svc.options_pending)
 
 
 class AppInternet(unittest.TestCase):

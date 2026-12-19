@@ -296,6 +296,8 @@ class Agent:
         self.keyring = Keyring()
         self.host = {}
         self.windows = []
+        self.options_pending = False
+        self.options_reconnecting = False
         self.queue = []
         # The sign-in-only connection after Windows starts ahead of time.
         self.preparing = None
@@ -574,8 +576,55 @@ class Agent:
         self.export.emit("Changed")
 
     # Windows and the connection.
+    def reconnect_options_if_idle(self):
+        """Apply RDP redirection choices once no app can lose its window."""
+        if not getattr(self, "options_pending", False) or self.options_reconnecting:
+            return
+        if (any(self.app_for(w) != "" for w in self.windows) or self.conn.waiting
+                or self.waking or self.queue or self.desktop.running):
+            return
+        if not self.conn.running:
+            self.options_pending = False  # The next connection reads the saved options.
+            self.changed()
+            return
+        self.options_reconnecting = True
+
+        def go(creds):
+            self.options_reconnecting = False
+            if (any(self.app_for(w) != "" for w in self.windows) or self.conn.waiting
+                    or self.waking or self.queue or self.desktop.running):
+                self.changed()
+                return
+            if not self.conn.running:
+                self.options_pending = False
+                self.changed()
+                return
+            if not creds.get("password"):
+                self.record_problem("connection", "Windows mode couldn't sign in to Windows.",
+                                    details="No stored sign-in password for options reconnect")
+                self.changed()
+                return
+            args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389),
+                                        creds["account"], creds.get("domain", ""), drive=self.drive_folder(),
+                                        devices=self.device_setting(), clipboard=bool(self.options.get("clipboard")),
+                                        printers=bool(self.options.get("printers")))
+            self.conn.stop_now()
+            try:
+                self.conn.start(args, creds["password"])
+                self.connection_devices = self.device_setting()
+                self.connection_app = None
+                self.connection_app_seen = False
+                self.options_pending = False
+                self.watch_rail(None)
+            except OSError as e:
+                self.record_problem("connection", "Windows mode couldn't reconnect to Windows.", details=str(e))
+            self.changed()
+
+        self.credentials(go)
+
     def set_windows(self, ws):
         self.windows = ws
+        self.reconnect_options_if_idle()
         if self.tagger:
             self.tagger.scan()
         now = time.monotonic()
@@ -765,6 +814,7 @@ class Agent:
 
     def desktop_changed(self, is_open):
         if not is_open:
+            self.reconnect_options_if_idle()
             GLib.timeout_add_seconds(5, lambda: (self.m_refresh(None), False)[1])
 
     def connection_changed(self, is_open):
@@ -1100,7 +1150,8 @@ class Agent:
                 if not creds.get("password") or self.conn.running:
                     return
                 args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
-                                            creds.get("domain", ""), drive=self.drive_folder(), devices=self.device_setting())
+                                            creds.get("domain", ""), drive=self.drive_folder(), devices=self.device_setting(),
+                                            clipboard=bool(self.options.get("clipboard")), printers=bool(self.options.get("printers")))
                 try:
                     self.conn.start(args, creds["password"])
                     self.watch_rail(None, state["tries"])
@@ -1628,6 +1679,7 @@ class Agent:
             "lifecycle": h.get("state"),
             "diskBytes": h.get("disk_bytes") or 0,
             "memoryPending": bool(h.get("memory_pending")),
+            "options_pending": self.options_pending,
             "vm": h.get("vm"),
             "connection": self.conn.open,
             # Windows of apps only: Windows' own shell and helper windows are not something the person has open.
@@ -2142,7 +2194,8 @@ class Agent:
             if not creds.get("password") or self.conn.running:
                 return
             args = rdp.resume_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
-                                        creds.get("domain", ""), drive=self.drive_folder(), devices=self.device_setting())
+                                        creds.get("domain", ""), drive=self.drive_folder(), devices=self.device_setting(),
+                                        clipboard=bool(self.options.get("clipboard")), printers=bool(self.options.get("printers")))
             try:
                 self.conn.start(args, creds["password"])
                 self.watch_rail(None)
@@ -2376,10 +2429,15 @@ class Agent:
                       lambda r: defer.done(r if isinstance(r, str) else "That setting couldn't be changed."))
             return defer
         if key in ("printers", "clipboard"):
-            self.options[key] = value in ("true", "1", "yes", "on")
+            enabled = value in ("true", "1", "yes", "on")
+            if self.options.get(key) == enabled:
+                return "pending" if self.options_pending else ""
+            self.options[key] = enabled
             config.write_json(config.user_config_file(), self.options)
+            self.options_pending = self.conn.running or self.desktop.running or self.options_reconnecting
+            self.reconnect_options_if_idle()
             self.changed()
-            return ""
+            return "pending" if self.options_pending and not self.options_reconnecting else ""
         if key == "devices":
             if value not in rdp.DEVICE_CHOICES:
                 return "Choose ask, always, or never for camera and microphone."

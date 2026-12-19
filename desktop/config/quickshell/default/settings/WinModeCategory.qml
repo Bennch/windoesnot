@@ -614,6 +614,15 @@ Column {
                     title: page.tr("access.clipboard"); desc: page.tr("access.clipboardDesc")
                     Toggle { on: page.st.clipboard === true; onToggled: page.run(["set", "clipboard", on ? "off" : "on"]) }
                 }
+                Text {
+                    visible: page.st.options_pending === true
+                    text: page.tr("access.pendingReconnect")
+                    color: page.mutedColor
+                    font.pixelSize: UiI.UiScale.px(12)
+                    wrapMode: Text.WordWrap
+                    width: parent.width - 32
+                    x: 16
+                }
                 Divider {}
                 Row2 {
                     title: page.tr("access.devices"); desc: page.tr("access.devicesDesc")

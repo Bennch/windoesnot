@@ -29,7 +29,7 @@ class Contract(unittest.TestCase):
     def test_status_has_old_fields_and_new_sharing_switches(self):
         def answer(which, method):
             if which == "agent":
-                return {"state": "ready", "windows": 2, "options": {"folders": ["Documents"],
+                return {"state": "ready", "windows": 2, "options_pending": True, "options": {"folders": ["Documents"],
                           "printers": True, "clipboard": False}}
             return {"state": "Running", "memory_bytes": 4 * 1024**3, "disk_bytes": 2 * 1024**3,
                     "setup": {}, "when_idle": "automatic"}
@@ -40,6 +40,7 @@ class Contract(unittest.TestCase):
         self.assertEqual([x["id"] for x in out["folders"] if x["enabled"]], ["documents"])
         self.assertTrue(out["printers"])
         self.assertFalse(out["clipboard"])
+        self.assertTrue(out["options_pending"])
         self.assertEqual(out["devices"], "ask")
         self.assertIsNone(out["error"])
 
@@ -74,6 +75,10 @@ class Contract(unittest.TestCase):
         self.assertEqual(calls[1][0][:3], ("agent", "SetOption", ("folders", "Documents,Downloads")))
         with self.assertRaisesRegex(backend.BackendError, "bad_folder"):
             self.run_backend("set", "folders", "Home")
+
+    def test_redirection_setting_reports_pending(self):
+        with mock.patch.object(backend, "_call", return_value="pending"):
+            self.assertEqual(self.run_backend("set", "clipboard", "on"), {"ok": True, "pending": True})
 
     def test_device_setting_reaches_agent_and_rejects_bad_values(self):
         with mock.patch.object(backend, "_call", return_value="") as call:
