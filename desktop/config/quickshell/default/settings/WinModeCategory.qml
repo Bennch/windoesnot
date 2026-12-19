@@ -20,6 +20,13 @@ Column {
     readonly property color textColor: dark ? "#ffffff" : "#1a1a1a"
     readonly property color mutedColor: dark ? "#aaaaaa" : "#666666"
     readonly property color trackColor: dark ? "#3a3a3a" : "#c0c0c0"
+    // Three colours for the setup phases: getting Windows (blue), installing it
+    // (violet), making it ours (accent).
+    function phaseColor(phase) {
+        if (phase === "media") return "#3b82f6"
+        if (phase === "install" || phase === "activate") return "#8b5cf6"
+        return accent
+    }
 
     property var st: ({ state: "not_setup", demo: false })
     property var versions: []
@@ -28,7 +35,27 @@ Column {
     property var problems: []
     property int openProblem: -1
     property string appQuery: ""
-    readonly property var shownApps: appQuery === "" ? apps : apps.filter(function (a) {
+    // Most important first: pinned, then in Start by use, hidden ones last (Benni 19.12.2026).
+    // The order is fixed when the page first gets the list, so a row does not jump
+    // away under the pointer when its Start switch is flipped.
+    property var appOrder: ({})
+    function appRank(a) { return (a.pinned ? 0 : a.visible ? 1 : 2) }
+    onAppsChanged: {
+        var order = appOrder, fresh = apps.filter(function (a) { return order[a.id || a.name] === undefined })
+        if (fresh.length === 0) return
+        fresh.sort(function (a, b) {
+            if (appRank(a) !== appRank(b)) return appRank(a) - appRank(b)
+            if ((a.launches || 0) !== (b.launches || 0)) return (b.launches || 0) - (a.launches || 0)
+            return a.name.localeCompare(b.name)
+        })
+        var next = Object.keys(order).length
+        var copy = Object.assign({}, order)
+        for (var i = 0; i < fresh.length; i++) copy[fresh[i].id || fresh[i].name] = next + i
+        appOrder = copy
+    }
+    readonly property var sortedApps: apps.slice().sort(function (a, b) {
+        return (appOrder[a.id || a.name] || 0) - (appOrder[b.id || b.name] || 0) })
+    readonly property var shownApps: appQuery === "" ? sortedApps : sortedApps.filter(function (a) {
         return (a.name + " " + a.exe).toLowerCase().indexOf(appQuery.toLowerCase()) >= 0 })
     property string chosen: ""
     property bool confirmRemove: false
@@ -129,6 +156,28 @@ Column {
               onRunningChanged: if (running) page.settingsMenu.fileDialogOpen = true
               onExited: { page.settingsMenu.fileDialogOpen = false; page.refresh(); appsProc.running = true } }
 
+    // Round icon button with tooltip, as in the Windows mode widget.
+    component IconBtn: Rectangle {
+        id: ib
+        property string icon: ""
+        property string tip: ""
+        property bool primary: false
+        signal clicked()
+        width: 38; height: 38; radius: 19
+        color: primary ? page.accent : (ibMouse.containsMouse ? (page.dark ? "#3a3a3a" : "#d8d8d8") : (page.dark ? "#2e2e2e" : "#e6e6e6"))
+        border.width: primary ? 0 : 1; border.color: page.lineColor
+        Image {
+            anchors.centerIn: parent; width: 18; height: 18; sourceSize.width: 36; sourceSize.height: 36
+            source: Qt.resolvedUrl("../img/Win11-dark/" + ib.icon); fillMode: Image.PreserveAspectFit
+            layer.enabled: true
+            layer.effect: MultiEffect { colorization: 1.0; colorizationColor: ib.primary ? "#ffffff" : page.textColor }
+        }
+        MouseArea { id: ibMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ib.clicked() }
+        ToolTip.visible: ibMouse.containsMouse && ib.tip !== ""
+        ToolTip.text: ib.tip
+        ToolTip.delay: 400
+    }
+
     component Card: Rectangle {
         default property alias content: inner.data
         width: page.width; height: inner.height + 2; radius: 8; color: page.cardColor
@@ -207,11 +256,19 @@ Column {
                     width: parent.width; spacing: 6; topPadding: 6
                     Rectangle {
                         width: parent.width; height: 8; radius: 4; color: page.trackColor
-                        Rectangle { width: parent.width * ((page.st.setup ? page.st.setup.percent : 0) / 100); height: parent.height; radius: 4; color: page.accent
-                                    Behavior on width { NumberAnimation { duration: 400 } } }
+                        Rectangle { width: parent.width * ((page.st.setup ? page.st.setup.percent : 0) / 100); height: parent.height; radius: 4
+                                    color: page.phaseColor(page.st.setup ? page.st.setup.phase : "")
+                                    Behavior on width { NumberAnimation { duration: 400 } }
+                                    Behavior on color { ColorAnimation { duration: 400 } } }
                     }
                     Text {
                         text: page.st.setup ? page.tr("phase." + page.st.setup.phase) + " · " + Math.round(page.st.setup.percent) + " %" : ""
+                        font.pixelSize: UiI.UiScale.px(12); font.bold: true; color: page.phaseColor(page.st.setup ? page.st.setup.phase : "")
+                    }
+                    Text {
+                        visible: !!(page.st.setup && page.st.setup.detail)
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: page.st.setup && page.st.setup.detail ? page.st.setup.detail : ""
                         font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor
                     }
                     Text {
@@ -238,11 +295,15 @@ Column {
                     Tools.SystemToolsButton { visible: page.state === "not_setup"; settingsMenu: page.settingsMenu; primary: true; enabled: page.chosen !== "" && page.st.kvm !== false && page.termsOk
                         text: page.tr("btn.setup"); onClicked: page.runSetup() }
                     Tools.SystemToolsButton { visible: page.state === "setting_up"; settingsMenu: page.settingsMenu; text: page.tr("btn.cancel"); onClicked: page.run(["cancel-setup"]) }
-                    Tools.SystemToolsButton { visible: page.state === "stopped" || page.state === "paused" || page.state === "saved"; settingsMenu: page.settingsMenu; primary: true
-                        text: page.state === "paused" ? page.tr("btn.resume") : page.tr("btn.start"); onClicked: page.run(["start"]) }
-                    Tools.SystemToolsButton { visible: page.state === "running"; settingsMenu: page.settingsMenu; text: page.tr("btn.pause"); onClicked: page.run(["pause"]) }
-                    Tools.SystemToolsButton { visible: page.state === "running" || page.state === "paused"; settingsMenu: page.settingsMenu; text: page.tr("btn.save"); onClicked: page.run(["save"]) }
-                    Tools.SystemToolsButton { visible: page.ready && page.state !== "stopped"; settingsMenu: page.settingsMenu; text: page.tr("btn.shutdown"); onClicked: page.run(["shutdown"]) }
+                    IconBtn { visible: page.state === "stopped" || page.state === "paused" || page.state === "saved"; primary: true
+                        icon: "actions/symbolic/media-playback-start-symbolic.svg"
+                        tip: page.state === "paused" ? page.tr("btn.resume") : page.tr("btn.start"); onClicked: page.run(["start"]) }
+                    IconBtn { visible: page.state === "running"; icon: "actions/symbolic/media-playback-pause-symbolic.svg"
+                        tip: page.tr("btn.pause"); onClicked: page.run(["pause"]) }
+                    IconBtn { visible: page.state === "running" || page.state === "paused"; icon: "actions/symbolic/document-save-symbolic.svg"
+                        tip: page.tr("btn.save"); onClicked: page.run(["save"]) }
+                    IconBtn { visible: page.ready && page.state !== "stopped"; icon: "actions/symbolic/system-shutdown-symbolic.svg"
+                        tip: page.tr("btn.shutdown"); onClicked: page.run(["shutdown"]) }
                 }
             }
         }
@@ -367,8 +428,11 @@ Column {
                         Item {
                             width: parent.width; height: 58
                             Rectangle {
-                                x: 16; anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; radius: 8; color: Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.16)
-                                Text { anchors.centerIn: parent; text: modelData.name.charAt(0).toUpperCase(); font.pixelSize: UiI.UiScale.px(16); font.bold: true; color: page.accent }
+                                x: 16; anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; radius: 8; clip: true
+                                color: rowIcon.status === Image.Ready ? "transparent" : Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.16)
+                                Image { id: rowIcon; anchors.fill: parent; source: modelData.icon ? "file://" + modelData.icon : ""; fillMode: Image.PreserveAspectFit
+                                        sourceSize.width: 68; sourceSize.height: 68; asynchronous: true }
+                                Text { visible: rowIcon.status !== Image.Ready; anchors.centerIn: parent; text: modelData.name.charAt(0).toUpperCase(); font.pixelSize: UiI.UiScale.px(16); font.bold: true; color: page.accent }
                             }
                             Column {
                                 x: 64; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 450; spacing: 2

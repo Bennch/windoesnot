@@ -50,6 +50,20 @@ def lang():
 
 
 DE = {
+    "Installing drivers for the virtual machine": "Treiber für die virtuelle Maschine werden installiert",
+    "Connecting your shared folders": "Deine freigegebenen Ordner werden verbunden",
+    "Installing the WinDoesNot helper": "Der WinDoesNot-Helfer wird installiert",
+    "Turning on the window connection": "Die Fensterverbindung wird eingeschaltet",
+    "Setting up your Windows account": "Dein Windows-Konto wird eingerichtet",
+    "Removing adverts, tracking and unneeded apps": "Werbung, Tracking und unnötige Apps werden entfernt",
+    "Setting up updates": "Updates werden eingerichtet",
+    "Linking Documents, Pictures and Downloads": "Dokumente, Bilder und Downloads werden verknüpft",
+    "Preparing Office": "Office wird vorbereitet",
+    "Making startup faster": "Der Start wird beschleunigt",
+    "Installing graphics support": "Grafikunterstützung wird installiert",
+    "Installing runtimes (Visual C++, .NET)": "Laufzeitbibliotheken werden installiert (Visual C++, .NET)",
+    "Matching your colours": "Deine Farben werden übernommen",
+    "Finishing": "Wird abgeschlossen",
     "Camera and microphone will be available the next time Windows mode starts.": "Kamera und Mikrofon sind ab dem nächsten Start des Windows-Modus verfügbar.",
     "Windows mode": "Windows-Modus",
     "Windows desktop": "Windows-Desktop",

@@ -71,6 +71,23 @@ RERUN_TASK = "WinDoesNot setup again"
 # setup.ps1's steps, in order (guest/setup.ps1), for the "tune" stage.
 GUEST_STEPS = ["guest-tools", "shared-folder", "windoesnot-guest", "remote-desktop", "account", "tuning", "updates",
                "known-folders", "office-policies", "startup-trim", "opengl", "runtimes", "theme", "ready-task"]
+# What the tune stage shows while Windows works through GUEST_STEPS.
+GUEST_STEP_LABELS = {
+    "guest-tools": "Installing drivers for the virtual machine",
+    "shared-folder": "Connecting your shared folders",
+    "windoesnot-guest": "Installing the WinDoesNot helper",
+    "remote-desktop": "Turning on the window connection",
+    "account": "Setting up your Windows account",
+    "tuning": "Removing adverts, tracking and unneeded apps",
+    "updates": "Setting up updates",
+    "known-folders": "Linking Documents, Pictures and Downloads",
+    "office-policies": "Preparing Office",
+    "startup-trim": "Making startup faster",
+    "opengl": "Installing graphics support",
+    "runtimes": "Installing runtimes (Visual C++, .NET)",
+    "theme": "Matching your colours",
+    "ready-task": "Finishing",
+}
 
 TOOL_AGENT = "windoesnot-winmode (+https://windoesnot.io)"
 VIRTIO_BASE = "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads"
@@ -1794,7 +1811,8 @@ class Setup:
                 raise Problem("failed", "Windows couldn't finish getting ready. Try again.")
             name = stage.get("name")
             if name in GUEST_STEPS:
-                self.set_stage("tune", "active", 100 * GUEST_STEPS.index(name) // len(GUEST_STEPS))
+                self.set_stage("tune", "active", 100 * GUEST_STEPS.index(name) // len(GUEST_STEPS),
+                               GUEST_STEP_LABELS.get(name))
             if self.guest_setup_ended(stage):
                 # setup.ps1 stopped without failed/ready (19.12.2026: a locked
                 # stage.json ended it): the retry runs it again, skipping done steps.
