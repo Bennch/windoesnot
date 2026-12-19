@@ -53,7 +53,8 @@ with tempfile.TemporaryDirectory(prefix='windoesnot-trash-test-') as temp:
                 monitor=SimpleNamespace(get_geometry=lambda: SimpleNamespace(x=0, y=0)),
                 app=SimpleNamespace(primary_monitor_id='DP-1', windows=[]),
                 global_state=global_state, icons=[], trash_icon=None, show_trash=True,
-                is_trash_full=lambda: False, save_monitor_state=lambda: None)
+                is_trash_full=lambda: False, save_monitor_state=lambda: None,
+                _slot_positions=lambda n, x, y, reserved=(): [{'x': 32, 'y': 32}] * n)
 
         # A saved trash on the secondary monitor wins over primary placement.
         for saved_monitor, expected in [('HDMI-A-1', 'HDMI-A-1'), (None, 'DP-1')]:

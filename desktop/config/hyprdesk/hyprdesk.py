@@ -2553,21 +2553,16 @@ class MonitorWindow:
 
             debug(f"Icons in global state (all monitors): {len(existing_in_state)} icons")
 
-            # Neue Desktop-Dateien hinzufügen
-            _g = getattr(self, 'grid_size', GRID)
-            _start = int(round(32 / _g) * _g) if _g > 0 else 32
-            next_x, next_y = _start, _start
-            new_count = 0
+            # Neue Desktop-Dateien hinzufügen: auf freie Plätze, nie auf gespeicherte Icons (Papierkorb)
+            fresh = [item for item in desktop_items if item["name"] not in existing_in_state]
             for item in desktop_items:
                 if item["name"] in existing_in_state:
                     debug(f"  Skipping '{item['name']}' - already in state")
-                    continue  # Existiert bereits im State (auf irgendeinem Monitor)
-                debug(f"  Adding NEW icon: '{item['name']}' at ({next_x}, {next_y})")
-                pos = {"x": next_x, "y": next_y}
-                next_x += 96
-                if next_x > 800:
-                    next_x = 32
-                    next_y += 120
+            new_count = 0
+            saved_trash = saved_positions.get("Papierkorb")
+            reserved = [(saved_trash["x"], saved_trash["y"])] if saved_trash else []
+            for item, pos in zip(fresh, self._slot_positions(len(fresh), None, None, reserved) if fresh else []):
+                debug(f"  Adding NEW icon: '{item['name']}' at ({pos['x']}, {pos['y']})")
                 self.icons.append(DesktopIcon(self, item, pos=pos))
                 new_count += 1
             if new_count > 0:
@@ -2606,7 +2601,7 @@ class MonitorWindow:
                 debug(f"This is primary, showing trash here")
 
         if show_trash_here:
-            trash_pos = saved_positions.get("Papierkorb", {"x": 32, "y": next_y + 120 if desktop_items else 32})
+            trash_pos = saved_positions.get("Papierkorb") or self._slot_positions(1, None, None)[0]
             # Benutzerdefinierte Icons für vollen/leeren Papierkorb
             trash_icon_full = str(Path.home() / ".config/quickshell/default/img/icons8-full-bin-windows.svg")
             trash_icon_empty = str(Path.home() / ".config/quickshell/default/img/icons8-bin-windows-96.png")
@@ -3196,8 +3191,9 @@ class MonitorWindow:
         except Exception as e:
             print(f"clipboard read failed: {e}", file=sys.stderr)
 
-    def _slot_positions(self, n, x, y):
-        """n Icon-Positionen: ab (x, y) im Raster, oder ab dem ersten freien Platz wenn x/y fehlen."""
+    def _slot_positions(self, n, x, y, reserved=()):
+        """n Icon-Positionen: ab (x, y) im Raster, oder ab dem ersten freien Platz wenn x/y fehlen.
+        reserved: weitere belegte (x, y), z.B. der gespeicherte Papierkorb, der erst danach entsteht."""
         geo = self.monitor.get_geometry()
         grid = getattr(self, 'grid_size', GRID)
         snap = (lambda v: int(round(v / grid) * grid)) if grid > 0 else int
@@ -3214,7 +3210,7 @@ class MonitorWindow:
                 px += step_x
             return out
         # Ohne Zeigerposition: erste freie Plaetze von oben links
-        taken = [(i.x, i.y) for i in self.icons]
+        taken = [(i.x, i.y) for i in self.icons] + list(reserved)
         out = []
         for gy in range(snap(32), max_y + 1, step_y):
             for gx in range(snap(32), max_x + 1, step_x):
