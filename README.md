@@ -7,7 +7,7 @@
 </picture>
 </h1>
 
-**A familiar desktop. A free system.**
+**Everything you're used to. Just better.**
 
 A Linux desktop with a start menu, taskbar and desktop icons you recognize right away,
 built on [CachyOS](https://cachyos.org), [Hyprland](https://hypr.land) and
