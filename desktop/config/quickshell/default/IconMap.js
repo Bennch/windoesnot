@@ -40,6 +40,9 @@ function smartFix(name) {
     if (kebab !== name.toLowerCase()) {
         var kebabFixed = fix(kebab);
         if (kebabFixed !== kebab) return kebabFixed;
+        // A dotted app id (me.windoesnot.DeviceManager, org.gnome.TextEditor) is
+        // already the icon name: a guessed "device-manager" does not exist.
+        if (name.indexOf(".") !== -1) return name;
         // Try to find the icon directly
         return kebab;
     }

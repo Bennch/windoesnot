@@ -564,6 +564,8 @@ PanelWindow {
                     function windowIcon(appClass) {
                         // System dialogs without a desktop entry
                         if (appClass.toLowerCase() === "polkit-gnome-authentication-agent-1") return "system-lock-screen"
+                        // Device Manager is BigLinux's driver manager (br.com.biglinux.*): our icon
+                        if (appClass.toLowerCase().indexOf("biglinux") >= 0) return "me.windoesnot.DeviceManager"
                         // Windows mode apps: the class Windows reports is the desktop file's
                         // StartupWMClass, so ask the entries first (IconMap would guess).
                         if (appClass.indexOf("!") >= 0 || appClass.indexOf("windows.") === 0 || appClass === "MSEdge") {
