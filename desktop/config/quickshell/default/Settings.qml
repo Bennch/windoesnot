@@ -89,6 +89,8 @@ FloatingWindow {
     }
 
     property string currentCategory: "desktop"
+    // Weather switched on in Apps without a place: turn it on once a place is chosen.
+    property bool pendingWeatherOn: false
     // Full-text settings search (sidebar): results come from settings/Search.js.
     property string settingsQuery: ""
     property var settingsResults: SettingsSearch.search(settingsQuery, uiLanguage, 30)

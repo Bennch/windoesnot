@@ -1649,6 +1649,7 @@ var strings = {
     "share.error.not-configured": "Sharing needs to be set up once.",
     "share.menu": "Share in the network …",
     "share.menuEdit": "Edit network share …",
+    "apps.weatherNeedsPlace": "Choose a place first: clicking the switch opens the place search, then the weather turns on.",
     "share.folders.title": "Shared folders",
     "share.folders.empty": "You are not sharing any folder in the network. Right-click a folder in the file manager → “Share in the network …”.",
     "share.folders.stop": "Stop",

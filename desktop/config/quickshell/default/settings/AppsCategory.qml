@@ -53,6 +53,8 @@ Column {
                 }
                 Text {
                     text: Lang.get(modelData.description, _lang)
+                          + (modelData.propertyName === "weatherEnabled" && settingsMenu.weatherLatitude === 0 && settingsMenu.weatherLongitude === 0
+                             ? " " + Lang.get("apps.weatherNeedsPlace", _lang) : "")
                     font.pixelSize: UiI.UiScale.px(12)
                     color: settingsMenu.darkMode ? "#888" : "#666"
                     wrapMode: Text.WordWrap
@@ -77,7 +79,12 @@ Column {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         // the weather needs a place first (set under Taskbar > Weather)
-                        if (modelData.propertyName === "weatherEnabled" && !settingsMenu.weatherEnabled && settingsMenu.weatherLatitude === 0 && settingsMenu.weatherLongitude === 0) return
+                        // no place yet: go to the place search, weather turns on once one is chosen
+                        if (modelData.propertyName === "weatherEnabled" && !settingsMenu.weatherEnabled && settingsMenu.weatherLatitude === 0 && settingsMenu.weatherLongitude === 0) {
+                            settingsMenu.pendingWeatherOn = true
+                            settingsMenu.currentCategory = "alignment"
+                            return
+                        }
                         settingsMenu[modelData.propertyName] = !settingsMenu[modelData.propertyName]
                     }
                 }

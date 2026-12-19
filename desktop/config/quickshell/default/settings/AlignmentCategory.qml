@@ -71,6 +71,7 @@ Column {
                         settingsMenu.weatherCity = name
                         settingsMenu.weatherLatitude = parseFloat(r.lat)
                         settingsMenu.weatherLongitude = parseFloat(r.lon)
+                        if (settingsMenu.pendingWeatherOn) { settingsMenu.weatherEnabled = true; settingsMenu.pendingWeatherOn = false }
                         geocodeStatus.text = "✓ " + name + (addr.country ? ", " + addr.country : "")
                         geocodeStatus.color = "#4caf50"
                         suggestionsModel.clear()

@@ -1649,6 +1649,7 @@ var strings = {
     "share.error.not-configured": "Die Freigabe muss einmal eingerichtet werden.",
     "share.menu": "Im Netzwerk freigeben …",
     "share.menuEdit": "Netzwerkfreigabe bearbeiten …",
+    "apps.weatherNeedsPlace": "Zuerst einen Ort festlegen: Ein Klick auf den Schalter öffnet die Ortssuche, danach ist das Wetter an.",
     "share.folders.title": "Freigegebene Ordner",
     "share.folders.empty": "Du gibst gerade keinen Ordner im Netzwerk frei. Rechtsklick auf einen Ordner im Dateimanager → „Im Netzwerk freigeben …\".",
     "share.folders.stop": "Beenden",
