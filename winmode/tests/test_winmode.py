@@ -1781,7 +1781,8 @@ class AccountActivationAgent(unittest.TestCase):
         args = a.activation_desktop.started[0]
         self.assertIn("/u:activate", args)
         self.assertIn("/d:WILDPC", args)
-        self.assertIn("/title:Activate Windows", args)
+        from winmode import i18n
+        self.assertIn("/title:" + i18n.localize("Activate Windows"), args)
         # Not the person's shared folders.
         self.assertFalse(any(x.startswith("/drive:") for x in args))
         self.assertEqual(a.m_activation_password(None), "pw2")

@@ -23,7 +23,7 @@ import subprocess
 
 from gi.repository import Gio, GLib
 
-from . import config
+from . import config, i18n
 
 NATIVE_CLIENT = "/usr/libexec/windoesnot/windoesnot-rdp"
 REMOTE_APP_BUS = ("org.windoesnot.RemoteApp", "/org/windoesnot/RemoteApp", "org.windoesnot.RemoteApp")
@@ -177,7 +177,7 @@ def desktop_arguments(host, port, account, domain, drive=None, title="Windows de
         "/cert:tofu",
         "/sec:nla",
         "/auth-pkg-list:!kerberos",
-        f"/title:{plain(title)}",
+        f"/title:{plain(i18n.localize(title))}",
         "/dynamic-resolution",
         *drive_arguments(drive),
         *(["+clipboard"] if clipboard else ["-clipboard"]),

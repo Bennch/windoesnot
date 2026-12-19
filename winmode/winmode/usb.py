@@ -30,7 +30,7 @@ import xml.etree.ElementTree as ET
 
 from gi.repository import Gio, GLib
 
-from . import config, virsh
+from . import config, i18n, virsh
 
 SYSFS = "/sys/bus/usb/devices"
 SYS_BLOCK = "/sys/class/block"
@@ -569,33 +569,38 @@ class UsbManager:
         """Settings' "Use in Windows" switch. Giving a device to Windows
         needs an administrator (org.windoesnot.winmode.usb); taking it back
         never does. "" when done, else a sentence to show."""
+        uid = self.service.sender_uid(sender) if hasattr(self.service, "sender_uid") else None
+        def shown(text):
+            return i18n.localize_for_uid(text, uid)
         if not re.fullmatch(r"[0-9]+-[0-9]+(\.[0-9]+)*", port or ""):
-            return "That device isn't plugged in any more."
+            return shown("That device isn't plugged in any more.")
         why = self.service.claim(sender)
         if why:
-            return why
+            return shown(why)
         if not use:
-            self.choose(port, False, defer)
+            self.choose(port, False, defer, uid)
             return defer
 
         def allowed(ok):
             if ok:
-                self.choose(port, True, defer)
+                self.choose(port, True, defer, uid)
             else:
-                defer.done("Only an administrator can give devices to Windows.")
+                defer.done(shown("Only an administrator can give devices to Windows."))
 
         self.check_admin(sender, allowed)
         return defer
 
-    def choose(self, port, use, defer):
+    def choose(self, port, use, defer, uid=None):
+        def shown(text):
+            return i18n.localize_for_uid(text, uid)
         devices = scan()
         dev = next((d for d in devices if d["port"] == port), None)
         if dev is None:
-            defer.done("That device isn't plugged in any more.")
+            defer.done(shown("That device isn't plugged in any more."))
             return
         if use and dev["problem"] in ("keyboard", "pointer", "system", "blocked"):
-            defer.done("WinDoesNot needs this device, so it can't go to Windows." if dev["problem"] != "blocked"
-                       else "USB protection is blocking this device. Allow it first.")
+            defer.done(shown("WinDoesNot needs this device, so it can't go to Windows." if dev["problem"] != "blocked"
+                             else "USB protection is blocking this device. Allow it first."))
             return
         if use:
             self.remembered[dev["key"]] = {"name": dev["name"], "since": int(time.time())}
@@ -609,9 +614,9 @@ class UsbManager:
             mine = next((d for d in (snapshot or {}).get("devices", []) if d["port"] == port), None)
             problem = (mine or {}).get("problem")
             if use and problem == "full":
-                defer.done("Windows already has as many devices as it can take. Switch one off first.")
+                defer.done(shown("Windows already has as many devices as it can take. Switch one off first."))
             elif use and problem == "failed":
-                defer.done("Windows couldn't take this device. Unplug it, plug it back in and try again.")
+                defer.done(shown("Windows couldn't take this device. Unplug it, plug it back in and try again."))
             else:
                 defer.done("")
 

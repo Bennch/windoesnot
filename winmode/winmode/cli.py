@@ -38,7 +38,8 @@ from urllib.parse import unquote, urlparse
 
 from gi.repository import Gio, GLib
 
-from . import config, launchers
+from . import config, i18n, launchers
+from .i18n import t
 
 
 def call(bus_type, interface, method, args=None, signature=None, timeout=600):
@@ -67,17 +68,18 @@ def local_path(arg):
 def ask(question):
     """Yes or no from the person, in a plain dialog. None when no dialog
     tool is there to ask with."""
-    for tool, cmd in (("kdialog", ["kdialog", "--title", "Windows mode", "--yesno", question]),
-                      ("zenity", ["zenity", "--question", "--title=Windows mode", "--text", question])):
+    for tool, cmd in (("kdialog", ["kdialog", "--title", t("Windows mode"), "--yesno", i18n.localize(question)]),
+                      ("zenity", ["zenity", "--question", "--title=" + t("Windows mode"), "--text", i18n.localize(question)])):
         if shutil.which(tool):
             return subprocess.run(cmd).returncode == 0
     return None
 
 
 def tell(sentence):
+    sentence = i18n.localize(sentence)
     print(sentence, file=sys.stderr)
     if shutil.which("notify-send"):
-        subprocess.run(["notify-send", "--app-name=Windows mode", "--icon=windoesnot-windows-app", "Windows mode", sentence])
+        subprocess.run(["notify-send", "--app-name=" + t("Windows mode"), "--icon=windoesnot-windows-app", t("Windows mode"), sentence])
 
 
 def cmd_launch(app, files):
@@ -85,14 +87,14 @@ def cmd_launch(app, files):
     outside = agent("OutsideSharedFolders", (files,), "(as)") if files else []
     if outside:
         names = ", ".join(os.path.basename(f) for f in outside)
-        answer = ask(f"Windows apps can only open files in your shared folders. Copy {names} into Documents and open the copy?")
+        answer = ask(t("Windows apps can only open files in your shared folders. Copy {names} into Documents and open the copy?", names=names))
         if not answer:
             if answer is None:
-                tell("Windows apps can only open files in your shared folders. Move it to Documents, then try again.")
+                tell(t("Windows apps can only open files in your shared folders. Move it to Documents, then try again."))
             return 1
         copies = agent("CopyIntoDocuments", (outside,), "(as)")
         if "" in copies:
-            tell("The file couldn't be copied to Documents. Check there's space on this PC.")
+            tell(t("The file couldn't be copied to Documents. Check there's space on this PC."))
             return 1
         swap = dict(zip(outside, copies))
         files = [swap.get(f, f) for f in files]
@@ -169,7 +171,7 @@ def taskbar_status():
             print(json.dumps({"agent": None, "system": None}))
             return 0
         print(json.dumps({"agent": json.loads(agent("Status", timeout=10)),
-                          "system": json.loads(host("Status", timeout=10))}))
+                          "system": i18n.localize_fields(json.loads(host("Status", timeout=10)))}))
     except (GLib.Error, ValueError) as e:
         print(json.dumps({"agent": None, "system": None, "answering": False}))
         print(getattr(e, "message", str(e)), file=sys.stderr)
@@ -225,7 +227,7 @@ def main(argv):
             return taskbar_status()
         if cmd == "status":
             print(json.dumps({"agent": json.loads(agent("Status", timeout=10)),
-                              "system": json.loads(host("Status", timeout=10))}, indent=1))
+                              "system": i18n.localize_fields(json.loads(host("Status", timeout=10)))}, indent=1))
             return 0
         if cmd == "refresh-apps":
             sentence = agent("RefreshApps")

@@ -9,7 +9,7 @@ import os
 import locale
 from pathlib import Path
 
-from . import catalog, cli, config, launchers, paths
+from . import catalog, cli, config, i18n, launchers, paths
 
 
 class BackendError(Exception):
@@ -80,7 +80,7 @@ def status(enabled, host_facts):
             "notepad_session": host.get("notepad_session") == "restore",
             "lean": True, "open_windows": user.get("windows") or 0,
             "setup": {"phase": setup.get("stage") or user.get("stage") or "install", "percent": user.get("percent") or setup.get("percent") or 0,
-                      "problem": (user.get("problem") or {}).get("text") or "", "paused": bool(user.get("paused"))}
+                      "problem": i18n.localize((user.get("problem") or {}).get("text") or ""), "paused": bool(user.get("paused"))}
             if state == "setting_up" else None, "error": error, **facts}
 
 

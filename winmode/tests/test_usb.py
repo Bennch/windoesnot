@@ -471,9 +471,12 @@ class Manager(unittest.TestCase):
     def test_bad_ports_and_other_owners_are_refused(self):
         service = FakeService()
         m = usb.UsbManager(service)
-        self.assertIn("plugged in", m.m_set(":sender", "../../x", True, defer=None))
+        from winmode import i18n
+        self.assertEqual(m.m_set(":sender", "../../x", True, defer=None),
+                         i18n.localize_for_uid("That device isn't plugged in any more.", 1000))
         service.claims = "Windows mode on this PC is set up for Alex."
-        self.assertEqual(m.m_set(":sender", "1-2", True, defer=None), service.claims)
+        self.assertEqual(m.m_set(":sender", "1-2", True, defer=None),
+                         i18n.localize_for_uid(service.claims, 1000))
 
 
 if __name__ == "__main__":

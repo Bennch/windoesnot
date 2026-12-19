@@ -24,7 +24,8 @@ import uuid
 
 from gi.repository import Gio, GLib
 
-from . import compat, config, dbusutil, documents, install, launchers, msdl, paths, problems, rdp, theme
+from . import compat, config, dbusutil, documents, i18n, install, launchers, msdl, paths, problems, rdp, theme
+from .i18n import t
 
 XML = """
 <node>
@@ -210,10 +211,10 @@ def slow_reason(lifecycle, name):
     knows: how Windows was when the app was opened. Empty when nothing is
     known, and windoesnot-rdp says it plainly in its own words."""
     if lifecycle in ("Stopped", "NotInstalled", None):
-        return (f"Windows is starting up from off, which takes a minute or two and only happens now and then. "
-                f"{name} will open as soon as it's ready.")
+        return t("Windows is starting up from off, which takes a minute or two and only happens now and then. "
+                 "{name} will open as soon as it's ready.", name=name)
     if lifecycle == "Saved":
-        return f"Windows mode is being brought back from where it was saved. {name} will open as soon as it's ready."
+        return t("Windows mode is being brought back from where it was saved. {name} will open as soon as it's ready.", name=name)
     return ""
 
 
@@ -386,7 +387,7 @@ class Agent:
             "OpenDownloadPage": (self.m_open_download_page, "s", False),
             "Firmware": (self.m_firmware, "s", False),
             "ShowSetupProgress": (self.m_show_setup_progress, None, False),
-        })
+        }, transform=self._localize_reply)
         system.signal_subscribe(config.BUS_NAME, config.HOST_INTERFACE, None, config.OBJECT_PATH, None,
                                 Gio.DBusSignalFlags.NONE, self.host_signal)
         self.tagger = None  # windoesnot-rdp is native Wayland and names its windows itself (RemoteApp bus).
@@ -1546,6 +1547,17 @@ class Agent:
     def m_status(self, sender):
         return json.dumps(self.status())
 
+    @staticmethod
+    def _localize_reply(method, value):
+        if not isinstance(value, str) or not value:
+            return value
+        if method in ("Status", "Problems", "RunFile", "UninstallApp"):
+            try:
+                return json.dumps(i18n.localize_fields(json.loads(value)))
+            except ValueError:
+                pass
+        return i18n.localize(value)
+
     def m_problems(self, sender):
         return json.dumps(problems.read())
 
@@ -2157,7 +2169,8 @@ class Agent:
             log("told:", title)
 
         self.session.call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
-                          GLib.Variant("(susssasa{sv}i)", ("Windows mode", 0, icon, title, body, flat,
+                          GLib.Variant("(susssasa{sv}i)", (t("Windows mode"), 0, icon, i18n.localize(title), i18n.localize(body),
+                                                          [i18n.localize(part) if i % 2 else part for i, part in enumerate(flat)],
                                                           {"desktop-entry": GLib.Variant("s", "org.windoesnot.winmode")}, -1)),
                           GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 5000, None, sent)
 
@@ -2174,12 +2187,18 @@ class Agent:
         """Board 9.11. The time is the service's own estimate, which is
         longer than the boards' 25 minutes until setups have been timed."""
         left = str((self.host.get("setup") or {}).get("left") or "")
-        when = ("in " + left[0].lower() + left[1:].removesuffix(" left")) if left.startswith("About ") else "soon"
+        if left == "About a minute left":
+            when = t("in about a minute")
+        elif left.startswith("About ") and left.endswith(" minutes left"):
+            when = t("in about {minutes} minutes", minutes=left[6:-13])
+        else:
+            when = t("soon")
         what = "Word, Excel, PowerPoint and Outlook" if office else "Windows apps"
-        self.notify_actions("Setting up Windows mode",
-                            f"Carry on using WinDoesNot. {what} will be ready {when}. Follow along from Windows mode on the taskbar.",
-                            [("show-progress", "Show progress", lambda: self.m_show_setup_progress(None)),
-                             ("ok", "OK", lambda: None)])
+        self.notify_actions(t("Setting up Windows mode"),
+                            t("Carry on using WinDoesNot. {what} will be ready {when}. Follow along from Windows mode on the taskbar.",
+                              what=t(what), when=when),
+                            [("show-progress", t("Show progress"), lambda: self.m_show_setup_progress(None)),
+                             ("ok", t("OK"), lambda: None)])
 
     def notify_ready(self, office):
         """Board 9.14: once, when everything is installed."""
@@ -2194,19 +2213,20 @@ class Agent:
             # The board's row of app icons waits on the notification popup,
             # which shows no pictures in the text.
             names = [n for _, n in apps]
-            listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-            body = (f"{listed} {'is' if len(names) == 1 else 'are'} in Start. "
-                    f"Open {'it' if len(names) == 1 else 'one'} and sign in once with your Microsoft account.")
+            listed = names[0] if len(names) == 1 else t("{apps} and {last}", apps=", ".join(names[:-1]), last=names[-1])
+            body = (t("{apps} is in Start. Open it and sign in once with your Microsoft account.", apps=listed)
+                    if len(names) == 1 else
+                    t("{apps} are in Start. Open one and sign in once with your Microsoft account.", apps=listed))
         else:
-            body = "Windows apps you install appear in Start."
-        actions = [("show-start", "Show in Start", show_start)]
+            body = t("Windows apps you install appear in Start.")
+        actions = [("show-start", t("Show in Start"), show_start)]
         if any(i == "word" for i, _ in apps):
-            actions.append(("open-word", "Open Word", open_word))
-        self.notify_actions("Windows mode is ready", body, actions)
+            actions.append(("open-word", t("Open Word"), open_word))
+        self.notify_actions(t("Windows mode is ready"), body, actions)
 
     def notify(self, text):
         self.session.call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
-                          GLib.Variant("(susssasa{sv}i)", ("Windows mode", 0, "windoesnot-windows-app", "Windows mode", text, [], {}, -1)),
+                          GLib.Variant("(susssasa{sv}i)", (t("Windows mode"), 0, "windoesnot-windows-app", t("Windows mode"), i18n.localize(text), [], {}, -1)),
                           None, Gio.DBusCallFlags.NONE, 5000, None, None)
 
     def setup_finished(self):
