@@ -53,6 +53,15 @@ Column {
     Rectangle {
         visible: page.available
         width: parent.width; height: rows.height + 2; radius: 8; color: page.cardColor; border.color: page.lineColor; border.width: 1; clip: true
+        // The whole empty card is the button: double-click to share a folder.
+        // Outside the Column, which would stack it under the text and double the card's height.
+        MouseArea {
+            id: emptyArea
+            visible: page.shares.length === 0
+            anchors.fill: parent
+            hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onDoubleClicked: page.pickFolder()
+        }
         Column {
             id: rows; x: 1; y: 1; width: parent.width - 2
             Column {
@@ -62,14 +71,6 @@ Column {
                 opacity: emptyArea.containsMouse ? 1 : 0.92
                 Image { anchors.horizontalCenter: parent.horizontalCenter; width: 48; height: 48; source: Qt.resolvedUrl("../img/folder.svg"); sourceSize.width: 96; sourceSize.height: 96; fillMode: Image.PreserveAspectFit; opacity: 0.8 }
                 Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: page.tr("folders.empty"); font.pixelSize: UiI.UiScale.px(13); color: page.mutedColor }
-            }
-            // The whole empty card is the button: click to share a folder.
-            MouseArea {
-                id: emptyArea
-                visible: page.shares.length === 0
-                width: parent.width; height: emptyState.height; y: emptyState.y
-                hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                onClicked: page.pickFolder()
             }
             Repeater {
                 model: page.shares
