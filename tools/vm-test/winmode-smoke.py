@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import sys
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -59,8 +60,33 @@ class Smoke:
                f"HYPRLAND_INSTANCE_SIGNATURE={signature}"]
         return self.guest("/usr/bin/runuser", "-u", user, "--", "/usr/bin/env", *env, *args, check=check)
 
-    def cli(self, *args):
-        output = self.session(CLI, *args)
+    def detached_cli(self, *args, timeout=210):
+        token = uuid.uuid4().hex
+        output_path = f"/tmp/winmode-smoke-{token}.out"
+        status_path = f"/tmp/winmode-smoke-{token}.status"
+        command = shlex.join([CLI, *args])
+        inner = f"{command} > {shlex.quote(output_path)} 2>&1; printf '%s' \"$?\" > {shlex.quote(status_path)}"
+        launcher = f"/usr/bin/setsid -f /usr/bin/bash -lc {shlex.quote(inner)} </dev/null >/dev/null 2>&1"
+        self.session("/usr/bin/bash", "-lc", launcher)
+        if self.dry_run:
+            self.shell(f"cat {shlex.quote(status_path)} {shlex.quote(output_path)}")
+            return ""
+        deadline = time.monotonic() + timeout
+        try:
+            while time.monotonic() < deadline:
+                result = self.shell(f"cat {shlex.quote(status_path)}", check=False)
+                if result["code"] == 0:
+                    output = self.shell(f"cat {shlex.quote(output_path)}", check=False)
+                    if result["stdout"] != "0" or output["code"]:
+                        raise Failure(f"Windows mode {args} exited {result['stdout']}: {output['stdout']!r} {output['stderr']!r}")
+                    return output["stdout"]
+                time.sleep(2)
+            raise Failure(f"Windows mode {args} did not finish within {timeout} s")
+        finally:
+            self.shell(f"rm -f {shlex.quote(status_path)} {shlex.quote(output_path)}", check=False)
+
+    def cli(self, *args, detached=False):
+        output = self.detached_cli(*args) if detached else self.session(CLI, *args)
         if self.dry_run:
             return {}
         try:
@@ -110,7 +136,7 @@ class Smoke:
 
     def launch(self, app_id, timeout=30):
         baseline = {str(c.get("address")) for c in self.clients()}
-        reply = self.cli("launch", app_id)
+        reply = self.cli("launch", app_id, detached=True)
         if self.dry_run:
             self.clients()
             self.connection()
@@ -185,13 +211,13 @@ class Smoke:
     def check_status(self):
         status = self.cli("status")
         if self.dry_run:
-            self.cli("start")
+            self.cli("start", detached=True)
             return {"planned": "start if stopped or paused"}
         if status.get("state") not in ("running", "paused", "stopped"):
             raise Failure(f"Unexpected state: {status!r}")
         evidence = {"initial": status}
         if status["state"] in ("paused", "stopped"):
-            evidence["start"] = self.cli("start")
+            evidence["start"] = self.cli("start", detached=True)
         return evidence
 
     def find_apps(self, requested):
@@ -266,8 +292,9 @@ class Smoke:
 
     def stop_notepad(self):
         # Run in the nested Windows guest through its own QGA, via the Linux guest.
-        script = ("from winmode import config, qga; import sys; "
-                  "code,out,err=qga.powershell(config.load()['domain'], "
+        script = ("import sys; sys.path.insert(0, '/usr/lib/windoesnot'); "
+                  "from winmode import qga; "
+                  "code,out,err=qga.powershell('windoesnot-windows', "
                   "'Stop-Process -Name Notepad -Force -ErrorAction SilentlyContinue', 60); "
                   "print(out); print(err, file=sys.stderr); sys.exit(code)")
         self.guest("/usr/bin/python3", "-c", script)
@@ -302,7 +329,7 @@ class Smoke:
         for action, expected in (("pause", "paused"), ("save", "saved"),
                                  ("shutdown", "stopped"), ("start", "running")):
             started = time.monotonic()
-            reply = self.cli(action)
+            reply = self.cli(action, detached=action == "start")
             status = self.wait_state(expected)
             events.append({"action": action, "state": status, "reply": reply,
                            "seconds": round(time.monotonic() - started, 2)})

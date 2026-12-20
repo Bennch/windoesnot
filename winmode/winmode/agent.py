@@ -15,6 +15,7 @@ a sentence to show, or nothing.
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -309,6 +310,7 @@ class Agent:
         self.waking = False
         self.removing = False
         self.launches = {}
+        self.remote_windows = {}
         self.last_launch = None
         self.last_app = None
         self.refreshed = False
@@ -355,7 +357,8 @@ class Agent:
         # windoesnot-rdp's windows for apps being opened, by token, and its
         # interface on the session bus.
         self.loading = {}
-        self.remote = rdp.RemoteApp(session, on_window=self.remote_window, on_loading=self.remote_loading,
+        self.remote = rdp.RemoteApp(session, on_window=self.remote_window, on_window_gone=self.remote_window_gone,
+                                    on_loading=self.remote_loading,
                                     on_details=self.remote_details, on_close_stalled=self.remote_close_stalled,
                                     on_retry=self.remote_retry)
         # Launches still waiting for their first window, watched for a
@@ -651,9 +654,12 @@ class Agent:
         # well be on screen already: the screen's own time is used when the
         # window has been seen there.
         for w in ws:
-            seen = self.tagger.seen_at_handle(w.get("hwnd")) if self.tagger else None
+            seen = getattr(self, "remote_windows", {}).get(w.get("hwnd"), (None, None))[0]
+            if not seen and self.tagger:
+                seen = self.tagger.seen_at_handle(w.get("hwnd"))
             if seen:
                 self.window_appeared(self.app_for(w), w.get("hwnd"), seen, "window on screen")
+        self.check_visible_launches()
         self.reopen_if_needed()
 
     # Per-launch timing (brief 5.5a). Each launch records, in seconds from
@@ -679,7 +685,7 @@ class Agent:
         if app_id == getattr(self, "connection_app", None):
             self.connection_app_seen = True
         rec = self.launches.get(app_id)
-        if rec and handle not in rec["known"]:
+        if rec and (handle not in rec["known"] or rec["info"].get("process_started") is not None):
             del self.launches[app_id]
             self.record_launch(app_id, rec, now, how)
             for done in rec.get("visible_done", []):
@@ -795,6 +801,25 @@ class Agent:
             return None
         return "" if launchers.is_shell(image) else launchers.app_id_for_image(image, self.registry)
 
+    def title_matches_app(self, title, app_id):
+        name = self.registry.get(app_id, {}).get("name") or app_id
+        return bool(title and name and re.search(r"(?:^|\s[-–—]\s)" + re.escape(name) + r"$", title, re.I))
+
+    def check_visible_launches(self):
+        """Use only RAIL windows actually shown on the host, including an
+        existing single-instance window reused by a successful guest launch."""
+        for handle, (seen, title) in list(getattr(self, "remote_windows", {}).items()):
+            window = next((w for w in self.windows if w.get("hwnd") == handle), None)
+            app_id = self.app_for(window)
+            if not app_id:
+                matches = [key for key, rec in self.launches.items()
+                           if rec["info"].get("process_started") is not None
+                           and self.title_matches_app(title, key)]
+                app_id = matches[0] if len(matches) == 1 else None
+            if app_id and app_id in self.launches and self.launches[app_id]["info"].get("process_started") is not None:
+                self.remote.set_window_app(handle, launchers.PREFIX + app_id)
+                self.window_appeared(app_id, handle, max(seen, self.launches[app_id]["t0"]), "window on screen")
+
     def lookup_window(self, handle, done):
         for w in self.windows:
             if w.get("hwnd") == handle:
@@ -819,6 +844,8 @@ class Agent:
 
     def connection_changed(self, is_open):
         log("connection", "open" if is_open else "closed")
+        if not is_open:
+            self.remote_windows.clear()
         if not is_open and any(self.app_for(w) for w in self.windows):
             def disconnected():
                 if (not self.conn.running and self.host.get("state") == "Running"
@@ -1020,13 +1047,26 @@ class Agent:
         """A window from windoesnot-rdp: which app it is decides its taskbar
         group, and its arrival is the launch's time to window."""
         now = time.monotonic()
+        self.remote_windows[window_id] = (now, title)
         self.connection_seen(now)
 
         def found(app_id):
+            if not app_id:
+                # After a managed save, the Windows guest may not yet know the
+                # process of a RAIL window. A title can identify a pending app
+                # only after the guest has confirmed that launch.
+                matches = [key for key, rec in self.launches.items()
+                           if rec["info"].get("process_started") is not None
+                           and self.title_matches_app(title, key)]
+                app_id = matches[0] if len(matches) == 1 else None
             if app_id:
                 self.remote.set_window_app(window_id, launchers.PREFIX + app_id)
                 self.window_appeared(app_id, window_id, now, "window on screen")
         self.lookup_window(window_id, found)
+        self.check_visible_launches()
+
+    def remote_window_gone(self, window_id):
+        self.remote_windows.pop(window_id, None)
 
     def remote_loading(self, token, reason, window_id):
         window = self.loading.pop(token, None)
@@ -1233,6 +1273,7 @@ class Agent:
                     self.mark(app_id, "process_started")
                     self.app_window_stage(app_id, "almost")
                     self.mark(app_id, "warm", bool(reply.get("warm")))
+                    self.check_visible_launches()
                     self.wait_for_visible(app_id, done)
                 elif reply.get("error") in ("no-session", "not-connected", "timeout") and time.monotonic() < deadline:
                     # The guest session helper can appear between polls after

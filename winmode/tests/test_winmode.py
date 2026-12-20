@@ -955,6 +955,36 @@ class Reliability(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertIn("didn't appear", result[0])
 
+    def test_restored_single_instance_window_confirms_launch(self):
+        a = self.bare_agent()
+        a.registry = {"notepad": {"name": "Notepad"}}
+        a.windows = [{"hwnd": 12, "image": r"C:\Windows\notepad.exe"}]
+        a.remote_windows = {12: (10, "Notes - Notepad")}
+        a.remote = SimpleNamespace(set_window_app=mock.Mock())
+        a.record_launch = mock.Mock()
+        a.connection_app = None
+        a.start_timing("notepad", 20, {})
+        a.mark("notepad", "process_started", now=21)
+        a.check_visible_launches()
+        result = []
+        a.wait_for_visible("notepad", result.append)
+        self.assertEqual(result, [""])
+        a.remote.set_window_app.assert_called_once_with(12, "windows.notepad")
+
+    def test_restored_window_without_process_uses_pending_app_title(self):
+        a = self.bare_agent()
+        a.registry = {"notepad": {"name": "Notepad"}}
+        a.windows = [{"hwnd": 12, "image": None}]
+        a.remote_windows = {12: (21, "Untitled - Notepad")}
+        a.remote = SimpleNamespace(set_window_app=mock.Mock())
+        a.record_launch = mock.Mock()
+        a.connection_app = None
+        a.start_timing("notepad", 20, {})
+        a.mark("notepad", "process_started", now=21)
+        a.check_visible_launches()
+        self.assertNotIn("notepad", a.launches)
+        a.remote.set_window_app.assert_called_once_with(12, "windows.notepad")
+
     def test_installer_helper_does_not_wait_for_a_window(self):
         a = self.bare_agent()
         a.start_timing("installer", 0, {})
