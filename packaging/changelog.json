@@ -2,7 +2,7 @@
   "comment": "WinDoesNot changes per desktop package release, newest first. Shown in Settings > Updates; entries marked unreleased are never offered as an update.",
   "releases": [
     {
-      "version": "0.2.0",
+      "version": "0.2.0-1",
       "date": "2026-12-12",
       "unreleased": true,
       "de": [
