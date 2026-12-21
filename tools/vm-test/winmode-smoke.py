@@ -213,10 +213,10 @@ class Smoke:
         if self.dry_run:
             self.cli("start", detached=True)
             return {"planned": "start if stopped or paused"}
-        if status.get("state") not in ("running", "paused", "stopped"):
+        if status.get("state") not in ("running", "paused", "stopped", "saved"):
             raise Failure(f"Unexpected state: {status!r}")
         evidence = {"initial": status}
-        if status["state"] in ("paused", "stopped"):
+        if status["state"] in ("paused", "stopped", "saved"):
             evidence["start"] = self.cli("start", detached=True)
         return evidence
 
