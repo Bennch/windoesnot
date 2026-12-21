@@ -302,6 +302,9 @@ class Agent:
         self.queue = []
         # The sign-in-only connection after Windows starts ahead of time.
         self.preparing = None
+        # A Power start/restart owns the preparation until Windows' desktop
+        # has synced. Launches arriving meanwhile must not interrupt it.
+        self.power_preparing = False
         self.device_answer = None
         self.device_waiting = []
         self.connection_devices = "never"
@@ -437,15 +440,19 @@ class Agent:
         the session left disconnected, so the first app takes it over in a
         couple of seconds instead of waiting for Windows to sign in and start
         its shell (about three seconds more, measured by Wild OS). Only while
-        no connection is open or opening. then(ok), if given, runs once the
+        no connection is open or opening, except a loading client waiting for
+        Power's cold start. then(ok), if given, runs once the
         sign-in has ended or could not start."""
         finish = then or (lambda ok: None)
-        if self.conn.running or self.preparing is not None or self.activation:
+        # A launch may already have spawned its loading window, but that
+        # client is still waiting for connection arguments (not signed in).
+        if self.conn.open or (self.conn.running and not self.power_preparing) or self.preparing is not None or self.activation:
             finish(False)
             return
 
         def go(creds):
-            if not creds.get("password") or self.conn.running or self.preparing is not None:
+            if (not creds.get("password") or self.conn.open
+                    or (self.conn.running and not self.power_preparing) or self.preparing is not None):
                 finish(False)
                 return
             args = rdp.prepare_arguments(self.host.get("guest_address"), self.host.get("rdp_port", 3389), creds["account"],
@@ -896,7 +903,8 @@ class Agent:
             done(ACTIVATING)
             return
         started = time.monotonic()
-        self.end_preparing()
+        if not self.power_preparing:
+            self.end_preparing()
         window = self.open_app_window(app_id, name, path)
         if not window:
             self.show_starting(name, app_id)
@@ -969,7 +977,7 @@ class Agent:
     def wake_then_launch(self):
         """Wakes Windows, then starts every queued launch: inside the
         session when the connection is open, or with a new connection."""
-        if self.waking:
+        if self.waking or self.power_preparing:
             return
         self.waking = True
 
@@ -2194,13 +2202,29 @@ class Agent:
         def finished(reply):
             self.refresh_host()
             if not reply.get("ok"):
+                self.power_preparing = False
+                if self.queue:
+                    self.wake_then_launch()
                 log(action, "failed:", reply.get("error"))
                 done(reply.get("message") or failed.get(action, "That didn't work.") + " Try again, or restart the PC.")
                 return
-            if action in ("resume", "start", "restart"):
+            # Wake only proves that RDP accepts connections. A cold boot may
+            # still be signing in; prepare_session proves the shell has sent
+            # its desktop before an app connection takes over the session.
+            if action == "restart" or (action == "start" and reply.get("from") == "stopped"):
+                def prepared(ok):
+                    self.power_preparing = False
+                    self.reopen_windows()
+                    done("Windows didn't finish shutting down, so Windows mode switched it off." if reply.get("forced") else "")
+                    if self.queue:
+                        self.wake_then_launch()
+                self.prepare_session(then=prepared)
+                return
+            if action in ("resume", "start"):
                 self.reopen_windows()
-            if action in ("start", "restart"):
-                self.prepare_session()
+            self.power_preparing = False
+            if self.queue:
+                self.wake_then_launch()
             if reply.get("forced"):
                 done("Windows didn't finish shutting down, so Windows mode switched it off.")
                 return
@@ -2214,6 +2238,8 @@ class Agent:
             self.conn.close()
             self.desktop.close()
             self.end_preparing()
+        if action in ("start", "restart"):
+            self.power_preparing = True
         self.call_json("Power", (action,), "(s)", finished, timeout=POWER_TIMEOUT)
 
     def reopen_windows(self, within=90):

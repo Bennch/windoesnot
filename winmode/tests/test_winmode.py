@@ -718,6 +718,7 @@ class Reliability(unittest.TestCase):
         a = agent.Agent.__new__(agent.Agent)
         a.queue, a.waking, a.launches, a.windows, a.loading = [], False, {}, [], {}
         a.removing, a.preparing = False, None
+        a.power_preparing = False
         a.options, a.registry = {"devices": "ask"}, {}
         a.calls = []
         a.call_json = lambda method, args=None, signature=None, done=None, timeout=600: a.calls.append((method, done))
@@ -1025,6 +1026,7 @@ class Desktop(unittest.TestCase):
         from winmode import agent
         a = agent.Agent.__new__(agent.Agent)
         a.removing, a.preparing, a.queue, a.activation = False, None, [], None
+        a.power_preparing = False
         a.options = {"devices": "never"}
         a.host = {"guest_address": "192.168.207.10", "rdp_port": 3389, "account": "windoesnot"}
         a.conn, a.desktop = Client(), Client(desktop_running)
@@ -1054,7 +1056,7 @@ class Desktop(unittest.TestCase):
         a = self.agent(desktop_running=True)
         a.refresh_host = lambda then=None: None
         a.reopen_windows = lambda within=90: None
-        a.prepare_session = lambda: None
+        a.prepare_session = lambda then=None: then and then(True)
         a.power(lambda message: None, "restart")
         self.assertEqual(a.desktop.closed, 1)
         self.assertEqual(a.conn.closed, 1)

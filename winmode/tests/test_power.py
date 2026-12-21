@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import unittest
+from unittest import mock
 
 from winmode import documents, rdp
 
@@ -143,6 +144,7 @@ class Power(unittest.TestCase):
         a = agent.Agent.__new__(agent.Agent)
         a.calls, a.asked, a.closed, a.answers = [], [], [], []
         a.windows, a.host, a.registry, a.waking, a.preparing = [], {}, {}, False, None
+        a.queue, a.power_preparing = [], False
         a.conn = type("Conn", (), {"open": True, "running": True, "close": lambda c: a.closed.append(True)})()
         a.desktop = type("Desktop", (), {"close": lambda c: None})()
         a.documents_now = lambda done, timeout=20, unanswered=None: unanswered() if docs is None and unanswered else done(docs or [])
@@ -151,7 +153,7 @@ class Power(unittest.TestCase):
             a.calls.append((method, args)), done and done({"ok": True}))
         a.refresh_host = lambda then=None: None
         a.reopen_windows = lambda within=90: None
-        a.prepare_session = lambda: None
+        a.prepare_session = lambda then=None: then and then(True)
         a.notify = lambda text: a.calls.append(("notify", text))
         return a
 
@@ -186,6 +188,89 @@ class Power(unittest.TestCase):
         d = Defer()
         a.m_power(None, "shutdown", d)
         self.assertIn("switched it off", d.out[0])
+
+    def test_cold_start_waits_for_shell_before_an_immediate_launch(self):
+        a = self.agent([])
+        a.removing = a.activation = False
+        a.conn.open = a.conn.running = False
+        a.open_app_window = lambda *args: None
+        a.show_starting = lambda *args: None
+        interrupted, prepared, calls = [], [], []
+        a.end_preparing = lambda: interrupted.append(True)
+        a.prepare_session = lambda then=None: prepared.append(then)
+        a.call_json = lambda method, args=None, signature=None, done=None, timeout=600: calls.append((method, done))
+
+        start = Defer()
+        a.power(start.done, "start")
+        # A second request can arrive even before Power has answered.
+        a.launch(r"C:\Windows\notepad.exe", [], "Notepad", "notepad", lambda message: None)
+        self.assertEqual([method for method, _ in calls], ["Power"])
+        self.assertEqual(interrupted, [])
+        calls[0][1]({"ok": True, "from": "stopped"})
+        self.assertEqual(start.out, [])
+        self.assertEqual([method for method, _ in calls], ["Power"])
+        prepared[0](True)  # --prepare-session saw Windows' desktop and disconnected.
+        self.assertEqual(start.out, [""])
+        self.assertEqual([method for method, _ in calls], ["Power", "Wake"])
+        self.assertEqual(interrupted, [])
+
+    def test_start_from_paused_or_saved_does_not_wait_for_preparation(self):
+        for state in ("paused", "saved"):
+            a = self.agent([])
+            prepared = []
+            a.prepare_session = lambda then=None: prepared.append(then)
+            a.call_json = lambda method, args=None, signature=None, done=None, timeout=600: done(
+                {"ok": True, "from": state})
+            result = Defer()
+            a.power(result.done, "start")
+            self.assertEqual(result.out, [""])
+            self.assertEqual(prepared, [])
+
+    def test_launch_immediately_after_start_returns_uses_prepared_session(self):
+        a = self.agent([])
+        a.removing = a.activation = False
+        a.conn.open = a.conn.running = False
+        a.open_app_window = lambda *args: None
+        a.show_starting = lambda *args: None
+        interrupted, calls, active = [], [], [False]
+        a.end_preparing = lambda: interrupted.append(active[0])
+        def prepare(then=None):
+            active[0] = True
+            active[0] = False  # The preparer saw and disconnected the desktop.
+            then(True)
+        a.prepare_session = prepare
+        result = Defer()
+        a.call_json = lambda method, args=None, signature=None, done=None, timeout=600: (
+            calls.append(method), done({"ok": True, "from": "stopped"}) if method == "Power" else None)
+        a.power(result.done, "start")
+        self.assertEqual(result.out, [""])
+        a.launch(r"C:\Windows\notepad.exe", [], "Notepad", "notepad", lambda message: None)
+        self.assertEqual(calls, ["Power", "Wake"])
+        self.assertEqual(interrupted, [False])
+
+    def test_preparation_runs_while_a_loading_client_waits_for_arguments(self):
+        from winmode import agent
+        a = self.agent([])
+        del a.prepare_session
+        a.power_preparing = True
+        a.activation = None
+        a.host = {"guest_address": "192.168.207.10", "account": "windoesnot"}
+        a.conn.open = False
+        a.conn.running = True  # spawn() has shown the loader, but has not connected.
+        a.conn.native_client = "/unused"
+        a.credentials = lambda done: done({"account": "windoesnot", "password": "pw"})
+        a.drive_folder = lambda: None
+        ended, result = [], []
+        with mock.patch.object(agent.rdp, "prepare_session", side_effect=lambda *args, **kwargs: ended.append(args[3])) as run:
+            a.prepare_session(then=result.append)
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(result, [])
+        ended[0](True)
+        self.assertEqual(result, [True])
+        a.power_preparing = False
+        a.prepare_session(then=result.append)
+        self.assertEqual(result, [True, False])
+        self.assertEqual(run.call_count, 1)
 
     def leave(self, docs, answer, keep_ok=True):
         a = self.agent(docs)
