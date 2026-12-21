@@ -247,15 +247,21 @@ class Smoke:
         if self.windows:
             raise Failure(f"Windows still tracked before idle: {self.windows!r}")
         if self.dry_run:
-            print("# wait 75 seconds with no windows")
+            print("# wait up to 120 seconds with no windows")
         else:
             remaining = [c for c in self.clients() if re.match(r"^windows\.", str(c.get("class") or ""), re.I)]
             if remaining:
                 raise Failure(f"Windows windows remain before idle: {remaining!r}")
-            time.sleep(75)
+            # 60 s idle time, then the pause itself (memory trimming can take
+            # 15 s in a nested VM): poll rather than guess one sleep.
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                time.sleep(5)
+                if self.cli("status").get("state") in ("paused", "saved"):
+                    break
         status = self.cli("status")
         if not self.dry_run and status.get("state") not in ("paused", "saved"):
-            raise Failure(f"Expected paused/saved after 75 seconds: {status!r}")
+            raise Failure(f"Expected paused/saved within 120 seconds: {status!r}")
         notepad = next((app_id for app_id, app in self.apps.items() if app.get("name", "").lower() == "notepad" or app_id == "notepad"), "notepad")
         window, launch = self.launch(notepad)
         closed = self.close(window)
