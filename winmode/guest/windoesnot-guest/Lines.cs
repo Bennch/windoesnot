@@ -126,7 +126,7 @@ namespace WinDoesNot.Guest
                 if (pending != null) pending.CancelAll();
                 lock (queue)
                 {
-                    while (writing != null) Monitor.Wait(queue);
+                    while (writing != null) Monitor.Wait(queue, 1000);
                 }
             }
         }
