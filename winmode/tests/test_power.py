@@ -8,7 +8,7 @@ import os
 import unittest
 from unittest import mock
 
-from winmode import documents, rdp
+from winmode import agent as agent_module, documents, rdp
 
 # The installed FreeRDP's options are not asked in tests.
 rdp._connection_dialog_option = False
@@ -209,7 +209,14 @@ class Power(unittest.TestCase):
         calls[0][1]({"ok": True, "from": "stopped"})
         self.assertEqual(start.out, [])
         self.assertEqual([method for method, _ in calls], ["Power"])
-        prepared[0](True)  # --prepare-session saw Windows' desktop and disconnected.
+        timers = []
+        with mock.patch.object(agent_module.GLib, "timeout_add_seconds", lambda seconds, fn: timers.append((seconds, fn))):
+            prepared[0](True)  # --prepare-session saw Windows' desktop and disconnected.
+        # Windows can't start apps for a few more seconds: nothing goes yet.
+        self.assertEqual(start.out, [])
+        self.assertEqual([method for method, _ in calls], ["Power"])
+        [settle] = [fn for seconds, fn in timers if seconds == agent_module.COLD_START_SETTLE]
+        settle()
         self.assertEqual(start.out, [""])
         self.assertEqual([method for method, _ in calls], ["Power", "Wake"])
         self.assertEqual(interrupted, [])
@@ -242,7 +249,13 @@ class Power(unittest.TestCase):
         result = Defer()
         a.call_json = lambda method, args=None, signature=None, done=None, timeout=600: (
             calls.append(method), done({"ok": True, "from": "stopped"}) if method == "Power" else None)
-        a.power(result.done, "start")
+        timers = []
+        with mock.patch.object(agent_module.GLib, "timeout_add_seconds", lambda seconds, fn: timers.append((seconds, fn))):
+            a.power(result.done, "start")
+        self.assertEqual(result.out, [])
+        for seconds, fn in timers:
+            if seconds == agent_module.COLD_START_SETTLE:
+                fn()
         self.assertEqual(result.out, [""])
         a.launch(r"C:\Windows\notepad.exe", [], "Notepad", "notepad", lambda message: None)
         self.assertEqual(calls, ["Power", "Wake"])

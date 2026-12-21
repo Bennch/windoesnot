@@ -143,6 +143,8 @@ ASK_TIMEOUT = 600
 POWER_TIMEOUT = 900
 # A cold start answers once Windows has shown its desktop, or after this long.
 POWER_PREPARE_LIMIT = 90
+# After a cold start the new session takes a few more seconds before it can start apps.
+COLD_START_SETTLE = 8
 # Keeping Windows apps' work as the session ends: a save that takes longer
 # carries on, but the session's end no longer waits for it.
 LEAVE_SAVE_TIMEOUT = 75
@@ -2214,12 +2216,21 @@ class Agent:
             # still be signing in; prepare_session proves the shell has sent
             # its desktop before an app connection takes over the session.
             if action == "restart" or (action == "start" and reply.get("from") == "stopped"):
-                def prepared(ok):
+                def settled():
                     self.power_preparing = False
                     self.reopen_windows()
                     done("Windows didn't finish shutting down, so Windows mode switched it off." if reply.get("forced") else "")
                     if self.queue:
                         self.wake_then_launch()
+                    return False
+
+                def prepared(ok):
+                    # The desktop arrives a few seconds before Windows can
+                    # start apps in the new session: an app asked for at once
+                    # gets a process but never a window, and stays so (VM,
+                    # 21.12.: 0 of 5 at once, 3 of 3 after 6 s). Launches stay
+                    # queued meanwhile.
+                    GLib.timeout_add_seconds(COLD_START_SETTLE, settled)
                 self.prepare_session(then=prepared)
                 # Windows may never report its desktop (a stuck sign-in): the
                 # answer must not wait for ever. Ending the sign-in-only
