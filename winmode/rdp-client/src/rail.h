@@ -162,6 +162,7 @@ private:
     void sendWorkAreas();
 
     void realize(quint32 id);
+    void askForPicture(quint32 id);
     void process(quint32 id, const QString &image, const QString &appUserModel, quint32 pid);
     void cloak(quint32 id, bool cloaked);
     void giveBack(RailWindow *window);
@@ -213,6 +214,8 @@ private:
     QHash<quint32, Pending> m_pending;
     QHash<quint32, QString> m_apps;
     QHash<quint32, QPair<quint16, QSize>> m_surfaces;
+    // Visible RAIL orders without a graphics surface are not desktop windows yet.
+    QHash<quint32, int> m_noPictureAttempts;
     QList<quint32> m_zOrder;
     quint32 m_active = 0;
     QCursor m_cursor;

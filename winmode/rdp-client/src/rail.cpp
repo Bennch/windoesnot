@@ -33,6 +33,7 @@ constexpr int loadingTimeoutMs = 10 * 60 * 1000;
 // How long a new window waits for the agent to say which app it is,
 // so it is shown once, in the right taskbar group.
 constexpr int appIdWaitMs = 400;
+constexpr int pictureWaitMs = 800;
 // How long a new window waits for Windows to say which program it belongs
 // to before a loading window is matched to it by name alone.
 constexpr int processWaitMs = 1000;
@@ -811,6 +812,22 @@ void Rail::realize(quint32 id)
         log(id, QStringLiteral("not shown: Windows tab-drag DataExchangeHost overlay"));
         return;
     }
+    if (!m_surfaces.contains(id)) {
+        // A RAIL order can precede GFX mapping indefinitely for a window
+        // restored from an earlier Windows session. Until pixels arrive it
+        // must not become a Wayland toplevel or count as an open app.
+        // A minimized window is not expected to paint; wait until it is
+        // shown instead of activating it merely to obtain a picture.
+        if (s.showState == stateMinimized) {
+            return;
+        }
+        if (!m_noPictureAttempts.contains(id)) {
+            m_noPictureAttempts.insert(id, 0);
+            QTimer::singleShot(pictureWaitMs, this, [this, id] { askForPicture(id); });
+        }
+        return;
+    }
+    m_noPictureAttempts.remove(id);
     const bool popup = fullMonitor < 0 && isPopup(s.style, s.exStyle);
     const QRect rect(s.offset, s.size);
     // Windows 11 draws a window's drop shadow as see-through windows round
@@ -982,6 +999,38 @@ void Rail::realize(quint32 id)
             }
         }
     });
+}
+
+void Rail::askForPicture(quint32 id)
+{
+    auto it = m_noPictureAttempts.find(id);
+    if (it == m_noPictureAttempts.end()) {
+        return;
+    }
+    const RailOrder &state = m_pending.value(id).state;
+    const QRect frame(state.offset, state.size);
+    if (m_windows.contains(id) || m_surfaces.contains(id) || state.showState == stateHidden || state.showState == stateMinimized
+        || !frame.isValid() || m_cloaked.contains(id)) {
+        m_noPictureAttempts.erase(it);
+        return;
+    }
+    const int attempt = (*it)++;
+    if (attempt == 0) {
+        log(id, QStringLiteral("no picture yet, asking Windows to redraw (refresh rect)"));
+        m_client->refresh(frame);
+    } else if (attempt == 1) {
+        log(id, QStringLiteral("no picture yet, asking Windows to redraw (window move)"));
+        m_client->moveWindow(id, frame);
+    } else if (attempt == 2) {
+        log(id, QStringLiteral("no picture yet, asking Windows to redraw (activate)"));
+        m_client->activate(id, true);
+    } else {
+        log(id, QStringLiteral("still no picture after three redraw requests; keeping window unmapped"));
+        // Keep the exhausted count: later RAIL updates must not restart the
+        // request sequence for the same window.
+        return;
+    }
+    QTimer::singleShot(pictureWaitMs, this, [this, id] { askForPicture(id); });
 }
 
 void Rail::stepAsideFor(quint32 id)
@@ -1489,6 +1538,7 @@ void Rail::deleted(quint32 id)
     }
     m_pending.remove(id);
     m_surfaces.remove(id);
+    m_noPictureAttempts.remove(id);
     m_apps.remove(id);
     m_agentApps.remove(id);
     m_processes.remove(id);
@@ -1559,6 +1609,7 @@ void Rail::surface(quint64 id, quint16 surfaceId, const QRegion &damage, const Q
                              .arg(seen == m_surfaces.cend() ? QString() : QStringLiteral(" (was surface %1)").arg(seen->first)));
     }
     m_surfaces.insert(quint32(id), {surfaceId, size});
+    m_noPictureAttempts.remove(quint32(id));
     if (auto it = m_closing.find(quint32(id)); it != m_closing.end()) {
         const qint64 at = it->since.elapsed();
         if (it->firstDamage < 0) {
@@ -1577,7 +1628,10 @@ void Rail::surface(quint64 id, quint16 surfaceId, const QRegion &damage, const Q
     if (!w) {
         // Windows draws windows it has not shown yet (and ones it never
         // will); the whole surface is read when the window appears.
-        m_surfaces.insert(quint32(id), {surfaceId, size});
+        if (const auto pending = m_pending.constFind(quint32(id)); pending != m_pending.cend()
+            && pending->state.showState != stateHidden && pending->state.size.isValid()) {
+            realize(quint32(id));
+        }
         return;
     }
     w->surfaceDamaged(surfaceId, damage, size);
