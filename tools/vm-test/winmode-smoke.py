@@ -329,7 +329,7 @@ class Smoke:
         for action, expected in (("pause", "paused"), ("save", "saved"),
                                  ("shutdown", "stopped"), ("start", "running")):
             started = time.monotonic()
-            reply = self.cli(action, detached=action == "start")
+            reply = self.cli(action, detached=action in ("shutdown", "start"))
             status = self.wait_state(expected)
             events.append({"action": action, "state": status, "reply": reply,
                            "seconds": round(time.monotonic() - started, 2)})
