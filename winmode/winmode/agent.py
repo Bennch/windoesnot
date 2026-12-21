@@ -141,6 +141,8 @@ KEPT_DELAY = 5
 ASK_TIMEOUT = 600
 # Windows' own restart and shutdown can take minutes with updates.
 POWER_TIMEOUT = 900
+# A cold start answers once Windows has shown its desktop, or after this long.
+POWER_PREPARE_LIMIT = 90
 # Keeping Windows apps' work as the session ends: a save that takes longer
 # carries on, but the session's end no longer waits for it.
 LEAVE_SAVE_TIMEOUT = 75
@@ -2219,6 +2221,10 @@ class Agent:
                     if self.queue:
                         self.wake_then_launch()
                 self.prepare_session(then=prepared)
+                # Windows may never report its desktop (a stuck sign-in): the
+                # answer must not wait for ever. Ending the sign-in-only
+                # connection runs prepared(False), and the start goes on.
+                GLib.timeout_add_seconds(POWER_PREPARE_LIMIT, lambda: (self.power_preparing and self.end_preparing(), False)[1])
                 return
             if action in ("resume", "start"):
                 self.reopen_windows()
