@@ -79,6 +79,40 @@ Column {
 
     function loadMonitors() {
         loadProc.running = true
+        vrrLoader.running = true
+    }
+
+    // ─── Adaptive sync (VRR) per monitor ──────────────────────────────────────
+    // Stored values per monitor and the global misc.vrr a monitor without one
+    // follows. A monitor's choice is only sent when it was changed here.
+    property var vrrInfo: ({ monitors: {}, "default": null })
+    Process {
+        id: vrrLoader
+        command: ["windoesnot-bounded", "8", "windoesnot-settings", "--print-vrr"]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var info = JSON.parse(this.text)
+                    monitorsCategory.vrrInfo = { monitors: info.monitors || {}, "default": info["default"] }
+                } catch(e) {
+                    console.log("Error parsing VRR JSON:", e)
+                }
+            }
+        }
+    }
+    function vrrValue(m) {
+        if (!m) return null
+        if (m.vrr !== undefined && m.vrr !== null) return m.vrr
+        var stored = vrrInfo.monitors[m.name]
+        return stored !== undefined ? stored : vrrInfo["default"]
+    }
+    function vrrLabel(v) {
+        if (v === 0) return Lang.get("monitors.vrrOff", uiLanguage)
+        if (v === 1) return Lang.get("monitors.vrrOn", uiLanguage)
+        if (v === 2) return Lang.get("monitors.vrrFullscreen", uiLanguage)
+        if (v === 3) return Lang.get("monitors.vrrGames", uiLanguage)
+        return ""
     }
 
     // ─── Wallpaper loader ─────────────────────────────────────────────────────
@@ -950,6 +984,114 @@ Column {
                         color: monitorsCategory.accentColor
                     }
                 }
+            }
+        }
+
+        // ── Row: Adaptive sync (VRR) ──────────────────────────────────────────
+        Rectangle {
+            width: parent.width - 32; x: 16; height: 1
+            color: monitorsCategory.darkMode ? "#2a2a2a" : "#e5e5e5"
+        }
+
+        RowLayout {
+            width: parent.width - 32
+            x: 16
+            height: 64
+            spacing: 16
+
+            Column {
+                Layout.preferredWidth: 200
+                spacing: 5
+                Text {
+                    text: Lang.get("monitors.vrr", monitorsCategory.uiLanguage)
+                    color: monitorsCategory.darkMode ? "#cccccc" : "#444444"
+                    font.pixelSize: UiI.UiScale.px(12)
+                }
+                Rectangle {
+                    id: vrrDropRect
+                    width: 200; height: 32; radius: 4
+                    color: monitorsCategory.darkMode ? "#2a2a2a" : "#eeeeee"
+                    border.color: monitorsCategory.darkMode ? "#444444" : "#cccccc"
+
+                    property var mon: monitorsCategory.selectedIndex >= 0
+                                      && monitorsCategory.editedMonitors.length > 0
+                                      ? monitorsCategory.editedMonitors[monitorsCategory.selectedIndex]
+                                      : null
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        elide: Text.ElideRight
+                        text: monitorsCategory.vrrLabel(monitorsCategory.vrrValue(vrrDropRect.mon))
+                        color: monitorsCategory.darkMode ? "#eeeeee" : "#222222"
+                        font.pixelSize: UiI.UiScale.px(12)
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: parent.right; anchors.rightMargin: 8
+                        text: "▾"
+                        color: monitorsCategory.darkMode ? "#888888" : "#666666"
+                        font.pixelSize: UiI.UiScale.px(10)
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: vrrPopup.open() }
+
+                    Popup {
+                        id: vrrPopup
+                        y: parent.height + 2; x: 0
+                        width: parent.width
+                        height: 3 * 32 + 8
+                        padding: 4
+                        background: Rectangle {
+                            color: monitorsCategory.darkMode ? "#2a2a2a" : "#f8f8f8"
+                            border.color: monitorsCategory.darkMode ? "#444444" : "#cccccc"
+                            radius: 4
+                        }
+                        contentItem: ListView {
+                            // Off, fullscreen only, on (Hyprland's 0, 2, 1)
+                            model: [0, 2, 1]
+                            clip: true
+                            delegate: Rectangle {
+                                width: vrrPopup.width - 8
+                                height: 32; radius: 3
+                                color: hovered
+                                       ? (monitorsCategory.darkMode ? "#3a3a3a" : "#e0e0e0")
+                                       : "transparent"
+                                property bool hovered: false
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left; anchors.leftMargin: 8
+                                    text: monitorsCategory.vrrLabel(modelData)
+                                    color: monitorsCategory.darkMode ? "#eeeeee" : "#222222"
+                                    font.pixelSize: UiI.UiScale.px(12)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onEntered: parent.hovered = true
+                                    onExited:  parent.hovered = false
+                                    onClicked: {
+                                        var copy = JSON.parse(JSON.stringify(monitorsCategory.editedMonitors))
+                                        copy[monitorsCategory.selectedIndex].vrr = modelData
+                                        monitorsCategory.editedMonitors = copy
+                                        monitorsCategory.hasChanges = true
+                                        vrrPopup.close()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignBottom
+                Layout.bottomMargin: 8
+                text: Lang.get("monitors.vrrHint", monitorsCategory.uiLanguage)
+                wrapMode: Text.WordWrap
+                color: monitorsCategory.darkMode ? "#888888" : "#666666"
+                font.pixelSize: UiI.UiScale.px(11)
             }
         }
 

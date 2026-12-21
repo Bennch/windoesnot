@@ -111,6 +111,10 @@ def update(state, payload):
                 raise ValueError('Invalid monitor list')
             result = []
             names = set()
+            # Adaptive sync per monitor (Hyprland's monitor rule vrr: 0 off,
+            # 1 on, 2 fullscreen only, 3 fullscreen games and videos). Callers that don't know about it
+            # (profiles, the live layout) keep the value already stored.
+            stored_vrr = {m.get('output'): m['vrr'] for m in state.get('monitors', []) if 'vrr' in m}
             for monitor in monitors:
                 name = text(monitor['name'], r'[a-zA-Z0-9_.:-]{1,128}')
                 if name in names:
@@ -125,6 +129,9 @@ def update(state, payload):
                     x, y = (number(monitor[k], -100000, 100000) for k in ('x', 'y'))
                     transform = number(monitor.get('transform', 0), 0, 7)
                     spec.update(mode=f'{width}x{height}@{rate:.2f}', position=f'{x}x{y}', scale=scale, transform=transform)
+                    vrr = monitor.get('vrr', stored_vrr.get(name))
+                    if vrr is not None:
+                        spec['vrr'] = number(vrr, 0, 3)
                     if name == primary:
                         ew, eh = ((height, width) if transform % 2 else (width, height))
                         ew, eh = round(ew / scale), round(eh / scale)
@@ -190,10 +197,24 @@ def main(argv=None):
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument('--no-reload', action='store_true')
     parser.add_argument('--print-monitors-conf', action='store_true', help='Read-only monitor data for the wallpaper editor')
+    parser.add_argument('--print-vrr', action='store_true', help='Read-only adaptive sync per monitor for Settings, as JSON')
     parser.add_argument('payload', nargs='?', help='JSON object; passed as one argument without a shell')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     path = root / 'state.lua'
+    if args.print_vrr:
+        # The monitor's own value, or the global misc.vrr it follows when it
+        # has none (reference, Settings or host.lua: whatever Hyprland uses).
+        stored = {m['output']: m['vrr'] for m in read_state(root)['monitors'] if m.get('output') and 'vrr' in m}
+        default = None
+        result = checked_run(['getoption', 'misc:vrr', '-j'])
+        if not result.returncode:
+            try:
+                default = int(json.loads(result.stdout)['int'])
+            except (ValueError, KeyError, TypeError):
+                pass
+        print(json.dumps({'monitors': stored, 'default': default}))
+        return
     if args.print_monitors_conf:
         monitors = read_state(root)['monitors']
         result = checked_run(['monitors', '-j'])
