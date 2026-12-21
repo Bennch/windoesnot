@@ -379,10 +379,11 @@ class RemoteApp:
     is on the bus."""
 
     def __init__(self, bus, on_window=None, on_window_gone=None, on_loading=None, on_details=None, on_close_stalled=None,
-                 on_retry=None):
+                 on_retry=None, on_window_identified=None):
         self.bus = bus
         name, path, iface = REMOTE_APP_BUS
-        handlers = {"WindowAdded": on_window, "WindowRemoved": on_window_gone, "LoadingFinished": on_loading,
+        handlers = {"WindowAdded": on_window, "WindowRemoved": on_window_gone, "WindowIdentified": on_window_identified,
+                    "LoadingFinished": on_loading,
                     "DetailsRequested": on_details, "CloseStalled": on_close_stalled, "RetryRequested": on_retry}
 
         def signal(conn, sender, obj, interface, member, params):

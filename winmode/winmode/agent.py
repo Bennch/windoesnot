@@ -318,6 +318,7 @@ class Agent:
         self.removing = False
         self.launches = {}
         self.remote_windows = {}
+        self.remote_processes = {}
         self.last_launch = None
         self.last_app = None
         self.refreshed = False
@@ -365,6 +366,7 @@ class Agent:
         # interface on the session bus.
         self.loading = {}
         self.remote = rdp.RemoteApp(session, on_window=self.remote_window, on_window_gone=self.remote_window_gone,
+                                    on_window_identified=self.remote_window_identified,
                                     on_loading=self.remote_loading,
                                     on_details=self.remote_details, on_close_stalled=self.remote_close_stalled,
                                     on_retry=self.remote_retry)
@@ -689,6 +691,8 @@ class Agent:
         rec = self.launches.get(app_id)
         if rec and name not in rec["info"]:
             rec["info"][name] = value if value is not None else round((now or time.monotonic()) - rec["t0"], 3)
+            if name == "process_started":
+                self.check_visible_launches()
 
     def window_appeared(self, app_id, handle, now, how):
         if how != "window on screen":
@@ -821,7 +825,7 @@ class Agent:
         existing single-instance window reused by a successful guest launch."""
         for handle, (seen, title) in list(getattr(self, "remote_windows", {}).items()):
             window = next((w for w in self.windows if w.get("hwnd") == handle), None)
-            app_id = self.app_for(window)
+            app_id = self.app_for(window) or self.app_for(getattr(self, "remote_processes", {}).get(handle))
             if not app_id:
                 matches = [key for key, rec in self.launches.items()
                            if rec["info"].get("process_started") is not None
@@ -857,6 +861,7 @@ class Agent:
         log("connection", "open" if is_open else "closed")
         if not is_open:
             self.remote_windows.clear()
+            self.remote_processes.clear()
         if not is_open and any(self.app_for(w) for w in self.windows):
             def disconnected():
                 if (not self.conn.running and self.host.get("state") == "Running"
@@ -1063,6 +1068,7 @@ class Agent:
         self.connection_seen(now)
 
         def found(app_id):
+            app_id = app_id or self.app_for(getattr(self, "remote_processes", {}).get(window_id))
             if not app_id:
                 # After a managed save, the Windows guest may not yet know the
                 # process of a RAIL window. A title can identify a pending app
@@ -1077,8 +1083,14 @@ class Agent:
         self.lookup_window(window_id, found)
         self.check_visible_launches()
 
+    def remote_window_identified(self, window_id, image, aumid):
+        self.remote_processes[window_id] = {"image": image, "aumid": aumid}
+        if window_id in self.remote_windows:
+            self.check_visible_launches()
+
     def remote_window_gone(self, window_id):
         self.remote_windows.pop(window_id, None)
+        self.remote_processes.pop(window_id, None)
 
     def remote_loading(self, token, reason, window_id):
         window = self.loading.pop(token, None)

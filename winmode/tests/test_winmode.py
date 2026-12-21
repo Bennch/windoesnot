@@ -986,6 +986,40 @@ class Reliability(unittest.TestCase):
         self.assertNotIn("notepad", a.launches)
         a.remote.set_window_app.assert_called_once_with(12, "windows.notepad")
 
+    def test_late_rail_process_confirms_untitled_visible_window(self):
+        a = self.bare_agent()
+        a.registry = {"notepad": {"name": "Notepad", "target": r"C:\Windows\notepad.exe"}}
+        a.remote_windows, a.remote_processes = {}, {}
+        a.remote = SimpleNamespace(set_window_app=mock.Mock())
+        a.record_launch = mock.Mock()
+        a.connection_app = None
+        a.connection_seen = lambda _: None
+        a.start_timing("notepad", 20, {})
+        result = []
+        a.remote_window(12, "")  # WindowAdded precedes process and guest status.
+        a.remote_window_identified(12, r"C:\Windows\notepad.exe", "")
+        a.wait_for_visible("notepad", result.append)
+        self.assertEqual(result, [])  # The guest has not confirmed the launch yet.
+        a.mark("notepad", "process_started", now=21)
+        self.assertEqual(result, [""])
+        a.remote.set_window_app.assert_called_once_with(12, "windows.notepad")
+
+    def test_rail_process_before_window_added_is_used(self):
+        a = self.bare_agent()
+        a.registry = {"notepad": {"name": "Notepad"}}
+        a.remote_windows, a.remote_processes = {}, {}
+        a.remote = SimpleNamespace(set_window_app=mock.Mock())
+        a.record_launch = mock.Mock()
+        a.connection_app = None
+        a.connection_seen = lambda _: None
+        a.start_timing("notepad", 20, {})
+        a.mark("notepad", "process_started", now=21)
+        a.remote_window_identified(12, r"C:\Windows\notepad.exe", "")
+        a.remote_window(12, "")
+        self.assertNotIn("notepad", a.launches)
+        a.remote_window_gone(12)
+        self.assertNotIn(12, a.remote_processes)
+
     def test_installer_helper_does_not_wait_for_a_window(self):
         a = self.bare_agent()
         a.start_timing("installer", 0, {})

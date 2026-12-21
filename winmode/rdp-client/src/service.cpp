@@ -19,6 +19,9 @@ Service::Service(Rail *rail, Client *client, QObject *parent)
 {
     connect(rail, &Rail::windowShown, this, [this](quint32 id, const QString &title) { Q_EMIT WindowAdded(id, title); });
     connect(rail, &Rail::windowGone, this, [this](quint32 id) { Q_EMIT WindowRemoved(id); });
+    connect(rail, &Rail::windowIdentified, this, [this](quint32 id, const QString &image, const QString &appUserModel) {
+        Q_EMIT WindowIdentified(id, image, appUserModel);
+    });
     connect(rail, &Rail::loadingVisible, this, [this](quint32 token, qint64 ms) { Q_EMIT LoadingShown(token, uint(ms)); });
     connect(rail, &Rail::closeStalled, this, [this](quint32 id, quint32 pid, const QString &program) { Q_EMIT CloseStalled(id, pid, program); });
     connect(rail, &Rail::loadingDetails, this, [this](quint32 token) { Q_EMIT DetailsRequested(token); });

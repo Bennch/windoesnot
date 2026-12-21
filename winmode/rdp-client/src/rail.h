@@ -132,6 +132,7 @@ Q_SIGNALS:
     // A Windows window appeared on screen, or went.
     void windowShown(quint32 id, const QString &title);
     void windowGone(quint32 id);
+    void windowIdentified(quint32 id, const QString &image, const QString &appUserModel);
     // A loading window finished: "window" when its app's window took it
     // over, "timeout", "cancelled" or "ended" otherwise.
     void loadingFinished(quint32 token, const QString &reason, quint32 id);

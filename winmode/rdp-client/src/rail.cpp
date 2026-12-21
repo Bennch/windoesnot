@@ -867,6 +867,20 @@ void Rail::realize(quint32 id)
             }
         }
     }
+    // Restored windows can arrive before their process reply, even after
+    // their first surface. Know the program before creating the Wayland
+    // toplevel: its class cannot be corrected once it has been shown.
+    if (topLevel && appSized && shown && !closingOwner && !m_processes.contains(id) && !m_askedProcess.contains(id)) {
+        m_askedProcess.insert(id);
+        m_deciding.insert(id);
+        m_client->requestProcess(id);
+        QTimer::singleShot(processWaitMs, this, [this, id] {
+            if (m_deciding.remove(id) && m_pending.contains(id) && !m_windows.contains(id)) {
+                realize(id);
+            }
+        });
+        return;
+    }
     RailWindow *w = nullptr;
     bool adopted = false;
     const bool early = m_preexisting.contains(id);
@@ -1323,6 +1337,7 @@ void Rail::process(quint32 id, const QString &image, const QString &appUserModel
     }
     qInfo("windoesnot-rdp: window %08x belongs to %s (process %u%s%s)", id, qPrintable(image), pid, appUserModel.isEmpty() ? "" : ", ",
           qPrintable(appUserModel));
+    Q_EMIT windowIdentified(id, image, appUserModel);
     if (exe == QStringLiteral("dataexchangehost.exe")) {
         if (RailWindow *overlay = m_windows.value(id)) {
             overlay->hide();

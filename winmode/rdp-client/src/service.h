@@ -58,6 +58,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     void WindowAdded(qulonglong windowId, const QString &title);
     void WindowRemoved(qulonglong windowId);
+    void WindowIdentified(qulonglong windowId, const QString &image, const QString &appUserModel);
     void LoadingShown(uint token, uint milliseconds);
     void LoadingFinished(uint token, const QString &reason, qulonglong windowId);
     // "Show details" on a loading window that is taking longer.
