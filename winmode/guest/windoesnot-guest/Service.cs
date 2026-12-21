@@ -23,7 +23,7 @@ namespace WinDoesNot.Guest
     // winmode/guestlink.py on the WinDoesNot side.
     sealed class GuestService : ServiceBase
     {
-        public const string Version = "1";
+        public const string Version = "2";
         const string PortName = @"\\.\Global\org.windoesnot.guest.0";
         const string PipeName = "windoesnot-guest";
         const string SettingsFile = @"C:\ProgramData\WinDoesNot\settings.json";
@@ -51,6 +51,8 @@ namespace WinDoesNot.Guest
         protected override void OnStop()
         {
             stopping = true;
+            var port = current;
+            if (port != null) port.CancelAll();
         }
 
         public void Start()
@@ -104,13 +106,20 @@ namespace WinDoesNot.Guest
         {
             int lastError = 0;
             bool everOpened = false;
+            DateTime lastErrorLog = DateTime.MinValue;
             while (!stopping)
             {
                 int error;
                 Port port = Port.Open(PortName, out error);
                 if (port == null)
                 {
-                    if (error != lastError) Log.Write("port " + PortName + " not open yet (" + error + ")");
+                    // A failed reopen after restore must remain visible even
+                    // when Windows keeps returning the same error (often 5).
+                    if (error != lastError || (DateTime.UtcNow - lastErrorLog).TotalSeconds >= 60)
+                    {
+                        Log.Write("port " + PortName + " not open yet (" + error + ")");
+                        lastErrorLog = DateTime.UtcNow;
+                    }
                     lastError = error;
                     Thread.Sleep(2000);
                     continue;
@@ -118,6 +127,7 @@ namespace WinDoesNot.Guest
                 if (lastError != 0 || !everOpened) Log.Write("port open");
                 lastError = 0;
                 everOpened = true;
+                lastErrorLog = DateTime.MinValue;
                 using (port)
                 {
                     current = port;
@@ -137,28 +147,31 @@ namespace WinDoesNot.Guest
                     }, null, 15000, 15000);
                     try
                     {
-                        string line;
-                        while (!stopping && (line = lines.ReadLine()) != null)
+                        try
                         {
-                            host.Heard();
-                            if (line.Length == 0) continue;
-                            Dictionary<string, object> message;
-                            try { message = Json.ParseObject(line); }
-                            catch (Exception) { continue; }
-                            if (message != null) HandleHost(message);
+                            string line;
+                            while (!stopping && (line = lines.ReadLine()) != null)
+                            {
+                                host.Heard();
+                                if (line.Length == 0) continue;
+                                Dictionary<string, object> message;
+                                try { message = Json.ParseObject(line); }
+                                catch (Exception) { continue; }
+                                if (message != null) HandleHost(message);
+                            }
                         }
+                        catch (OperationCanceledException) { }
+                        catch (IOException) { }
+                        catch (Exception e) { Log.Write("port: " + e.Message); }
                     }
-                    catch (OperationCanceledException)
+                    finally
                     {
+                        // Detach before closing the port. This cancels and
+                        // waits for any write currently using the handle.
+                        watchdog.Dispose();
+                        current = null;
+                        host.SetTarget(null, null);
                     }
-                    catch (IOException)
-                    {
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Write("port: " + e.Message);
-                    }
-                    watchdog.Dispose();
                 }
                 Thread.Sleep(1000);
             }

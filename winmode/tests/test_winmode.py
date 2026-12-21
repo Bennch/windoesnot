@@ -1483,6 +1483,11 @@ class GuestUpdate(unittest.TestCase):
             self.assertTrue(system.Service.guest_outdated(s))
             s.state["guest_exe"] = hashlib.sha256(b"wild-guest").hexdigest()[:16]
             self.assertFalse(system.Service.guest_outdated(s))
+            # A rebuilt guest executable in a newer package must trigger
+            # upkeep for an installation that already recorded the old one.
+            with open(f.name, "ab") as rebuilt:
+                rebuilt.write(b"-fixed")
+            self.assertTrue(system.Service.guest_outdated(s))
             s.cfg["guest_exe"] = f.name + ".missing"
             self.assertFalse(system.Service.guest_outdated(s))
         finally:

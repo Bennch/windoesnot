@@ -98,6 +98,7 @@ namespace WinDoesNot.Guest
         readonly Dictionary<string, object> held = new Dictionary<string, object>();
         Lines target;
         Port port;
+        Port writing;
         DateTime heard = DateTime.MinValue;
 
         public QueuedWriter()
@@ -115,6 +116,18 @@ namespace WinDoesNot.Guest
                 heard = DateTime.MinValue;
                 queue.Clear();
                 Monitor.PulseAll(queue);
+            }
+            // The port owner must not close it while a queued overlapped write
+            // still uses its handle, buffer and OVERLAPPED structure.
+            if (lines == null)
+            {
+                Port pending;
+                lock (queue) pending = writing;
+                if (pending != null) pending.CancelAll();
+                lock (queue)
+                {
+                    while (writing != null) Monitor.Wait(queue);
+                }
             }
         }
 
@@ -176,24 +189,39 @@ namespace WinDoesNot.Guest
                     queue.RemoveAt(0);
                     lines = target;
                     p = port;
+                    writing = p;
                 }
-                bool ok;
-                try { ok = lines.Write(message, 5000); }
-                catch (Exception e)
+                try
                 {
-                    Log.Write("write to host failed: " + e.Message);
-                    ok = false;
+                    bool ok;
+                    try { ok = lines.Write(message, 5000); }
+                    catch (Exception e)
+                    {
+                        Log.Write("write to host failed: " + e.Message);
+                        ok = false;
+                    }
+                    if (!ok)
+                    {
+                        bool cancel;
+                        lock (queue)
+                        {
+                            cancel = target == lines;
+                            if (cancel)
+                            {
+                                heard = DateTime.MinValue;
+                                queue.Clear();
+                            }
+                        }
+                        if (cancel && p != null) p.CancelAll();
+                    }
                 }
-                if (!ok)
+                catch (Exception e) { Log.Write("host writer: " + e.Message); }
+                finally
                 {
                     lock (queue)
                     {
-                        if (target == lines)
-                        {
-                            heard = DateTime.MinValue;
-                            queue.Clear();
-                            if (p != null) p.CancelAll();
-                        }
+                        writing = null;
+                        Monitor.PulseAll(queue);
                     }
                 }
             }

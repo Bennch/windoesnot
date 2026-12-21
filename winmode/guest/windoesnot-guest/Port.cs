@@ -38,10 +38,17 @@ namespace WinDoesNot.Guest
             var handle = Native.CreateFile(name, Native.GENERIC_READ | Native.GENERIC_WRITE, 0, IntPtr.Zero, Native.OPEN_EXISTING,
                 Native.FILE_ATTRIBUTE_NORMAL | 0x40000000, IntPtr.Zero);
             error = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
-            return handle.IsInvalid ? null : new Port(handle);
+            if (handle.IsInvalid)
+            {
+                handle.Dispose();
+                return null;
+            }
+            return new Port(handle);
         }
 
         readonly SafeFileHandle handle;
+        readonly object closeLock = new object();
+        bool closed;
 
         Port(SafeFileHandle handle)
         {
@@ -115,12 +122,22 @@ namespace WinDoesNot.Guest
         // Ends a read that is waiting, so the port can be opened afresh.
         public void CancelAll()
         {
-            CancelIoEx(handle, IntPtr.Zero);
+            lock (closeLock)
+            {
+                if (!closed) CancelIoEx(handle, IntPtr.Zero);
+            }
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) handle.Dispose();
+            if (disposing)
+            {
+                lock (closeLock)
+                {
+                    closed = true;
+                    handle.Dispose();
+                }
+            }
             base.Dispose(disposing);
         }
 
