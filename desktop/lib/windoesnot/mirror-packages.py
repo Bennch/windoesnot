@@ -15,7 +15,19 @@ def allowed(name):
     return isinstance(name, str) and bool(NAME.fullmatch(name)) and not name.startswith('-') and not DENY.search(name)
 
 
-def process(folder, run=subprocess.run):
+def installed(name, run=subprocess.run):
+    return run(['pacman', '-Qq', '--', name], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def repositories_ready(run=subprocess.run, sync=Path('/var/lib/pacman/sync')):
+    """True once the system was updated: sync databases exist and no update is pending. Installing from fresh
+    databases into an older system would be a partial upgrade (new apps against old libraries), so the move waits."""
+    if not any(sync.glob('*.db')):
+        return False
+    return run(['pacman', '-Qu'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0
+
+
+def process(folder, run=subprocess.run, ready=None):
     folder = Path(folder)
     done = folder / 'done'
     if done.exists():
@@ -34,7 +46,17 @@ def process(folder, run=subprocess.run):
     report = ['Paketumzug / Package migration']
     failed = False
     foreign = data.get('arch_foreign')
-    for name in data.get('arch_explicit', []):
+    wanted = [name for name in data.get('arch_explicit', []) if not (allowed(name) and installed(name, run))]
+    present = len(data.get('arch_explicit', [])) - len(wanted)
+    if present:
+        report.append(f'Schon installiert / Already installed: {present}')
+    waiting = bool(wanted) and not (repositories_ready(run) if ready is None else ready)
+    if waiting:
+        report.append('Wartet auf das erste Systemupdate (Einstellungen > Updates), danach beim nächsten Start: '
+                      + ', '.join(n for n in wanted if allowed(n) and not (foreign and n in foreign)))
+        report.append('Waiting for the first system update (Settings > Updates), then at the next start.')
+        wanted = []
+    for name in wanted:
         if not allowed(name) or (foreign is not None and name in foreign):
             report.append('Ausgelassen / Skipped: ' + str(name))
             continue
@@ -51,6 +73,8 @@ def process(folder, run=subprocess.run):
     for app in data.get('flatpak', []):
         if not isinstance(app, str) or not FLATPAK.fullmatch(app) or '.' not in app:
             report.append('Ausgelassen / Skipped: ' + str(app)); continue
+        if run(['flatpak', 'info', '--', app], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            report.append('Schon installiert / Already installed: ' + app); continue
         result = run(['flatpak', 'install', '--noninteractive', '--', app], check=False)
         report.append(('OK: ' if result.returncode == 0 else 'Fehler / Failed: ') + app)
         failed |= result.returncode != 0
@@ -60,7 +84,7 @@ def process(folder, run=subprocess.run):
     if target.is_symlink():
         raise ValueError('Unsafe report')
     target.write_text('\n'.join(report) + '\n', encoding='utf-8')
-    if not failed:
+    if not failed and not waiting:
         done.touch()
     # Session notification is best effort; root services normally lack a user bus.
     message = 'Paketumzug abgeschlossen' if os.environ.get('LANG', '').lower().startswith('de') else 'Package migration finished'
