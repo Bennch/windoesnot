@@ -3,9 +3,14 @@
   "releases": [
     {
       "version": "0.2.0-1",
-      "date": "2026-12-12",
-      "unreleased": true,
+      "date": "2026-12-22",
       "de": [
+        "Monitore: variable Bildwiederholrate (VRR) pro Monitor mit Aus, Nur Vollbild und Ein. Ab Werk steht sie auf Nur Vollbild, damit 144-Hz-Monitore auf dem Desktop nicht flackern.",
+        "Windows-Modus zuverlässiger: Apps öffnen auch direkt nach dem Start von Windows, nach einem Neustart von WinDoesNot verbindet sich Windows wieder sauber, Fenster erscheinen erst, wenn Windows sie gezeichnet hat, und die Einrichtung bleibt nicht mehr bei 97 % stehen.",
+        "Windows-Modus: Die Zwischenablage ist ab Werk geteilt, Speicher und Leistung lassen sich jederzeit ändern (gilt ab dem nächsten Start von Windows), und der Windows-Modus spricht die Sprache des Desktops.",
+        "Freigegebene Ordner lassen sich direkt in den Einstellungen anlegen, das Passwort wird nur einmal abgefragt.",
+        "Eigene Apps haben eine gemeinsame Symbolfamilie, die Taskleiste hat ein eigenes Store-Symbol. Wetter- und Lautstärke-Popups öffnen dort, wo sie bleiben; das Mausrad auf der oberen Leiste ändert immer die Systemlautstärke.",
+        "Grafik-App (LACT) läuft mit der neuen libdisplay-info 0.4.",
         "Adaptives Glas: Panels öffnen sofort mit dem zuletzt gemessenen Wert und blenden langsam über; ein Totband ignoriert Messrauschen, alle Panels teilen einen Hintergrundwert, im Lite-Modus gibt es kein Überblenden. Schalter unter Einstellungen > Aussehen.",
         "Lesbarkeit: Die Deckkraft folgt dem Hintergrund jetzt auch in Suche, Startmenü, Taskleistenmenüs, Tray, Power-Menü, Audio, Netzwerk, Bluetooth, Akku und Grafik.",
         "Das Kontextmenü auf dem Desktop hat den Glas-Blur wie die anderen Fenster. Auf schmalen Monitoren hält die Taskleiste einen Abstand zum Tray.",
@@ -34,6 +39,12 @@
         "Store: mehrere Apps auf einmal auswählen und gemeinsam installieren oder entfernen (Häkchen an der Kachel oder Strg+Klick, Leiste unten)."
       ],
       "en": [
+        "Monitors: variable refresh rate (VRR) per monitor with Off, Fullscreen only and On. It ships as Fullscreen only, so 144 Hz monitors no longer flicker on the desktop.",
+        "Windows mode is more reliable: apps open right after Windows starts, Windows reconnects cleanly after WinDoesNot restarts, windows appear only once Windows has drawn them, and setup no longer stops at 97 %.",
+        "Windows mode: the clipboard is shared by default, memory and performance can be changed any time (they apply at Windows' next start), and Windows mode speaks the desktop language.",
+        "Shared folders can be added right in Settings, the password is asked only once.",
+        "Our own apps share one icon family, the taskbar has its own Store icon. Weather and volume popups open where they stay; the wheel on the top bar always changes the system volume.",
+        "The graphics app (LACT) works with the new libdisplay-info 0.4.",
         "Adaptive glass: panels open at the opacity they measured last and fade slowly; a dead band ignores measuring noise, all panels share one backdrop value, Lite Mode switches without a fade. Switch in Settings > Appearance.",
         "Readability: opacity follows the backdrop now also in search, start menu, taskbar menus, tray, power menu, audio, network, Bluetooth, battery and graphics.",
         "The desktop context menu has the glass blur like the other windows. On narrow monitors the taskbar keeps a gap to the tray.",
