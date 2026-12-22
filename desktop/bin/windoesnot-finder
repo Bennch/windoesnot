@@ -19,7 +19,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 HERE = Path(__file__).resolve().parent
 FINDER_PATH = None
-for candidate in (Path('/usr/lib/windoesnot'), HERE.parent / 'lib/windoesnot'):
+# Next to the program first: the standalone download (and the repository) bring their own, newer finder.py.
+for candidate in (HERE.parent / 'lib/windoesnot', Path('/usr/lib/windoesnot')):
     if (candidate / 'finder.py').is_file():
         sys.path.insert(0, str(candidate))
         FINDER_PATH = candidate / 'finder.py'
@@ -141,7 +142,7 @@ def open_path(path):
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title=tr('Mitnehmen', 'Take along'), default_width=860, default_height=780)
+        super().__init__(application=app, title=tr('WinDoesNot Umzug', 'WinDoesNot Move'), default_width=860, default_height=780)
         self.manifest = None
         self.target = None
         self.order = []          # page names in step order

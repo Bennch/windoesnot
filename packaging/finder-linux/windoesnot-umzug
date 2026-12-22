@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# WinDoesNot Umzug for Linux: find what is worth taking along on this (old) system and save it as a transfer
+# package on a NAS, an external disk or any folder. The WinDoesNot installer restores the package.
+#   ./windoesnot-umzug              start the app (checks what it needs first)
+#   ./windoesnot-umzug --install    add it to the app menu (only for you, below ~/.local)
+#   ./windoesnot-umzug --uninstall  remove it from the app menu again
+# It only reads the system. Nothing is changed unless you confirm installing missing packages.
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)
+lang=en; [[ ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} == de* ]] && lang=de
+say() { if [[ $lang == de ]]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
+app_id=me.windoesnot.Finder
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+target=$data_home/windoesnot-umzug
+
+# What the app needs: Python 3 with GTK 4.10+ and libadwaita 1.5+, rsync and tar.
+check() {
+    python3 - <<'PY' 2>/dev/null
+import gi
+gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1')
+from gi.repository import Gtk, Adw
+gtk = (Gtk.get_major_version(), Gtk.get_minor_version())
+adw = (Adw.get_major_version(), Adw.get_minor_version())
+print('%d.%d %d.%d' % (gtk + adw))
+raise SystemExit(0 if gtk >= (4, 10) and adw >= (1, 5) else 3)
+PY
+}
+case ${1:-} in
+--install)
+    if ! check >/dev/null; then
+        say 'Bitte zuerst einmal ./windoesnot-umzug starten: es prüft und installiert, was fehlt.' 'Please start ./windoesnot-umzug once first: it checks and installs what is missing.'
+        exit 1
+    fi
+    if [[ $here != "$target" ]]; then
+        rm -rf -- "$target.new"; mkdir -p -- "$target.new"
+        cp -a -- "$here/." "$target.new/"
+        rm -rf -- "$target"; mv -- "$target.new" "$target"
+    fi
+    mkdir -p -- "$data_home/applications"
+    cat > "$data_home/applications/$app_id.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=WinDoesNot Move
+Name[de]=WinDoesNot Umzug
+Comment=Find your data, profiles and settings and save them for WinDoesNot
+Comment[de]=Daten, Profile und Einstellungen finden und für WinDoesNot sichern
+Exec="$target/windoesnot-umzug"
+Icon=$target/share/icons/windoesnot-umzug.svg
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=$app_id
+EOF
+    command -v update-desktop-database >/dev/null && update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
+    say "Eingerichtet: „WinDoesNot Umzug“ steht jetzt im App-Menü ($target)." "Installed: \"WinDoesNot Move\" is now in your app menu ($target)."
+    exit 0 ;;
+--uninstall)
+    rm -f -- "$data_home/applications/$app_id.desktop"
+    [[ -d $target && -f $target/windoesnot-umzug ]] && rm -rf -- "$target"
+    say 'Entfernt.' 'Removed.'
+    exit 0 ;;
+--help|-h)
+    sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    exit 0 ;;
+esac
+
+missing_tools=()
+for tool in python3 rsync tar; do command -v "$tool" >/dev/null || missing_tools+=("$tool"); done
+status=0; versions=$(check) || status=$?
+if ((${#missing_tools[@]} == 0)) && [[ $status == 0 ]]; then
+    exec python3 "$here/bin/windoesnot-finder" "$@"
+fi
+if [[ $status == 3 ]]; then
+    say "Dieses System ist für die App zu alt (GTK und libadwaita: $versions, nötig sind GTK 4.10 und libadwaita 1.5)." \
+        "This system is too old for the app (GTK and libadwaita: $versions; GTK 4.10 and libadwaita 1.5 are needed)."
+    say 'Kein Problem: Starte den WinDoesNot-Stick und wähle im Installer „Daten übernehmen“. Er findet dein altes System direkt.' \
+        'No problem: start the WinDoesNot stick and choose "Take over data" in the installer. It finds your old system directly.'
+    exit 1
+fi
+. /etc/os-release 2>/dev/null || true
+family=" ${ID:-} ${ID_LIKE:-} "
+if [[ $family == *" debian "* || $family == *" ubuntu "* ]]; then cmd=(sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 rsync tar)
+elif [[ $family == *" fedora "* || $family == *" rhel "* ]]; then cmd=(sudo dnf install -y python3-gobject gtk4 libadwaita rsync tar)
+elif [[ $family == *" arch "* ]]; then cmd=(sudo pacman -S --needed python-gobject gtk4 libadwaita rsync tar)
+elif [[ $family == *" suse "* || $family == *opensuse* ]]; then cmd=(sudo zypper install -y python3-gobject typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 rsync tar)
+else cmd=(); fi
+say 'Für die App fehlen noch Pakete (Python mit GTK 4 und libadwaita, rsync).' 'The app still needs some packages (Python with GTK 4 and libadwaita, rsync).'
+if ((${#cmd[@]})); then
+    say "Befehl: ${cmd[*]}" "Command: ${cmd[*]}"
+    read -r -p "$(say 'Jetzt installieren? [j/N] ' 'Install now? [y/N] ')" answer
+    if [[ $answer == [jJyY]* ]]; then
+        "${cmd[@]}"
+        exec "$here/windoesnot-umzug" "$@"
+    fi
+else
+    say 'Bitte diese Pakete mit dem Paketmanager deines Systems installieren und erneut starten.' 'Please install these packages with your system package manager and start again.'
+fi
+exit 1
