@@ -35,12 +35,19 @@ def process(folder, run=subprocess.run):
     failed = False
     foreign = data.get('arch_foreign')
     for name in data.get('arch_explicit', []):
-        if not allowed(name) or foreign is None or name in foreign:
+        if not allowed(name) or (foreign is not None and name in foreign):
             report.append('Ausgelassen / Skipped: ' + str(name))
             continue
         result = run(['pacman', '-S', '--needed', '--noconfirm', '--', name], check=False)
-        report.append(('OK: ' if result.returncode == 0 else 'Fehler / Failed: ') + name)
-        failed |= result.returncode != 0
+        if result.returncode == 0:
+            report.append('OK: ' + name)
+        elif foreign is None:
+            # The old system had no package database to tell AUR packages apart: a name the repositories do not know
+            # is reported, not retried on every start.
+            report.append('Nicht in den Paketquellen (AUR?) / Not in the repositories (AUR?): ' + name)
+        else:
+            report.append('Fehler / Failed: ' + name)
+            failed = True
     for app in data.get('flatpak', []):
         if not isinstance(app, str) or not FLATPAK.fullmatch(app) or '.' not in app:
             report.append('Ausgelassen / Skipped: ' + str(app)); continue

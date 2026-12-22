@@ -589,6 +589,12 @@ def _vmx_name(path):
     return path.stem
 
 
+def L(de, en):
+    """Detail texts of contents follow the desktop language (the GUI's tr() is not available in the library)."""
+    lang = os.environ.get('WINDOESNOT_LANG') or os.environ.get('LANG', '')
+    return de if lang.lower().startswith('de') else en
+
+
 def _entry(name, detail='', size=None, kind=''):
     item = {'name': name, 'detail': detail, 'kind': kind}
     if size is not None:
@@ -615,7 +621,7 @@ def contents(base, root, item):
                 extra = []
                 if ident == 'thunderbird':
                     extra = _mail_accounts(path)
-                detail = ', '.join(extra) if extra else ('Standardprofil' if default else '')
+                detail = ', '.join(extra) if extra else (L('Standardprofil', 'default profile') if default else '')
                 size = measure(path)[0]
                 if size < (64 << 10) and not extra:
                     continue  # an empty profile the program created once and never used: only noise
@@ -680,7 +686,7 @@ def contents(base, root, item):
             listing = subprocess.run(['nmcli', '-t', '-f', 'NAME,TYPE', 'connection', 'show'], capture_output=True, text=True, timeout=10).stdout if str(root) == '/' else ''
         except (OSError, subprocess.SubprocessError):
             listing = ''
-        labels = {'802-11-wireless': 'WLAN', '802-3-ethernet': 'Kabel', 'vpn': 'VPN', 'wireguard': 'WireGuard', 'gsm': 'Mobilfunk'}
+        labels = {'802-11-wireless': L('WLAN', 'Wi-Fi'), '802-3-ethernet': L('Kabel', 'wired'), 'vpn': 'VPN', 'wireguard': 'WireGuard', 'gsm': L('Mobilfunk', 'mobile')}
         for line in listing.splitlines():
             name, _sep, kind = line.rpartition(':')
             if kind in labels:
