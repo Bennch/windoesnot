@@ -164,6 +164,9 @@ papers
 cachyos-rate-mirrors
 
 gvfs-mtp
+gvfs-smb
+gvfs-dnssd
+gvfs-wsdd
 gst-plugin-dav1d
 ghostty-terminfo
 
