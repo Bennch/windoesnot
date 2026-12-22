@@ -7,6 +7,41 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 
 
 
+## 0.2.0-1 (2026-12-22)
+
+- Monitors: variable refresh rate (VRR) per monitor with Off, Fullscreen only and On. It ships as Fullscreen only, so 144 Hz monitors no longer flicker on the desktop.
+- Windows mode is more reliable: apps open right after Windows starts, Windows reconnects cleanly after WinDoesNot restarts, windows appear only once Windows has drawn them, and setup no longer stops at 97 %.
+- Windows mode: the clipboard is shared by default, memory and performance can be changed any time (they apply at Windows' next start), and Windows mode speaks the desktop language.
+- Shared folders can be added right in Settings, the password is asked only once.
+- Our own apps share one icon family, the taskbar has its own Store icon. Weather and volume popups open where they stay; the wheel on the top bar always changes the system volume.
+- The graphics app (LACT) works with the new libdisplay-info 0.4.
+- Adaptive glass: panels open at the opacity they measured last and fade slowly; a dead band ignores measuring noise, all panels share one backdrop value, Lite Mode switches without a fade. Switch in Settings > Appearance.
+- Readability: opacity follows the backdrop now also in search, start menu, taskbar menus, tray, power menu, audio, network, Bluetooth, battery and graphics.
+- The desktop context menu has the glass blur like the other windows. On narrow monitors the taskbar keeps a gap to the tray.
+- First login: only one taskbar appears (two could lie on top of each other before).
+- Installer and move: a foreign EFI file BOOTX64.EFI is kept, a separate target disk is allowed, the recovery image goes to its own /boot with a preflight check, the hibernation hint only appears when NTFS reports it, Finder keeps loose symlinks and backs up shell files under Umzug-<user>/original.
+- Install alongside a small Windows/Linux ESP: own FAT /boot, ESP at /boot/efi; ntfsprogs in the image so NTFS can be shrunk.
+- Kernel: no repeated kernel parameters, German error texts; controller services are enabled on first install.
+- Windows mode: reconnects when Windows sends no complete hello after a reconnect (up to four times); window count leaves out Windows' own shell windows; shutdown without a dialog saves Windows instead of leaving it running; app windows float at their own size and Windows moves them itself (Windows' own title bar, no double bar).
+- Windows mode: programs open as their own windows (native client); a warning before shutting down, restarting or signing out while work is still open in Windows.
+- Windows mode: runtimes come along automatically. Setup installs Visual C++ 2015–2022 (64 and 32 bit), .NET 8 Desktop and .NET Framework 3.5; opening a program detects missing Visual C++, .NET, DirectX and Java runtimes and installs them, only from Microsoft sources or winget.
+- Store: a "For Windows" page with curated Windows programs (Office 2016 to 2024 and 365, Creative Cloud, SketchUp, StarMoney …), real icons, found by search and shown greyed out before setup; Office from the Deployment Tool or the installation image.
+- Store: in immediate mode the queue button disappears; a hint offers to switch the queue off.
+- Taskbar: a printer icon while a print job waits, with the queue per printer and cancel.
+- Settings: the licence confirmation for Windows mode sits right above Set up.
+- Windows mode: besides Windows 11 Pro there are Windows 11 Tiny and Tiny Core (leaner, without extras), Windows 10 Pro and a Windows 11 Enterprise LTSC evaluation (about 90 days, no key).
+- Windows mode: "Keep running" keeps Windows running with no program open. Internet can be turned off per Windows program, and the program list in Settings has a search.
+- Windows mode: camera and microphone for Windows apps, with the choice Ask, Allow or Never.
+- Installer: Windows mode can be ticked among the Windows programs. It is set up after the first sign-in, then the chosen Windows programs are added.
+- New slogan: “Everything you're used to. Just better.” (terminal greeting, website).
+- Settings: the sections of a page (Maintenance & Kernel, Info, Backups, performance in Windows mode) and the tabs in the audio widget are one segmented switch with a sliding highlight.
+- Backups: “Back up files | System states” at the top; only the chosen part is shown.
+- Windows mode: “Recent problems” in Settings (what went wrong lately, details to open and copy, clear the list); the status names the installed version (e.g. LTSC).
+- Windows mode LTSC: without a product key Setup stopped at “Select image”; it now installs unattended.
+- Start menu: programs from Windows mode carry a small Windows tile on their icon.
+- Store: the Windows programs search finds all ~17,400 winget packages (ours tested first), with a details page (publisher, version, licence, description, links) and installation in Windows mode.
+- Store: pick several apps at once and install or remove them together (tick on the tile or Ctrl+click, bar at the bottom).
+
 ## 0.1.0-35 (2026-12-07)
 
 - Settings > Kernel: 20 kernels to choose from like the CachyOS Kernel Manager (standard, LTS, BORE, hardened, RC, LTO, Arch linux and linux-lts with the matching NVIDIA module). Install, update and remove; the running and the last kernel are protected and the boot menu follows automatically (rEFInd).
