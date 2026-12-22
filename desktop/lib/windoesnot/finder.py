@@ -235,7 +235,7 @@ def find_projects(home, claimed):
             if not entry.is_dir(follow_symlinks=False) or entry.name == '.git' or entry.name in REBUILDABLE_DIRS:
                 continue
             try:
-                ignored_by_git = subprocess.run(['git', '-C', project, 'check-ignore', '-q', '--', entry.name], capture_output=True, timeout=10).returncode == 0
+                ignored_by_git = subprocess.run(['git', '-c', 'safe.directory=*', '-C', project, 'check-ignore', '-q', '--', entry.name], capture_output=True, timeout=10).returncode == 0
             except (OSError, subprocess.SubprocessError):
                 continue
             if not ignored_by_git:
