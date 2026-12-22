@@ -139,7 +139,9 @@ class DesktopPollingTests(unittest.TestCase):
             "shell.qml": ("hyprlandWindowProc", "volumeCheckProc"),
         }
         for filename, process_ids in cases.items():
-            path = next(DESKTOP.rglob(filename))
+            directory = ("config/quickshell/default" if filename in ("shell.qml", "TopNotificationBar.qml", "SnapManager.qml")
+                         else "config/quickshell/default/widgets")
+            path = DESKTOP / directory / filename
             source = path.read_text()
             for process_id in process_ids:
                 guarded = rf"if\s*\([^)]*!{process_id}\.running[^)]*\)\s*\{{?\s*{process_id}\.running\s*=\s*true"

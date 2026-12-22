@@ -36,10 +36,28 @@ CI_SKIP = {
 }
 
 
+NAMESPACE_TESTS = {'tests/test-update-plan.py', 'tests/test-upstream-resolvability.py',
+                   'tests/test-windoesnot-only.py', 'tests/test-migrate-sim-fixture.py'}
+_userns: bool | None = None
+
+
+def user_namespaces() -> bool:
+    """unshare -Ur works (fails in some CI containers even with --privileged: uid_map EPERM)."""
+    global _userns
+    if _userns is None:
+        try:
+            _userns = subprocess.run(['unshare', '-Urm', 'true'], capture_output=True, timeout=10).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            _userns = False
+    return _userns
+
+
 def requirement(path: str) -> str | None:
     """Return an explicit skip reason for fixtures/binaries unavailable locally."""
     if path in SKIP:
         return SKIP[path]
+    if path in NAMESPACE_TESTS and not user_namespaces():
+        return 'requires user and mount namespaces (unshare -Urm), not permitted here'
     if os.environ.get('GITHUB_ACTIONS') == 'true' and path in CI_SKIP:
         return CI_SKIP[path]
     if path.endswith('.cpp'):
@@ -65,6 +83,11 @@ def requirement(path: str) -> str | None:
     if path == 'tests/test-iso-languages.py' and not (
             ROOT / 'upstream/cachyos-live-iso/archiso/grub/grub.cfg').is_file():
         return 'requires upstream/cachyos-live-iso/archiso boot-menu fixtures, absent from this worktree'
+    if path == 'tests/test-efi-fallback.py' and not (
+            ROOT / 'upstream/cachyos-calamares/src/modules/bootloader/main.py').is_file():
+        return 'requires upstream/cachyos-calamares/src/modules/bootloader/main.py, absent from this worktree'
+    if path == 'tests/test-quickshell-package.py' and not (ROOT / 'docs/RELEASE-PROCEDURE.md').is_file():
+        return 'requires the local docs/RELEASE-PROCEDURE.md release procedure, absent from this worktree'
     if path == 'tests/test-repository-trust.py':
         fixture = ROOT / 'out/repos/signed-r8-update-16'
         if not (fixture / 'REPOSITORY.json').is_file():
@@ -131,7 +154,7 @@ def main() -> int:
         name = path.relative_to(ROOT).as_posix()
         if reason:
             skipped.append((name, reason))
-            print(f'SKIP {name}: {reason}')
+            print(f'SKIP: {name}: {reason}')
             continue
         print(f'RUN  {name}', flush=True)
         try:
