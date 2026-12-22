@@ -430,6 +430,49 @@ SYSTEM_TITLES = {
 }
 
 
+def docker_size(text):
+    m = re.match(r'([0-9.]+)\s*([kMGT]?B)', text or '')
+    if not m:
+        return 0
+    return int(float(m.group(1)) * {'B': 1, 'kB': 1e3, 'MB': 1e6, 'GB': 1e9, 'TB': 1e12}[m.group(2)])
+
+
+def docker_split(root, result):
+    """On the running system Docker can tell sizes without root: volumes (the data) become one finding each, images and
+    build cache (downloadable again) stay one unticked finding. Only for the system the finder runs on."""
+    docker = next((item for item in result if item['id'] == 'sys:docker'), None)
+    if docker is None or str(root) != '/' or not shutil.which('docker'):
+        return
+    try:
+        run = subprocess.run(['docker', 'system', 'df', '-v', '--format', '{{json .}}'], capture_output=True, text=True, timeout=60)
+        data = json.loads(run.stdout) if run.returncode == 0 else None
+        info = subprocess.run(['docker', 'info', '--format', '{{.DockerRootDir}}'], capture_output=True, text=True, timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return
+    if not data or info != docker['paths'][0]:
+        return
+    volumes = []
+    for volume in data.get('Volumes') or []:
+        name, mount = volume.get('Name', ''), volume.get('Mountpoint', '')
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', name) or mount != info + '/volumes/' + name + '/_data':
+            continue
+        volumes.append(name)
+        result.append(finding('sys:docker-volume:' + name, 'vm', ('Docker-Volume: ' + name, 'Docker volume: ' + name),
+                              ('Daten eines Containers (' + info + '/volumes/' + name + '). Kommt an dieselbe Stelle; Docker findet es nach der Installation wieder.',
+                               'Data of a container (' + info + '/volumes/' + name + '). Goes to the same place; Docker finds it again after installing.'),
+                              [info + '/volumes/' + name], docker_size(volume.get('Size')), 0, 69, False, True, ['needs_admin'], note='absolute'))
+    rest = sum(docker_size(i.get('Size')) for i in data.get('Images') or []) + sum(docker_size(c.get('Size')) for c in data.get('Containers') or [])
+    rest += sum(docker_size(c.get('Size')) for c in data.get('BuildCache') or [])
+    docker.update(group='rebuildable', selected=False, bytes=rest,
+                  title={'de': 'Docker-Images, Container und Build-Cache', 'en': 'Docker images, containers and build cache'},
+                  detail={'de': 'Lässt sich mit docker pull und docker build neu laden. Die Volumes mit deinen Daten stehen einzeln bei den VMs und Containern.',
+                          'en': 'Can be downloaded again with docker pull and docker build. The volumes with your data are listed one by one under VMs and containers.'})
+    docker['exclude'] = [info.lstrip('/') + '/volumes/' + name for name in volumes]
+    docker['contents'] = [_entry(i.get('Repository', '') + ':' + i.get('Tag', ''), '', docker_size(i.get('Size')), 'app')
+                          for i in (data.get('Images') or [])[:CONTENT_LIMIT]]
+    docker['contents_total'] = len(data.get('Images') or [])
+
+
 def program_inventory(mirror, root):
     """What the old system has installed on purpose, in the installer's format (pacman explicit/foreign, Debian manual, Flatpak)."""
     try:
@@ -465,6 +508,7 @@ def scan_system(root, progress=None):
         title = SYSTEM_TITLES.get(item['id'], (item['label'], item['label']))
         result.append(finding('sys:' + item['id'], group, title, ('Liegt außerhalb des Homes: ' + item['path'] + '.', 'Lives outside the home folder: ' + item['path'] + '.'),
                               [item['path']], item['bytes'], 0, importance, False, item['selected'], item.get('warnings', []), note='absolute'))
+    docker_split(root, result)
     inventory = program_inventory(mirror, root)
     if inventory:
         names = inventory['arch_explicit'] + inventory['deb_manual'] + inventory['flatpak']
@@ -862,7 +906,9 @@ def copy(manifest, target_home, target_root='/', progress=None):
             for rel in item['paths']:
                 source, destination = root / rel.lstrip('/'), target_root / rel.lstrip('/')
                 destination.mkdir(parents=True, exist_ok=True)
-                calls.append((['rsync', '-aHAXS', '--numeric-ids', '--no-specials', '--no-devices', '--', str(source) + '/', str(destination) + '/'], None))
+                inside = [e[len(rel.lstrip('/')):].lstrip('/') for e in item.get('exclude', []) if e.startswith(rel.lstrip('/') + '/')]
+                calls.append((['rsync', '-aHAXS', '--numeric-ids', '--no-specials', '--no-devices'] + ['--exclude=/' + e for e in inside] +
+                              ['--', str(source) + '/', str(destination) + '/'], None))
         else:
             for rel in item['paths']:
                 safe_home_parent(target_home, rel)
