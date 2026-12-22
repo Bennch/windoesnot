@@ -1,0 +1,2629 @@
+WinDoesNot: network locations in This PC (like mapped network drives on Windows)
+
+- "Network Addresses" section below the drives: saved locations (~/.config/nautilus/network-locations,
+  GKeyFile: group = address, Name, Reconnect) with free space and an eject button when connected, shares
+  connected another way, and "Found on the network" suggestions; "+" tile and "Connect Network Drive…" on the
+  empty area open the add dialog (GVfs password dialog only, nothing stored by us).
+- Found on the network: everything network:/// lists (DNS-SD, WS-Discovery), plus a probe of the local /24
+  around each private IPv4 address (no lo/docker/bridge/VPN interfaces) for TCP 445, 32 connects at a time,
+  700 ms each, at most every 60 s, names by reverse DNS ("Matrix.lan" shown as "Matrix"). Constants
+  NETWORK_PROBE_* in nautilus-computer-view.c; NETWORK_PROBE_ENABLED FALSE turns the probe off.
+- Share tiles use the icon theme's plain "folder", servers "network-server"; drag a rectangle to select drives.
+- Files reconnects Reconnect=true locations at start (keyring passwords only); the package also ships a user
+  service for sign-in.
+- Tab and path bar say "This PC" for computer:///; switching to or from This PC/Network starts the new view
+  empty instead of drawing the old items; resort before removals (crash mitigation); upstream comparator typo
+  in the network view fixed.
+diff --git a/po/de.po b/po/de.po
+index 2403e20..1c0d3b8 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -7231,3 +7231,102 @@ msgstr "Neues Skript.sh"
+ #: src/resources/menu/nautilus-files-view-context-menus.ui
+ msgid "Copy as Path"
+ msgstr "Als Pfad kopieren"
++
++#: src/nautilus-computer-view.c
++msgid "Connect Network Drive…"
++msgstr "Netzlaufwerk verbinden …"
++
++#. Translators: free space of a network drive, e.g. "1.2 TB free of 4.0 TB"
++#: src/nautilus-computer-view.c
++#, c-format
++msgid "%s free of %s"
++msgstr "%s frei von %s"
++
++#: src/nautilus-computer-view.c
++msgid "Re_name…"
++msgstr "_Umbenennen …"
++
++#: src/nautilus-computer-view.c
++msgid "_Keep in This PC"
++msgstr "In „Dieser PC“ _behalten"
++
++#: src/nautilus-computer-view.c
++msgid "Shared folders on this server"
++msgstr "Freigegebene Ordner auf diesem Server"
++
++#: src/nautilus-computer-view.c
++msgid "Not connected"
++msgstr "Nicht verbunden"
++
++#: src/nautilus-computer-view.c src/nautilus-network-locations.c
++msgid "Add Network Location"
++msgstr "Netzwerkadresse hinzufügen"
++
++#: src/nautilus-computer-view.c
++msgid "Connect a shared folder of a NAS or server"
++msgstr "Freigegebenen Ordner eines NAS oder Servers verbinden"
++
++#: src/nautilus-network-locations.c
++msgid "Unable to disconnect"
++msgstr "Trennen nicht möglich"
++
++#: src/nautilus-network-locations.c
++msgid "Name shown in This PC"
++msgstr "Name in „Dieser PC“"
++
++#: src/nautilus-network-locations.c
++#, c-format
++msgid "The connection failed: %s"
++msgstr "Die Verbindung ist fehlgeschlagen: %s"
++
++#: src/nautilus-network-locations.c
++msgid ""
++"Enter the address of a shared folder, for example on your NAS. It is listed "
++"in This PC like a drive."
++msgstr ""
++"Gib die Adresse eines freigegebenen Ordners ein, zum Beispiel auf deinem NAS. "
++"Er erscheint in „Dieser PC“ wie ein Laufwerk."
++
++#: src/nautilus-network-locations.c
++msgid "_Address"
++msgstr "_Adresse"
++
++#: src/nautilus-network-locations.c
++msgid ""
++"Examples: smb://nas/share, smb://192.168.1.10/data, \\\\nas\\share, sftp://"
++"user@server/folder, ftp://server, davs://server/folder"
++msgstr ""
++"Beispiele: smb://nas/freigabe, smb://192.168.1.10/daten, \\\\nas\\freigabe, "
++"sftp://benutzer@server/ordner, ftp://server, davs://server/ordner"
++
++#: src/nautilus-network-locations.c
++msgid "_Name (optional)"
++msgstr "_Name (optional)"
++
++#: src/nautilus-network-locations.c
++msgid "_Reconnect at sign-in"
++msgstr "Bei der Anmeldung _wieder verbinden"
++
++#: src/nautilus-network-locations.c
++msgid "Rename Network Location"
++msgstr "Netzwerkadresse umbenennen"
++
++#: src/nautilus-network-locations.c
++msgid "smb://nas/share"
++msgstr "smb://nas/freigabe"
++
++#: src/nautilus-computer-view.c
++msgid "Found on the network"
++msgstr "Gefunden im Netzwerk"
++
++#: src/nautilus-computer-view.c
++msgid "Searching the network…"
++msgstr "Netzwerk wird durchsucht …"
++
++#: src/nautilus-computer-view.c
++msgid "No other devices found on the network"
++msgstr "Keine weiteren Geräte im Netzwerk gefunden"
++
++#: src/nautilus-computer-view.c
++msgid "_Add to This PC"
++msgstr "Zu „Dieser PC“ _hinzufügen"
+diff --git a/src/meson.build b/src/meson.build
+index 3e7e0d5..784d1fc 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -187,6 +187,8 @@ libnautilus_sources = [
+   'nautilus-computer-cell.h',
+   'nautilus-computer-view.c',
+   'nautilus-computer-view.h',
++  'nautilus-network-locations.c',
++  'nautilus-network-locations.h',
+   'nautilus-new-folder-dialog.c',
+   'nautilus-new-folder-dialog.h',
+   'nautilus-operations-ui-manager.c',
+diff --git a/src/nautilus-application.c b/src/nautilus-application.c
+index ef7b352..92e6e18 100644
+--- a/src/nautilus-application.c
++++ b/src/nautilus-application.c
+@@ -56,6 +56,7 @@
+ #include "nautilus-global-preferences.h"
+ #include "nautilus-icon-info.h"
+ #include "nautilus-module.h"
++#include "nautilus-network-locations.h"
+ #include "nautilus-portal.h"
+ #include "nautilus-preferences-dialog.h"
+ #include "nautilus-previewer.h"
+@@ -1119,6 +1120,12 @@ nautilus_application_startup (GApplication *app)
+         maybe_migrate_gtk_filechooser_preferences ();
+     }
+ 
++    /* WinDoesNot: saved network locations marked "Reconnect at sign-in" (passwords only from the keyring) */
++    if (!g_test_initialized ())
++    {
++        nautilus_network_locations_reconnect_all ();
++    }
++
+     g_signal_connect (self, "shutdown", G_CALLBACK (on_application_shutdown), NULL);
+ 
+     g_signal_connect_object (gtk_icon_theme_get_for_display (gdk_display_get_default ()),
+diff --git a/src/nautilus-computer-cell.c b/src/nautilus-computer-cell.c
+index 870a189..854043f 100644
+--- a/src/nautilus-computer-cell.c
++++ b/src/nautilus-computer-cell.c
+@@ -62,6 +62,11 @@ update_collapsed (NautilusComputerCell *self)
+ 
+     g_object_get (view, "collapsed-mask", &mask, NULL);
+     collapsed = (mask & (1u << cell_section (nautilus_view_item_get_file (item)))) != 0;
++    /* Connected shares are listed in the view's own network locations section (with the saved addresses) */
++    if (cell_section (nautilus_view_item_get_file (item)) == 1)
++    {
++        collapsed = TRUE;
++    }
+ 
+     /* The extension sets "wdn_hide" = "1" on the drive item of the system disk: the root item carries its name, so this
+      * second entry (which cannot be mounted) takes no room, the same way a folded section does. */
+diff --git a/src/nautilus-computer-view.c b/src/nautilus-computer-view.c
+index 4306ec6..35c4c28 100644
+--- a/src/nautilus-computer-view.c
++++ b/src/nautilus-computer-view.c
+@@ -7,11 +7,16 @@
+ #include "nautilus-computer-view.h"
+ 
+ #include <glib/gi18n.h>
++#include <ifaddrs.h>
++#include <net/if.h>
++#include <netinet/in.h>
++#include <arpa/inet.h>
+ 
+ #include "nautilus-file.h"
+ #include "nautilus-global-preferences.h"
+ #include "nautilus-list-base-private.h"
+ #include "nautilus-computer-cell.h"
++#include "nautilus-network-locations.h"
+ #include "nautilus-scheme.h"
+ #include "nautilus-view-item.h"
+ #include "nautilus-view-model.h"
+@@ -23,8 +28,73 @@ struct _NautilusComputerView
+     GtkListView *view_ui;
+     guint collapsed_mask;   /* bit n set: section n is folded */
+     gint zoom_level;
++
++    /* Network locations: saved addresses and connected shares, below the drives (not part of computer:///) */
++    GtkWidget *network_header;
++    GtkWidget *network_list;
++    gboolean network_collapsed;
++    GFileMonitor *locations_monitor;
++    GVolumeMonitor *volume_monitor;
++    guint network_refresh_id;
++
++    /* "Found on the network": servers and shares at network:/// (GVfs: wsdd, NetBIOS, DNS-SD) */
++    GPtrArray *discovered;          /* DiscoveredItem */
++    GPtrArray *discovering;         /* results of the running enumeration */
++    GCancellable *discovery_cancellable;
++    GFileMonitor *network_monitor;
++    guint discovery_timeout_id;
++    guint rediscover_id;
++    gboolean discovery_running;
++
++    /* "Found on the network" as well: hosts on the local /24 that answer on the SMB port, for NAS boxes that
++     * announce themselves neither by DNS-SD nor WS-Discovery (Unraid, many routers); see NETWORK_PROBE_* */
++    GPtrArray *scanned;             /* ScannedHost */
++    GQueue probe_queue;             /* IPv4 addresses (host order) still to try */
++    GPtrArray *probes;              /* ProbeConnection in flight, not owned */
++    GCancellable *probe_cancellable;
++    gint64 probe_started;           /* monotonic time of the last probe run */
++    guint probe_resolving;
++    gboolean probe_running;
++};
++
++enum
++{
++    ROW_SAVED,
++    ROW_MOUNTED,    /* connected some other way, not saved */
++    ROW_FOUND,      /* found on the network */
+ };
+ 
++typedef struct
++{
++    char *uri;
++    char *name;
++    GIcon *icon;
++} DiscoveredItem;
++
++typedef struct
++{
++    char *ip;
++    char *name;     /* reverse DNS name ("Matrix.lan") or the address */
++    gboolean seen;  /* answered in the current probe run */
++} ScannedHost;
++
++static void
++scanned_host_free (ScannedHost *host)
++{
++    g_free (host->ip);
++    g_free (host->name);
++    g_free (host);
++}
++
++static void
++discovered_item_free (DiscoveredItem *item)
++{
++    g_free (item->uri);
++    g_free (item->name);
++    g_clear_object (&item->icon);
++    g_free (item);
++}
++
+ enum
+ {
+     PROP_0,
+@@ -164,11 +234,40 @@ on_list_view_item_activated (GtkListView *list_view,
+     nautilus_list_base_activate_selection (NAUTILUS_LIST_BASE (self), FALSE);
+ }
+ 
++static void
++on_popover_closed (GtkPopover *popover)
++{
++    /* unparent after the menu action ran */
++    g_idle_add_once ((GSourceOnceFunc) gtk_widget_unparent, popover);
++}
++
++static void
++popup_menu (GtkWidget  *parent,
++            GMenuModel *model,
++            double      x,
++            double      y)
++{
++    GtkWidget *popover = gtk_popover_menu_new_from_model (model);
++
++    gtk_widget_set_parent (popover, parent);
++    gtk_popover_set_has_arrow (GTK_POPOVER (popover), FALSE);
++    gtk_widget_set_halign (popover, GTK_ALIGN_START);
++    gtk_popover_set_pointing_to (GTK_POPOVER (popover), &(GdkRectangle) { (int) x, (int) y, 1, 1 });
++    g_signal_connect (popover, "closed", G_CALLBACK (on_popover_closed), NULL);
++    gtk_popover_popup (GTK_POPOVER (popover));
++}
++
+ static void
+ real_popup_background_context_menu (NautilusListBase *self,
+                                     double            x,
+                                     double            y)
+ {
++    g_autoptr (GMenu) menu = g_menu_new ();
++
++    /* An empty spot of This PC: only "Connect network drive …" (the folder menu of computer:/// has nothing useful) */
++    g_menu_append (menu, _("Connect Network Drive…"), "netloc.add");
++    popup_menu (GTK_WIDGET (self), G_MENU_MODEL (menu), x, y);
++
+     g_signal_stop_emission_by_name (G_OBJECT (self), "popup-background-context-menu");
+ }
+ 
+@@ -222,7 +321,10 @@ static void
+ real_set_enable_rubberband (NautilusListBase *list_base,
+                             gboolean          enabled)
+ {
+-    /* We ignore setting this value as it should always stay disabled. */
++    NautilusComputerView *self = NAUTILUS_COMPUTER_VIEW (list_base);
++
++    /* WinDoesNot: drag a rectangle to select drives, like in folders */
++    gtk_list_view_set_enable_rubberband (self->view_ui, enabled);
+ }
+ 
+ static void
+@@ -255,9 +357,42 @@ nautilus_computer_view_get_property (GObject    *object,
+     }
+ }
+ 
++static void network_probe_stop (NautilusComputerView *self);
++static void start_network_probe (NautilusComputerView *self);
++
+ static void
+ nautilus_computer_view_dispose (GObject *object)
+ {
++    NautilusComputerView *self = NAUTILUS_COMPUTER_VIEW (object);
++
++    g_clear_handle_id (&self->network_refresh_id, g_source_remove);
++    g_clear_handle_id (&self->discovery_timeout_id, g_source_remove);
++    g_clear_handle_id (&self->rediscover_id, g_source_remove);
++    g_cancellable_cancel (self->discovery_cancellable);
++    g_clear_object (&self->discovery_cancellable);
++    if (self->network_monitor != NULL)
++    {
++        g_signal_handlers_disconnect_by_data (self->network_monitor, self);
++        g_file_monitor_cancel (self->network_monitor);
++        g_clear_object (&self->network_monitor);
++    }
++    g_clear_pointer (&self->discovered, g_ptr_array_unref);
++    g_clear_pointer (&self->discovering, g_ptr_array_unref);
++    network_probe_stop (self);
++    g_clear_pointer (&self->scanned, g_ptr_array_unref);
++    g_clear_pointer (&self->probes, g_ptr_array_unref);
++    if (self->locations_monitor != NULL)
++    {
++        g_signal_handlers_disconnect_by_data (self->locations_monitor, self);
++        g_file_monitor_cancel (self->locations_monitor);
++        g_clear_object (&self->locations_monitor);
++    }
++    if (self->volume_monitor != NULL)
++    {
++        g_signal_handlers_disconnect_by_data (self->volume_monitor, self);
++        g_clear_object (&self->volume_monitor);
++    }
++
+     G_OBJECT_CLASS (nautilus_computer_view_parent_class)->dispose (object);
+ }
+ 
+@@ -375,6 +510,21 @@ bind_header (GtkSignalListItemFactory *factory,
+     g_autoptr (NautilusViewItem) item = NAUTILUS_VIEW_ITEM (gtk_tree_list_row_get_item (row));
+     gint section = get_section (item);
+ 
++    /* Connected shares (computer:/// "*.mount") are shown in the network locations section below the list */
++    {
++        GtkWidget *header = gtk_widget_get_parent (button);
++
++        gtk_widget_set_visible (button, section != SECTION_NETWORK);
++        if (header != NULL && section == SECTION_NETWORK)
++        {
++            gtk_widget_add_css_class (header, "wdn-collapsed");
++        }
++        else if (header != NULL)
++        {
++            gtk_widget_remove_css_class (header, "wdn-collapsed");
++        }
++    }
++
+     g_object_set_data (G_OBJECT (button), "wdn-section", GINT_TO_POINTER (section));
+     gtk_label_set_label (GTK_LABEL (label), section_title (section));
+     update_header_arrow (button, (self->collapsed_mask & (1u << section)) != 0);
+@@ -443,7 +593,7 @@ create_view_ui (NautilusComputerView *self)
+      * activation, as it affects the selection behavior as well (e.g. selects on
+      * hover). Setting it to FALSE gives us the expected behavior. */
+     gtk_list_view_set_single_click_activate (list_view, FALSE);
+-    gtk_list_view_set_enable_rubberband (list_view, FALSE);
++    gtk_list_view_set_enable_rubberband (list_view, TRUE);
+     gtk_list_view_set_tab_behavior (list_view, GTK_LIST_TAB_ITEM);
+ 
+     gtk_accessible_update_property (GTK_ACCESSIBLE (list_view),
+@@ -486,6 +636,1134 @@ nautilus_computer_view_class_init (NautilusComputerViewClass *klass)
+     list_base_view_class->set_zoom_level = real_set_zoom_level;
+ }
+ 
++/* ---------------------------------------------------------------------------------------------------------------
++ * Network locations ("Netzwerkadressen"): saved addresses (nautilus-network-locations.c) and shares connected some
++ * other way, each like a drive (icon, name, fill bar, free space), and the "Add network location" tile.
++ */
++
++static void schedule_network_refresh (NautilusComputerView *self);
++
++typedef struct
++{
++    GtkWidget *bar;
++    GtkWidget *caption;
++} SpaceWidgets;
++
++static void
++on_filesystem_info (GObject      *source,
++                    GAsyncResult *res,
++                    gpointer      user_data)
++{
++    g_autoptr (GtkWidget) row = user_data;
++    g_autoptr (GFileInfo) info = g_file_query_filesystem_info_finish (G_FILE (source), res, NULL);
++    SpaceWidgets *widgets = g_object_get_data (G_OBJECT (row), "wdn-space");
++    guint64 size, free_space;
++    g_autofree char *size_text = NULL;
++    g_autofree char *free_text = NULL;
++    g_autofree char *text = NULL;
++    double percent;
++
++    if (info == NULL || widgets == NULL || gtk_widget_get_parent (row) == NULL ||
++        !g_file_info_has_attribute (info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE) ||
++        !g_file_info_has_attribute (info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE))
++    {
++        return;
++    }
++    size = g_file_info_get_attribute_uint64 (info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE);
++    free_space = g_file_info_get_attribute_uint64 (info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE);
++    if (size == 0 || free_space > size)
++    {
++        return;
++    }
++
++    percent = 100.0 * (double) (size - free_space) / (double) size;
++    size_text = g_format_size (size);
++    free_text = g_format_size (free_space);
++    /* Translators: free space of a network drive, e.g. "1.2 TB free of 4.0 TB" */
++    text = g_strdup_printf (_("%s free of %s"), free_text, size_text);
++
++    gtk_level_bar_set_value (GTK_LEVEL_BAR (widgets->bar), CLAMP (percent, 0, 100));
++    gtk_widget_set_visible (widgets->bar, TRUE);
++    if (percent >= 90)
++    {
++        gtk_widget_add_css_class (widgets->bar, "wdn-full");
++    }
++    gtk_label_set_text (GTK_LABEL (widgets->caption), text);
++}
++
++static void
++on_network_row_pressed (GtkGestureClick *gesture,
++                        int              n_press,
++                        double           x,
++                        double           y,
++                        gpointer         user_data)
++{
++    NautilusComputerView *self = NAUTILUS_COMPUTER_VIEW (user_data);
++    GtkWidget *row = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (gesture));
++    const char *uri = g_object_get_data (G_OBJECT (row), "wdn-uri");
++    gint kind = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (row), "wdn-kind"));
++    gboolean saved = (kind == ROW_SAVED);
++    guint button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (gesture));
++    gboolean single_click = g_settings_get_enum (nautilus_preferences, "click-policy") == NAUTILUS_CLICK_POLICY_SINGLE;
++
++    if (uri == NULL)
++    {
++        return;
++    }
++
++    if (button == GDK_BUTTON_SECONDARY)
++    {
++        g_autoptr (GMenu) menu = g_menu_new ();
++        g_autoptr (GMenu) manage = g_menu_new ();
++        g_autoptr (GMount) mount = nautilus_network_locations_find_mount (uri);
++        gboolean server = nautilus_network_locations_is_server (uri);
++
++        gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
++        gtk_widget_grab_focus (row);
++
++        {
++            g_autoptr (GMenuItem) item = g_menu_item_new (_("_Open"), NULL);
++
++            g_menu_item_set_action_and_target (item, "netloc.open", "s", uri);
++            g_menu_append_item (menu, item);
++        }
++        if (mount == NULL && !server)
++        {
++            g_autoptr (GMenuItem) item = g_menu_item_new (_("_Connect"), NULL);
++
++            g_menu_item_set_action_and_target (item, "netloc.connect", "s", uri);
++            g_menu_append_item (menu, item);
++        }
++        if (mount != NULL)
++        {
++            g_autoptr (GMenuItem) item = g_menu_item_new (_("_Disconnect"), NULL);
++
++            g_menu_item_set_action_and_target (item, "netloc.disconnect", "s", uri);
++            g_menu_append_item (menu, item);
++        }
++        if (saved)
++        {
++            g_autoptr (GMenuItem) rename = g_menu_item_new (_("Re_name…"), NULL);
++            g_autoptr (GMenuItem) remove = g_menu_item_new (_("_Remove"), NULL);
++
++            g_menu_item_set_action_and_target (rename, "netloc.rename", "s", uri);
++            g_menu_item_set_action_and_target (remove, "netloc.remove", "s", uri);
++            g_menu_append_item (manage, rename);
++            g_menu_append_item (manage, remove);
++        }
++        else
++        {
++            g_autoptr (GMenuItem) keep = g_menu_item_new (kind == ROW_FOUND ? _("_Add to This PC") : _("_Keep in This PC"),
++                                                          NULL);
++
++            g_menu_item_set_action_and_target (keep, "netloc.keep", "s", uri);
++            g_menu_append_item (manage, keep);
++        }
++        g_menu_append_section (menu, NULL, G_MENU_MODEL (manage));
++        popup_menu (row, G_MENU_MODEL (menu), x, y);
++        return;
++    }
++
++    if (button == GDK_BUTTON_PRIMARY && (n_press == 2 || single_click))
++    {
++        gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
++        nautilus_network_locations_connect (GTK_WIDGET (self), uri, TRUE);
++    }
++}
++
++static void
++on_network_row_activate (GtkButton            *row,
++                         NautilusComputerView *self)
++{
++    /* Enter or Space on a focused tile */
++    const char *uri = g_object_get_data (G_OBJECT (row), "wdn-uri");
++
++    if (uri != NULL)
++    {
++        nautilus_network_locations_connect (GTK_WIDGET (self), uri, TRUE);
++    }
++}
++
++static void
++on_network_eject_clicked (GtkButton            *eject,
++                          NautilusComputerView *self)
++{
++    nautilus_network_locations_disconnect (GTK_WIDGET (self), g_object_get_data (G_OBJECT (eject), "wdn-uri"));
++}
++
++static GtkWidget *
++network_tile (NautilusComputerView *self,
++              GIcon                *icon,
++              const char           *name,
++              const char           *caption_text,
++              GtkWidget           **bar_out,
++              GtkWidget           **caption_out)
++{
++    GtkWidget *row = gtk_button_new ();
++    GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
++    GtkWidget *texts = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
++    GtkWidget *image = gtk_image_new_from_gicon (icon);
++    GtkWidget *label = gtk_label_new (name);
++    GtkWidget *bar = gtk_level_bar_new_for_interval (0, 100);
++    GtkWidget *caption = gtk_label_new (caption_text);
++
++    gtk_widget_add_css_class (row, "flat");
++    gtk_widget_add_css_class (row, "wdn-network-row");
++    /* same place as the drive cells of the list above (row padding + cell margin) */
++    gtk_widget_set_margin_start (box, 14);
++    gtk_widget_set_margin_end (box, 12);
++    gtk_widget_set_margin_top (box, 8);
++    gtk_widget_set_margin_bottom (box, 8);
++
++    gtk_widget_add_css_class (image, "wdn-network-icon");
++    gtk_widget_add_css_class (label, "wdn-network-name");
++    if (bar_out == NULL)
++    {
++        /* the "+" tile: a small plus in a dashed square of the size of a drive icon */
++        gint size = real_get_icon_size (NAUTILUS_LIST_BASE (self));
++
++        gtk_image_set_pixel_size (GTK_IMAGE (image), MAX (16, size / 2));
++        gtk_widget_set_size_request (image, size, size);
++        gtk_widget_add_css_class (image, "wdn-network-add-icon");
++    }
++    else
++    {
++        gtk_image_set_pixel_size (GTK_IMAGE (image), real_get_icon_size (NAUTILUS_LIST_BASE (self)));
++    }
++    gtk_widget_set_valign (image, GTK_ALIGN_CENTER);
++
++    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
++    gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_END);
++
++    gtk_widget_add_css_class (bar, "wdn-drive-bar");
++    gtk_widget_set_size_request (bar, 280, -1);
++    gtk_widget_set_halign (bar, GTK_ALIGN_START);
++    gtk_widget_set_visible (bar, FALSE);
++
++    gtk_label_set_xalign (GTK_LABEL (caption), 0.0);
++    gtk_label_set_ellipsize (GTK_LABEL (caption), PANGO_ELLIPSIZE_END);
++    gtk_widget_add_css_class (caption, "dim-label");
++    gtk_widget_add_css_class (caption, "caption");
++
++    gtk_box_append (GTK_BOX (texts), label);
++    gtk_box_append (GTK_BOX (texts), bar);
++    gtk_box_append (GTK_BOX (texts), caption);
++    gtk_widget_set_valign (texts, GTK_ALIGN_CENTER);
++    gtk_widget_set_hexpand (texts, TRUE);
++
++    gtk_box_append (GTK_BOX (box), image);
++    gtk_box_append (GTK_BOX (box), texts);
++    gtk_button_set_child (GTK_BUTTON (row), box);
++
++    if (bar_out != NULL)
++    {
++        *bar_out = bar;
++    }
++    if (caption_out != NULL)
++    {
++        *caption_out = caption;
++    }
++
++    return row;
++}
++
++static void
++add_location_row (NautilusComputerView *self,
++                  const char           *uri,
++                  const char           *name,
++                  gint                  kind,
++                  GMount               *mount,
++                  GIcon                *found_icon)
++{
++    g_autoptr (GIcon) icon = NULL;
++    GtkWidget *row;
++    GtkWidget *bar = NULL;
++    GtkWidget *caption = NULL;
++    GtkGesture *gesture;
++    const char *caption_text;
++    gboolean server = nautilus_network_locations_is_server (uri);
++    g_autofree char *tooltip = g_uri_unescape_string (uri, NULL);
++
++    if (kind == ROW_FOUND)
++    {
++        icon = found_icon != NULL ? g_object_ref (found_icon) : g_themed_icon_new_with_default_fallbacks ("network-server");
++        caption_text = _("Found on the network");
++    }
++    else if (server)
++    {
++        icon = g_themed_icon_new_with_default_fallbacks ("network-server");
++        caption_text = _("Shared folders on this server");
++    }
++    else
++    {
++        /* the icon theme's plain folder: some themes draw folder-remote with a browser logo */
++        icon = g_themed_icon_new_with_default_fallbacks ("folder");
++        caption_text = (mount != NULL) ? _("Connected") : _("Not connected");
++    }
++
++    row = network_tile (self, icon, name, caption_text, &bar, &caption);
++    gtk_widget_set_tooltip_text (row, tooltip != NULL ? tooltip : uri);
++    g_object_set_data_full (G_OBJECT (row), "wdn-uri", g_strdup (uri), g_free);
++    g_object_set_data (G_OBJECT (row), "wdn-kind", GINT_TO_POINTER (kind));
++    if (kind == ROW_FOUND)
++    {
++        gtk_widget_add_css_class (row, "wdn-network-found");
++    }
++    else if (mount == NULL && !server)
++    {
++        gtk_widget_add_css_class (row, "wdn-network-offline");
++    }
++
++    gesture = gtk_gesture_click_new ();
++    gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (gesture), 0);
++    gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (gesture), GTK_PHASE_CAPTURE);
++    g_signal_connect (gesture, "pressed", G_CALLBACK (on_network_row_pressed), self);
++    gtk_widget_add_controller (row, GTK_EVENT_CONTROLLER (gesture));
++    g_signal_connect (row, "activate", G_CALLBACK (on_network_row_activate), self);
++
++    if (mount != NULL)
++    {
++        /* like the eject button of an external drive: disconnect (next to the tile, a button inside the tile's
++         * button would never get the click) */
++        GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
++        GtkWidget *eject = gtk_button_new_from_icon_name ("media-eject-symbolic");
++
++        gtk_widget_set_hexpand (row, TRUE);
++        gtk_box_append (GTK_BOX (box), row);
++        gtk_widget_set_margin_end (eject, 12);
++
++        gtk_widget_add_css_class (eject, "flat");
++        gtk_widget_set_valign (eject, GTK_ALIGN_CENTER);
++        gtk_widget_set_tooltip_text (eject, _("Disconnect"));
++        g_object_set_data_full (G_OBJECT (eject), "wdn-uri", g_strdup (uri), g_free);
++        g_signal_connect (eject, "clicked", G_CALLBACK (on_network_eject_clicked), self);
++        gtk_box_append (GTK_BOX (box), eject);
++        gtk_box_append (GTK_BOX (self->network_list), box);
++    }
++    else
++    {
++        gtk_box_append (GTK_BOX (self->network_list), row);
++    }
++
++    if (mount != NULL)
++    {
++        g_autoptr (GFile) root = g_mount_get_root (mount);
++        SpaceWidgets *widgets = g_new0 (SpaceWidgets, 1);
++
++        widgets->bar = bar;
++        widgets->caption = caption;
++        g_object_set_data_full (G_OBJECT (row), "wdn-space", widgets, g_free);
++        g_file_query_filesystem_info_async (root, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE "," G_FILE_ATTRIBUTE_FILESYSTEM_FREE,
++                                            G_PRIORITY_DEFAULT, NULL, on_filesystem_info, g_object_ref (row));
++    }
++}
++
++/* Discovery: enumerate network:/// asynchronously (never blocks the view), at most DISCOVERY_TIMEOUT seconds, again
++ * when GVfs reports a change there. Entries are shortcuts with a target address (smb://nas/, sftp://host/, ...). */
++#define DISCOVERY_TIMEOUT 15
++
++static void discovery_next_files (NautilusComputerView *self,
++                                  GFileEnumerator      *enumerator);
++
++static void
++discovery_finish (NautilusComputerView *self)
++{
++    g_clear_handle_id (&self->discovery_timeout_id, g_source_remove);
++    if (self->discovering != NULL)
++    {
++        g_clear_pointer (&self->discovered, g_ptr_array_unref);
++        self->discovered = g_steal_pointer (&self->discovering);
++    }
++    self->discovery_running = FALSE;
++    schedule_network_refresh (self);
++}
++
++static void
++on_discovery_files (GObject      *source,
++                    GAsyncResult *res,
++                    gpointer      user_data)
++{
++    GFileEnumerator *enumerator = G_FILE_ENUMERATOR (source);
++    g_autoptr (GError) error = NULL;
++    GList *files = g_file_enumerator_next_files_finish (enumerator, res, &error);
++    NautilusComputerView *self;
++
++    if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++    {
++        /* the view is gone, the search timed out or a newer one runs: self may be invalid */
++        g_list_free_full (files, g_object_unref);
++        g_object_unref (enumerator);
++        return;
++    }
++    self = NAUTILUS_COMPUTER_VIEW (user_data);
++
++    for (GList *l = files; l != NULL; l = l->next)
++    {
++        GFileInfo *info = l->data;
++        const char *target = g_file_info_get_attribute_string (info, G_FILE_ATTRIBUTE_STANDARD_TARGET_URI);
++        DiscoveredItem *item;
++
++        /* everything the Network view (network:///) lists is offered here too; an entry without an address
++         * opens the entry itself */
++        item = g_new0 (DiscoveredItem, 1);
++        if (target != NULL && target[0] != '\0')
++        {
++            item->uri = g_strdup (target);
++        }
++        else
++        {
++            g_autoptr (GFile) child = g_file_enumerator_get_child (enumerator, info);
++
++            item->uri = g_file_get_uri (child);
++        }
++        item->name = g_strdup (g_file_info_get_display_name (info));
++        item->icon = g_file_info_get_icon (info) != NULL ? g_object_ref (g_file_info_get_icon (info)) : NULL;
++        g_ptr_array_add (self->discovering, item);
++    }
++
++    if (files == NULL || error != NULL)
++    {
++        g_file_enumerator_close_async (enumerator, G_PRIORITY_LOW, NULL, NULL, NULL);
++        g_object_unref (enumerator);
++        discovery_finish (self);
++        return;
++    }
++    g_list_free_full (files, g_object_unref);
++    discovery_next_files (self, enumerator);
++}
++
++static void
++discovery_next_files (NautilusComputerView *self,
++                      GFileEnumerator      *enumerator)
++{
++    g_file_enumerator_next_files_async (enumerator, 50, G_PRIORITY_LOW, self->discovery_cancellable,
++                                        on_discovery_files, self);
++}
++
++static void
++on_discovery_enumerate (GObject      *source,
++                        GAsyncResult *res,
++                        gpointer      user_data)
++{
++    g_autoptr (GError) error = NULL;
++    GFileEnumerator *enumerator = g_file_enumerate_children_finish (G_FILE (source), res, &error);
++    NautilusComputerView *self;
++
++    if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++    {
++        return;
++    }
++    self = NAUTILUS_COMPUTER_VIEW (user_data);
++    if (enumerator == NULL)
++    {
++        discovery_finish (self);
++        return;
++    }
++    discovery_next_files (self, enumerator);
++}
++
++static gboolean
++on_discovery_timeout (gpointer user_data)
++{
++    NautilusComputerView *self = NAUTILUS_COMPUTER_VIEW (user_data);
++
++    self->discovery_timeout_id = 0;
++    g_cancellable_cancel (self->discovery_cancellable);
++    discovery_finish (self);     /* keeps what was found so far */
++
++    return G_SOURCE_REMOVE;
++}
++
++static void
++start_discovery (NautilusComputerView *self)
++{
++    g_autoptr (GFile) network = g_file_new_for_uri ("network:///");
++
++    g_cancellable_cancel (self->discovery_cancellable);
++    g_clear_object (&self->discovery_cancellable);
++    g_clear_handle_id (&self->discovery_timeout_id, g_source_remove);
++    g_clear_pointer (&self->discovering, g_ptr_array_unref);
++
++    self->discovery_cancellable = g_cancellable_new ();
++    self->discovering = g_ptr_array_new_with_free_func ((GDestroyNotify) discovered_item_free);
++    self->discovery_running = TRUE;
++    self->discovery_timeout_id = g_timeout_add_seconds (DISCOVERY_TIMEOUT, on_discovery_timeout, self);
++
++    start_network_probe (self);
++
++    g_file_enumerate_children_async (network,
++                                     G_FILE_ATTRIBUTE_STANDARD_NAME ","
++                                     G_FILE_ATTRIBUTE_STANDARD_DISPLAY_NAME ","
++                                     G_FILE_ATTRIBUTE_STANDARD_ICON ","
++                                     G_FILE_ATTRIBUTE_STANDARD_TARGET_URI,
++                                     G_FILE_QUERY_INFO_NONE, G_PRIORITY_LOW, self->discovery_cancellable,
++                                     on_discovery_enumerate, self);
++}
++
++static gboolean
++rediscover_cb (gpointer user_data)
++{
++    NautilusComputerView *self = NAUTILUS_COMPUTER_VIEW (user_data);
++
++    self->rediscover_id = 0;
++    start_discovery (self);
++
++    return G_SOURCE_REMOVE;
++}
++
++
++/* Probe of the local network: Windows lists every computer with file sharing under "Network", also when it does
++ * not announce itself. GVfs only knows announced ones (DNS-SD, WS-Discovery), so hosts on the local /24 around
++ * each private IPv4 address are asked for the SMB port too: plain TCP connects, NETWORK_PROBE_PARALLEL at a time,
++ * each given up after NETWORK_PROBE_TIMEOUT_MS, at most once every NETWORK_PROBE_INTERVAL seconds. Names come from
++ * reverse DNS (the router usually knows them). Nothing blocks the view; set NETWORK_PROBE_ENABLED to FALSE to turn
++ * it off. */
++#define NETWORK_PROBE_ENABLED TRUE
++#define NETWORK_PROBE_PORT 445
++#define NETWORK_PROBE_PARALLEL 32
++#define NETWORK_PROBE_TIMEOUT_MS 700
++#define NETWORK_PROBE_INTERVAL 60
++
++typedef struct
++{
++    NautilusComputerView *self;     /* NULL once the view is gone or the run was stopped */
++    GCancellable *cancellable;
++    guint timeout_id;
++    guint32 address;
++} ProbeConnection;
++
++typedef struct
++{
++    NautilusComputerView *self;
++    char *ip;
++} ProbeResolve;
++
++static void network_probe_next (NautilusComputerView *self);
++
++static gboolean
++probe_interface_skipped (const char *name)
++{
++    const char *prefixes[] = { "lo", "docker", "br-", "virbr", "veth", "vmnet", "tun", "tap", "wg", "zt", "tailscale",
++                               "vboxnet", "podman", "cni", "flannel", "lxc", "lxd", NULL };
++
++    for (guint i = 0; prefixes[i] != NULL; i++)
++    {
++        if (g_str_has_prefix (name, prefixes[i]))
++        {
++            return TRUE;
++        }
++    }
++    return FALSE;
++}
++
++static gboolean
++probe_address_private (guint32 a)
++{
++    return (a >> 24) == 10 || (a >> 20) == ((172 << 4) | 1) || (a >> 16) == ((192 << 8) | 168);
++}
++
++static char *
++probe_address_string (guint32 address)
++{
++    return g_strdup_printf ("%u.%u.%u.%u", address >> 24, (address >> 16) & 0xff, (address >> 8) & 0xff, address & 0xff);
++}
++
++/* "Matrix.lan" -> "Matrix"; addresses stay as they are */
++static char *
++host_display_name (const char *host)
++{
++    const char *dot;
++
++    if (host == NULL || g_hostname_is_ip_address (host))
++    {
++        return g_strdup (host);
++    }
++    dot = strchr (host, '.');
++    return dot != NULL && dot != host ? g_strndup (host, dot - host) : g_strdup (host);
++}
++
++/* host of an address, short and in lower case, to see whether two entries are the same machine */
++static char *
++uri_host_key (const char *uri)
++{
++    g_autoptr (GUri) parsed = g_uri_parse (uri, G_URI_FLAGS_NON_DNS | G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL);
++    g_autofree char *name = NULL;
++
++    if (parsed == NULL || g_uri_get_host (parsed) == NULL || g_uri_get_host (parsed)[0] == '\0')
++    {
++        return NULL;
++    }
++    name = host_display_name (g_uri_get_host (parsed));
++    return g_ascii_strdown (name, -1);
++}
++
++static char *
++scanned_host_uri (ScannedHost *host)
++{
++    return g_strdup_printf ("smb://%s/", host->name);
++}
++
++static void
++network_probe_finish_if_done (NautilusComputerView *self)
++{
++    if (!self->probe_running || !g_queue_is_empty (&self->probe_queue) || self->probes->len > 0 ||
++        self->probe_resolving > 0)
++    {
++        return;
++    }
++    self->probe_running = FALSE;
++    /* hosts that did not answer this time are gone */
++    for (guint i = self->scanned->len; i > 0; i--)
++    {
++        ScannedHost *host = g_ptr_array_index (self->scanned, i - 1);
++
++        if (!host->seen)
++        {
++            g_ptr_array_remove_index (self->scanned, i - 1);
++        }
++    }
++    schedule_network_refresh (self);
++}
++
++static void
++on_probe_resolved (GObject      *source,
++                   GAsyncResult *res,
++                   gpointer      user_data)
++{
++    ProbeResolve *data = user_data;
++    g_autoptr (GError) error = NULL;
++    g_autofree char *name = g_resolver_lookup_by_address_finish (G_RESOLVER (source), res, &error);
++    NautilusComputerView *self = data->self;
++    ScannedHost *host = NULL;
++
++    if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++    {
++        /* the view is gone or the run was stopped: self may be invalid */
++        g_free (data->ip);
++        g_free (data);
++        return;
++    }
++    self->probe_resolving--;
++
++    for (guint i = 0; i < self->scanned->len && host == NULL; i++)
++    {
++        ScannedHost *known = g_ptr_array_index (self->scanned, i);
++
++        if (g_strcmp0 (known->ip, data->ip) == 0)
++        {
++            host = known;
++        }
++    }
++    if (host == NULL)
++    {
++        host = g_new0 (ScannedHost, 1);
++        host->ip = g_strdup (data->ip);
++        g_ptr_array_add (self->scanned, host);
++    }
++    host->seen = TRUE;
++    if (name != NULL && name[0] != '\0' && !g_hostname_is_ip_address (name))
++    {
++        g_free (host->name);
++        host->name = g_strdup (name);
++    }
++    else if (host->name == NULL)
++    {
++        host->name = g_strdup (data->ip);
++    }
++    g_free (data->ip);
++    g_free (data);
++
++    schedule_network_refresh (self);
++    network_probe_finish_if_done (self);
++}
++
++static void
++probe_connection_free (ProbeConnection *probe)
++{
++    g_clear_handle_id (&probe->timeout_id, g_source_remove);
++    g_clear_object (&probe->cancellable);
++    g_free (probe);
++}
++
++static void
++on_probe_connected (GObject      *source,
++                    GAsyncResult *res,
++                    gpointer      user_data)
++{
++    ProbeConnection *probe = user_data;
++    g_autoptr (GSocketConnection) connection = g_socket_client_connect_finish (G_SOCKET_CLIENT (source), res, NULL);
++    NautilusComputerView *self = probe->self;
++    guint32 address = probe->address;
++
++    if (self == NULL)
++    {
++        probe_connection_free (probe);
++        return;
++    }
++    g_ptr_array_remove (self->probes, probe);
++    probe_connection_free (probe);
++
++    if (connection != NULL)
++    {
++        g_autoptr (GInetAddress) inet = NULL;
++        ProbeResolve *data = g_new0 (ProbeResolve, 1);
++        guint32 be = g_htonl (address);
++
++        g_io_stream_close (G_IO_STREAM (connection), NULL, NULL);
++        inet = g_inet_address_new_from_bytes ((const guint8 *) &be, G_SOCKET_FAMILY_IPV4);
++        data->self = self;
++        data->ip = probe_address_string (address);
++        self->probe_resolving++;
++        g_resolver_lookup_by_address_async (g_resolver_get_default (), inet, self->probe_cancellable,
++                                            on_probe_resolved, data);
++    }
++
++    network_probe_next (self);
++    network_probe_finish_if_done (self);
++}
++
++static gboolean
++on_probe_timeout (gpointer user_data)
++{
++    ProbeConnection *probe = user_data;
++
++    probe->timeout_id = 0;
++    g_cancellable_cancel (probe->cancellable);     /* on_probe_connected follows with an error */
++    return G_SOURCE_REMOVE;
++}
++
++static void
++network_probe_next (NautilusComputerView *self)
++{
++    while (self->probes->len < NETWORK_PROBE_PARALLEL && !g_queue_is_empty (&self->probe_queue))
++    {
++        guint32 address = GPOINTER_TO_UINT (g_queue_pop_head (&self->probe_queue));
++        guint32 be = g_htonl (address);
++        g_autoptr (GInetAddress) inet = g_inet_address_new_from_bytes ((const guint8 *) &be, G_SOCKET_FAMILY_IPV4);
++        g_autoptr (GSocketAddress) target = g_inet_socket_address_new (inet, NETWORK_PROBE_PORT);
++        g_autoptr (GSocketClient) client = g_socket_client_new ();
++        ProbeConnection *probe = g_new0 (ProbeConnection, 1);
++
++        probe->self = self;
++        probe->address = address;
++        probe->cancellable = g_cancellable_new ();
++        probe->timeout_id = g_timeout_add (NETWORK_PROBE_TIMEOUT_MS, on_probe_timeout, probe);
++        g_socket_client_set_enable_proxy (client, FALSE);
++        g_ptr_array_add (self->probes, probe);
++        g_socket_client_connect_async (client, G_SOCKET_CONNECTABLE (target), probe->cancellable,
++                                       on_probe_connected, probe);
++    }
++}
++
++static void
++network_probe_stop (NautilusComputerView *self)
++{
++    g_queue_clear (&self->probe_queue);
++    for (guint i = 0; self->probes != NULL && i < self->probes->len; i++)
++    {
++        ProbeConnection *probe = g_ptr_array_index (self->probes, i);
++
++        probe->self = NULL;
++        g_cancellable_cancel (probe->cancellable);
++    }
++    if (self->probes != NULL)
++    {
++        g_ptr_array_set_size (self->probes, 0);
++    }
++    g_cancellable_cancel (self->probe_cancellable);
++    g_clear_object (&self->probe_cancellable);
++    self->probe_resolving = 0;
++    self->probe_running = FALSE;
++}
++
++static void
++start_network_probe (NautilusComputerView *self)
++{
++    struct ifaddrs *interfaces = NULL;
++    g_autoptr (GHashTable) own = g_hash_table_new (NULL, NULL);
++    g_autoptr (GHashTable) queued = g_hash_table_new (NULL, NULL);
++    gint64 now = g_get_monotonic_time ();
++
++    if (!NETWORK_PROBE_ENABLED || self->probe_running ||
++        (self->probe_started != 0 && now - self->probe_started < NETWORK_PROBE_INTERVAL * G_USEC_PER_SEC))
++    {
++        return;
++    }
++    if (getifaddrs (&interfaces) != 0)
++    {
++        return;
++    }
++    self->probe_started = now;
++
++    for (struct ifaddrs *i = interfaces; i != NULL; i = i->ifa_next)
++    {
++        if (i->ifa_addr != NULL && i->ifa_addr->sa_family == AF_INET)
++        {
++            guint32 a = g_ntohl (((struct sockaddr_in *) i->ifa_addr)->sin_addr.s_addr);
++
++            g_hash_table_add (own, GUINT_TO_POINTER (a));
++        }
++    }
++
++    for (struct ifaddrs *i = interfaces; i != NULL; i = i->ifa_next)
++    {
++        guint32 address, mask, network, broadcast;
++
++        if (i->ifa_addr == NULL || i->ifa_netmask == NULL || i->ifa_addr->sa_family != AF_INET ||
++            !(i->ifa_flags & IFF_UP) || (i->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT)) ||
++            probe_interface_skipped (i->ifa_name))
++        {
++            continue;
++        }
++        address = g_ntohl (((struct sockaddr_in *) i->ifa_addr)->sin_addr.s_addr);
++        mask = g_ntohl (((struct sockaddr_in *) i->ifa_netmask)->sin_addr.s_addr);
++        if (!probe_address_private (address))
++        {
++            continue;
++        }
++        mask |= 0xffffff00;     /* a wider network is only probed in the /24 around this computer */
++        network = address & mask;
++        broadcast = network | ~mask;
++        for (guint32 a = network + 1; a < broadcast; a++)
++        {
++            if (!g_hash_table_contains (own, GUINT_TO_POINTER (a)) && g_hash_table_add (queued, GUINT_TO_POINTER (a)))
++            {
++                g_queue_push_tail (&self->probe_queue, GUINT_TO_POINTER (a));
++            }
++        }
++    }
++    freeifaddrs (interfaces);
++
++    if (g_queue_is_empty (&self->probe_queue))
++    {
++        return;
++    }
++    for (guint i = 0; i < self->scanned->len; i++)
++    {
++        ((ScannedHost *) g_ptr_array_index (self->scanned, i))->seen = FALSE;
++    }
++    self->probe_cancellable = g_cancellable_new ();
++    self->probe_running = TRUE;
++    network_probe_next (self);
++}
++
++static void
++on_network_changed (NautilusComputerView *self)
++{
++    /* servers come and go in bursts: search again once it is quiet for a second */
++    g_clear_handle_id (&self->rediscover_id, g_source_remove);
++    self->rediscover_id = g_timeout_add_seconds (1, rediscover_cb, self);
++}
++
++static void
++refresh_network_section (NautilusComputerView *self)
++{
++    g_autoptr (GPtrArray) locations = nautilus_network_locations_load ();
++    g_autolist (GMount) mounts = g_volume_monitor_get_mounts (self->volume_monitor);
++    g_autoptr (GPtrArray) shown_mounts = g_ptr_array_new_with_free_func (g_object_unref);
++    g_autoptr (GIcon) add_icon = g_themed_icon_new_with_default_fallbacks ("list-add-symbolic");
++    GtkWidget *child;
++    GtkWidget *add_row;
++
++    while ((child = gtk_widget_get_first_child (self->network_list)) != NULL)
++    {
++        gtk_box_remove (GTK_BOX (self->network_list), child);
++    }
++
++    for (guint i = 0; i < locations->len; i++)
++    {
++        NautilusNetworkLocation *location = g_ptr_array_index (locations, i);
++        g_autoptr (GMount) mount = nautilus_network_locations_find_mount (location->uri);
++
++        if (mount != NULL)
++        {
++            g_ptr_array_add (shown_mounts, g_object_ref (mount));
++        }
++        add_location_row (self, location->uri, location->name, ROW_SAVED, mount, NULL);
++    }
++
++    /* shares connected another way (Other Locations, the sidebar, gio mount): shown so they can be found and closed */
++    for (GList *l = mounts; l != NULL; l = l->next)
++    {
++        GMount *mount = l->data;
++        g_autoptr (GFile) root = NULL;
++        g_autofree char *uri = NULL;
++        g_autofree char *name = NULL;
++
++        if (!nautilus_network_mount_is_remote (mount) || g_ptr_array_find (shown_mounts, mount, NULL))
++        {
++            continue;
++        }
++        root = g_mount_get_root (mount);
++        uri = g_file_get_uri (root);
++        name = g_mount_get_name (mount);
++        add_location_row (self, uri, name, ROW_MOUNTED, mount, NULL);
++    }
++
++    /* servers found on the network that are not listed above yet, as suggestions (Windows: "Network") */
++    {
++        guint found = 0;
++        GtkWidget *status;
++
++        for (guint i = 0; self->discovered != NULL && i < self->discovered->len; i++)
++        {
++            DiscoveredItem *item = g_ptr_array_index (self->discovered, i);
++            gboolean listed = FALSE;
++
++            for (guint j = 0; j < locations->len && !listed; j++)
++            {
++                NautilusNetworkLocation *location = g_ptr_array_index (locations, j);
++
++                listed = nautilus_network_locations_same (location->uri, item->uri);
++            }
++            if (listed)
++            {
++                continue;
++            }
++            add_location_row (self, item->uri, item->name, ROW_FOUND, NULL, item->icon);
++            found++;
++        }
++
++        /* hosts that answered the SMB probe, unless network:/// or a saved server already shows them */
++        for (guint i = 0; self->scanned != NULL && i < self->scanned->len; i++)
++        {
++            ScannedHost *host = g_ptr_array_index (self->scanned, i);
++            g_autofree char *uri = scanned_host_uri (host);
++            g_autofree char *display = host_display_name (host->name);
++            g_autofree char *key = g_ascii_strdown (display, -1);
++            gboolean listed = FALSE;
++
++            for (guint j = 0; self->discovered != NULL && j < self->discovered->len && !listed; j++)
++            {
++                DiscoveredItem *item = g_ptr_array_index (self->discovered, j);
++                g_autofree char *item_key = uri_host_key (item->uri);
++
++                listed = g_strcmp0 (item_key, key) == 0 || g_strcmp0 (item_key, host->ip) == 0;
++            }
++            for (guint j = 0; j < locations->len && !listed; j++)
++            {
++                NautilusNetworkLocation *location = g_ptr_array_index (locations, j);
++
++                listed = nautilus_network_locations_same (location->uri, uri);
++            }
++            if (listed)
++            {
++                continue;
++            }
++            add_location_row (self, uri, display, ROW_FOUND, NULL, NULL);
++            found++;
++        }
++
++        if (found == 0)
++        {
++            status = gtk_label_new (self->discovery_running || self->probe_running ? _("Searching the network…")
++                                                           : _("No other devices found on the network"));
++            gtk_label_set_xalign (GTK_LABEL (status), 0.0);
++            gtk_widget_add_css_class (status, "dim-label");
++            gtk_widget_add_css_class (status, "caption");
++            gtk_widget_set_margin_start (status, 72);   /* under the names */
++            gtk_widget_set_margin_top (status, 4);
++            gtk_widget_set_margin_bottom (status, 4);
++            gtk_box_append (GTK_BOX (self->network_list), status);
++        }
++    }
++
++    add_row = network_tile (self, add_icon, _("Add Network Location"),
++                            _("Connect a shared folder of a NAS or server"), NULL, NULL);
++    gtk_widget_set_tooltip_text (add_row, _("Connect Network Drive…"));
++    gtk_actionable_set_action_name (GTK_ACTIONABLE (add_row), "netloc.add");
++    gtk_box_append (GTK_BOX (self->network_list), add_row);
++
++    gtk_widget_set_visible (self->network_list, !self->network_collapsed);
++}
++
++static gboolean
++network_refresh_cb (gpointer user_data)
++{
++    NautilusComputerView *self = NAUTILUS_COMPUTER_VIEW (user_data);
++
++    self->network_refresh_id = 0;
++    refresh_network_section (self);
++
++    return G_SOURCE_REMOVE;
++}
++
++static void
++schedule_network_refresh (NautilusComputerView *self)
++{
++    if (self->network_refresh_id == 0)
++    {
++        self->network_refresh_id = g_timeout_add (150, network_refresh_cb, self);
++    }
++}
++
++static void
++on_network_header_clicked (GtkButton            *button,
++                           NautilusComputerView *self)
++{
++    self->network_collapsed = !self->network_collapsed;
++    update_header_arrow (GTK_WIDGET (button), self->network_collapsed);
++    gtk_widget_set_visible (self->network_list, !self->network_collapsed);
++}
++
++static void
++action_add (GSimpleAction *action,
++            GVariant      *parameter,
++            gpointer       user_data)
++{
++    nautilus_network_locations_show_add_dialog (GTK_WIDGET (user_data));
++}
++
++static void
++action_open (GSimpleAction *action,
++             GVariant      *parameter,
++             gpointer       user_data)
++{
++    nautilus_network_locations_connect (GTK_WIDGET (user_data), g_variant_get_string (parameter, NULL), TRUE);
++}
++
++static void
++action_connect (GSimpleAction *action,
++                GVariant      *parameter,
++                gpointer       user_data)
++{
++    nautilus_network_locations_connect (GTK_WIDGET (user_data), g_variant_get_string (parameter, NULL), FALSE);
++}
++
++static void
++action_disconnect (GSimpleAction *action,
++                   GVariant      *parameter,
++                   gpointer       user_data)
++{
++    nautilus_network_locations_disconnect (GTK_WIDGET (user_data), g_variant_get_string (parameter, NULL));
++}
++
++static void
++action_remove (GSimpleAction *action,
++               GVariant      *parameter,
++               gpointer       user_data)
++{
++    /* Like "Disconnect network drive" on Windows: forget the address and close the connection */
++    const char *uri = g_variant_get_string (parameter, NULL);
++
++    nautilus_network_locations_disconnect (GTK_WIDGET (user_data), uri);
++    nautilus_network_locations_remove (uri);
++    schedule_network_refresh (NAUTILUS_COMPUTER_VIEW (user_data));
++}
++
++static void
++action_rename (GSimpleAction *action,
++               GVariant      *parameter,
++               gpointer       user_data)
++{
++    nautilus_network_locations_show_rename_dialog (GTK_WIDGET (user_data), g_variant_get_string (parameter, NULL));
++}
++
++static void
++action_keep (GSimpleAction *action,
++             GVariant      *parameter,
++             gpointer       user_data)
++{
++    const char *uri = g_variant_get_string (parameter, NULL);
++    g_autoptr (GMount) mount = nautilus_network_locations_find_mount (uri);
++    NautilusComputerView *self = NAUTILUS_COMPUTER_VIEW (user_data);
++    g_autofree char *name = (mount != NULL) ? g_mount_get_name (mount) : NULL;
++
++    for (guint i = 0; name == NULL && self->discovered != NULL && i < self->discovered->len; i++)
++    {
++        DiscoveredItem *item = g_ptr_array_index (self->discovered, i);
++
++        if (g_strcmp0 (item->uri, uri) == 0)
++        {
++            name = g_strdup (item->name);
++        }
++    }
++
++    for (guint i = 0; name == NULL && self->scanned != NULL && i < self->scanned->len; i++)
++    {
++        ScannedHost *host = g_ptr_array_index (self->scanned, i);
++        g_autofree char *host_uri = scanned_host_uri (host);
++
++        if (g_strcmp0 (host_uri, uri) == 0)
++        {
++            name = host_display_name (host->name);
++        }
++    }
++
++    nautilus_network_locations_add (uri, name, TRUE);
++    schedule_network_refresh (NAUTILUS_COMPUTER_VIEW (user_data));
++}
++
++static const GActionEntry network_actions[] =
++{
++    { .name = "add", .activate = action_add },
++    { .name = "open", .activate = action_open, .parameter_type = "s" },
++    { .name = "connect", .activate = action_connect, .parameter_type = "s" },
++    { .name = "disconnect", .activate = action_disconnect, .parameter_type = "s" },
++    { .name = "remove", .activate = action_remove, .parameter_type = "s" },
++    { .name = "rename", .activate = action_rename, .parameter_type = "s" },
++    { .name = "keep", .activate = action_keep, .parameter_type = "s" },
++};
++
++static GtkWidget *
++create_network_section (NautilusComputerView *self)
++{
++    GtkWidget *section = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
++    GtkWidget *header_box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
++    GtkWidget *arrow = gtk_image_new_from_icon_name ("pan-down-symbolic");
++    GtkWidget *label = gtk_label_new (_("Network Addresses"));
++    g_autoptr (GSimpleActionGroup) group = g_simple_action_group_new ();
++    g_autoptr (GFile) file = nautilus_network_locations_get_file ();
++
++    gtk_widget_add_css_class (section, "wdn-network-section");
++    gtk_widget_set_margin_start (section, 2);
++
++    self->network_header = gtk_button_new ();
++    gtk_widget_add_css_class (self->network_header, "flat");
++    gtk_widget_add_css_class (label, "heading");
++    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
++    gtk_widget_set_halign (self->network_header, GTK_ALIGN_START);
++    gtk_box_append (GTK_BOX (header_box), arrow);
++    gtk_box_append (GTK_BOX (header_box), label);
++    gtk_button_set_child (GTK_BUTTON (self->network_header), header_box);
++    g_signal_connect (self->network_header, "clicked", G_CALLBACK (on_network_header_clicked), self);
++
++    self->network_list = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
++    gtk_box_append (GTK_BOX (section), self->network_header);
++    gtk_box_append (GTK_BOX (section), self->network_list);
++
++    g_action_map_add_action_entries (G_ACTION_MAP (group), network_actions, G_N_ELEMENTS (network_actions), self);
++    gtk_widget_insert_action_group (GTK_WIDGET (self), "netloc", G_ACTION_GROUP (group));
++
++    self->volume_monitor = g_volume_monitor_get ();
++    g_signal_connect_swapped (self->volume_monitor, "mount-added", G_CALLBACK (schedule_network_refresh), self);
++    g_signal_connect_swapped (self->volume_monitor, "mount-removed", G_CALLBACK (schedule_network_refresh), self);
++    g_signal_connect_swapped (self->volume_monitor, "mount-changed", G_CALLBACK (schedule_network_refresh), self);
++
++    self->locations_monitor = g_file_monitor_file (file, G_FILE_MONITOR_NONE, NULL, NULL);
++    if (self->locations_monitor != NULL)
++    {
++        g_signal_connect_swapped (self->locations_monitor, "changed", G_CALLBACK (schedule_network_refresh), self);
++    }
++    g_signal_connect_swapped (self, "notify::icon-size", G_CALLBACK (schedule_network_refresh), self);
++
++    {
++        g_autoptr (GFile) network = g_file_new_for_uri ("network:///");
++
++        self->network_monitor = g_file_monitor_directory (network, G_FILE_MONITOR_NONE, NULL, NULL);
++        if (self->network_monitor != NULL)
++        {
++            g_signal_connect_swapped (self->network_monitor, "changed", G_CALLBACK (on_network_changed), self);
++        }
++    }
++    self->scanned = g_ptr_array_new_with_free_func ((GDestroyNotify) scanned_host_free);
++    self->probes = g_ptr_array_new ();
++    start_discovery (self);
++    refresh_network_section (self);
++
++    return section;
++}
++
+ static void
+ ensure_css (void)
+ {
+@@ -501,6 +1779,14 @@ ensure_css (void)
+     provider = gtk_css_provider_new ();
+     gtk_css_provider_load_from_string (provider,
+                                        ".nautilus-computer-view row.wdn-collapsed { min-height: 0; padding: 0; margin: 0; }\n"
++                                       ".nautilus-computer-view header.wdn-collapsed { min-height: 0; padding: 0; margin: 0; }\n"
++                                       ".nautilus-computer-view .wdn-network-row { padding: 0; border-radius: 6px; }\n"
++                                       ".nautilus-computer-view .wdn-network-offline image.wdn-network-icon { opacity: 0.55; }\n"
++                                       ".nautilus-computer-view .wdn-network-section { margin-bottom: 12px; }\n"
++                                       ".nautilus-computer-view .wdn-network-row label.wdn-network-name { font-weight: normal; }\n"
++                                       ".nautilus-computer-view .wdn-network-found > box { opacity: 0.7; }\n"
++                                       ".nautilus-computer-view .wdn-network-found:hover > box { opacity: 1; }\n"
++                                       ".nautilus-computer-view image.wdn-network-add-icon { border: 2px dashed alpha(currentColor, 0.35); border-radius: 8px; color: alpha(currentColor, 0.8); }\n"
+                                        ".nautilus-computer-view levelbar.wdn-drive-bar block.filled { background-color: @accent_bg_color; }\n"
+                                        ".nautilus-computer-view levelbar.wdn-drive-bar.wdn-full block.filled { background-color: @error_bg_color; }\n"
+                                        ".nautilus-computer-view levelbar.wdn-drive-bar block { min-height: 12px; border-radius: 6px; }\n");
+@@ -522,8 +1808,13 @@ nautilus_computer_view_init (NautilusComputerView *self)
+ 
+     g_signal_connect_swapped (self, "notify::model", G_CALLBACK (on_model_changed), self);
+ 
+-    gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled_window),
+-                                   GTK_WIDGET (self->view_ui));
++    {
++        GtkWidget *content = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
++
++        gtk_box_append (GTK_BOX (content), GTK_WIDGET (self->view_ui));
++        gtk_box_append (GTK_BOX (content), create_network_section (self));
++        gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled_window), content);
++    }
+     nautilus_list_base_set_zoom_level (NAUTILUS_LIST_BASE (self),
+                                        CLAMP (g_settings_get_int (nautilus_preferences, "computer-view-zoom-level"),
+                                               computer_view_info.zoom_level_min, computer_view_info.zoom_level_max));
+diff --git a/src/nautilus-file.c b/src/nautilus-file.c
+index 219a93e..a2f4cb7 100644
+--- a/src/nautilus-file.c
++++ b/src/nautilus-file.c
+@@ -4307,6 +4307,18 @@ nautilus_file_peek_display_name (NautilusFile *file)
+ const char *
+ nautilus_file_get_display_name (NautilusFile *file)
+ {
++    /* WinDoesNot: computer:/// is "This PC" in the tab, the title and the path bar, like in the sidebar */
++    if (file != NULL && !nautilus_file_is_gone (file) && file->details->directory != NULL &&
++        nautilus_file_is_self_owned (file))
++    {
++        g_autofree char *scheme = nautilus_file_get_uri_scheme (file);
++
++        if (g_strcmp0 (scheme, "computer") == 0)
++        {
++            return _("This PC");
++        }
++    }
++
+     return nautilus_file_peek_display_name (file);
+ }
+ 
+diff --git a/src/nautilus-files-view.c b/src/nautilus-files-view.c
+index 7af03db..f73e637 100644
+--- a/src/nautilus-files-view.c
++++ b/src/nautilus-files-view.c
+@@ -4325,6 +4325,15 @@ process_pending_files (NautilusFilesView *self)
+         }
+     }
+ 
++    /* WinDoesNot: a changed file can move to another section (computer:/// gets "wdn_order" from the extension
++     * after the item was added, a share becomes "connected" in network:///). Sort before removing items, so the
++     * sorted and sectioned list GTK keeps is consistent when the removal arrives (crash in GtkListView seen when a
++     * mount appeared and vanished quickly in This PC). */
++    if (files_changed != NULL && g_hash_table_size (files_removed) > 0)
++    {
++        nautilus_view_model_sort (self->model);
++    }
++
+     if (g_hash_table_size (files_removed) > 0)
+     {
+         GHashTableIter iter;
+@@ -9809,9 +9818,22 @@ void
+ nautilus_files_view_change (NautilusFilesView *self,
+                             guint              id)
+ {
++    guint old_id = self->list_base != NULL ? nautilus_list_base_get_view_info (self->list_base).view_id : id;
++
+     /* Prepare empty page for reuse. It's not destroyed because we own it. */
+     gtk_widget_unparent (self->empty_view_page);
+ 
++    /* WinDoesNot: the drives view (This PC) and the network view are tied to their location, so changing to or
++     * from them means a new location. The old items are kept during loading to avoid blanking the view, but drawn
++     * by the other kind of view they showed This PC's drives as plain icons under the new title for a moment:
++     * start the new view empty (with the loading state) instead. */
++    if (old_id != id &&
++        (old_id == NAUTILUS_VIEW_COMPUTER_ID || id == NAUTILUS_VIEW_COMPUTER_ID ||
++         old_id == NAUTILUS_VIEW_NETWORK_ID || id == NAUTILUS_VIEW_NETWORK_ID))
++    {
++        nautilus_view_model_remove_all_items (self->model);
++    }
++
+     /* Avoid subfolder items showing up in grid view. */
+     nautilus_view_model_expand_as_a_tree (self->model, FALSE);
+ 
+diff --git a/src/nautilus-network-locations.c b/src/nautilus-network-locations.c
+new file mode 100644
+index 0000000..a53fbec
+--- /dev/null
++++ b/src/nautilus-network-locations.c
+@@ -0,0 +1,914 @@
++/*
++ * WinDoesNot: saved network locations of "This PC" (like mapped network drives on Windows).
++ *
++ * Connecting goes through GIO/GVfs exactly like "Connect to Server" in Other Locations
++ * (g_file_mount_enclosing_volume with a GtkMountOperation): GVfs asks for the user name and password in its normal
++ * dialog and stores them in the keyring when "Remember forever" is chosen. Nothing secret is written by this file.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#include "nautilus-network-locations.h"
++
++#include <glib/gi18n.h>
++#include <adwaita.h>
++
++#include "nautilus-recent-servers.h"
++
++#define KEY_NAME "Name"
++#define KEY_RECONNECT "Reconnect"
++
++static const char *unsupported_schemes[] =
++{
++    "afc", "archive", "burn", "computer", "file", "http", "localtest", "obex", "recent", "trash", "mtp", "gphoto2",
++    "admin", "network", "starred", NULL
++};
++
++void
++nautilus_network_location_free (NautilusNetworkLocation *location)
++{
++    if (location == NULL)
++    {
++        return;
++    }
++    g_free (location->uri);
++    g_free (location->name);
++    g_free (location);
++}
++
++GFile *
++nautilus_network_locations_get_file (void)
++{
++    g_autofree char *path = g_build_filename (g_get_user_config_dir (), "nautilus", "network-locations", NULL);
++
++    return g_file_new_for_path (path);
++}
++
++static GKeyFile *
++load_key_file (void)
++{
++    g_autoptr (GFile) file = nautilus_network_locations_get_file ();
++    g_autofree char *path = g_file_get_path (file);
++    GKeyFile *key_file = g_key_file_new ();
++
++    g_key_file_load_from_file (key_file, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
++
++    return key_file;
++}
++
++static void
++save_key_file (GKeyFile *key_file)
++{
++    g_autoptr (GFile) file = nautilus_network_locations_get_file ();
++    g_autofree char *path = g_file_get_path (file);
++    g_autofree char *dir = g_path_get_dirname (path);
++    g_autoptr (GError) error = NULL;
++
++    g_mkdir_with_parents (dir, 0700);
++    if (!g_key_file_save_to_file (key_file, path, &error))
++    {
++        g_warning ("Could not save the network locations: %s", error->message);
++    }
++}
++
++GPtrArray *
++nautilus_network_locations_load (void)
++{
++    g_autoptr (GKeyFile) key_file = load_key_file ();
++    g_auto (GStrv) groups = g_key_file_get_groups (key_file, NULL);
++    GPtrArray *result = g_ptr_array_new_with_free_func ((GDestroyNotify) nautilus_network_location_free);
++
++    for (guint i = 0; groups != NULL && groups[i] != NULL; i++)
++    {
++        NautilusNetworkLocation *location;
++        g_autofree char *name = g_key_file_get_string (key_file, groups[i], KEY_NAME, NULL);
++        g_autoptr (GError) error = NULL;
++        gboolean reconnect = g_key_file_get_boolean (key_file, groups[i], KEY_RECONNECT, &error);
++
++        if (g_uri_parse_scheme (groups[i]) == NULL)
++        {
++            continue;
++        }
++
++        location = g_new0 (NautilusNetworkLocation, 1);
++        location->uri = g_strdup (groups[i]);
++        location->name = (name != NULL && name[0] != '\0') ? g_steal_pointer (&name)
++                                                            : nautilus_network_locations_default_name (groups[i]);
++        location->reconnect = (error != NULL) ? FALSE : reconnect;
++        g_ptr_array_add (result, location);
++    }
++
++    return result;
++}
++
++void
++nautilus_network_locations_add (const char *uri,
++                                const char *name,
++                                gboolean    reconnect)
++{
++    g_autoptr (GKeyFile) key_file = load_key_file ();
++
++    if (name != NULL && name[0] != '\0')
++    {
++        g_key_file_set_string (key_file, uri, KEY_NAME, name);
++    }
++    else
++    {
++        g_key_file_remove_key (key_file, uri, KEY_NAME, NULL);
++    }
++    g_key_file_set_boolean (key_file, uri, KEY_RECONNECT, reconnect);
++    save_key_file (key_file);
++}
++
++void
++nautilus_network_locations_remove (const char *uri)
++{
++    g_autoptr (GKeyFile) key_file = load_key_file ();
++
++    if (g_key_file_remove_group (key_file, uri, NULL))
++    {
++        save_key_file (key_file);
++    }
++}
++
++void
++nautilus_network_locations_rename (const char *uri,
++                                   const char *name)
++{
++    g_autoptr (GKeyFile) key_file = load_key_file ();
++
++    if (!g_key_file_has_group (key_file, uri))
++    {
++        return;
++    }
++    if (name != NULL && name[0] != '\0')
++    {
++        g_key_file_set_string (key_file, uri, KEY_NAME, name);
++    }
++    else
++    {
++        g_key_file_remove_key (key_file, uri, KEY_NAME, NULL);
++    }
++    save_key_file (key_file);
++}
++
++gboolean
++nautilus_network_locations_contains (const char *uri)
++{
++    g_autoptr (GKeyFile) key_file = load_key_file ();
++
++    return g_key_file_has_group (key_file, uri);
++}
++
++/* "\\nas\share" (Windows) and "nas/share" (no scheme) become smb://nas/share; a trailing slash is dropped. */
++char *
++nautilus_network_locations_normalize (const char *address)
++{
++    g_autofree char *text = g_strstrip (g_strdup (address != NULL ? address : ""));
++    g_autofree char *scheme = NULL;
++    char *result;
++    gsize len;
++
++    if (text[0] == '\0')
++    {
++        return g_strdup ("");
++    }
++
++    if (g_str_has_prefix (text, "\\\\"))
++    {
++        g_strdelimit (text, "\\", '/');
++        result = g_strconcat ("smb:", text, NULL);
++    }
++    else
++    {
++        scheme = g_uri_parse_scheme (text);
++        result = (scheme == NULL) ? g_strconcat ("smb://", text, NULL) : g_strdup (text);
++    }
++
++    /* "smb://nas/my share" */
++    if (strchr (result, ' ') != NULL)
++    {
++        g_auto (GStrv) parts = g_strsplit (result, " ", -1);
++
++        g_free (result);
++        result = g_strjoinv ("%20", parts);
++    }
++
++    len = strlen (result);
++    while (len > 0 && result[len - 1] == '/' && !g_str_has_suffix (result, "://"))
++    {
++        result[--len] = '\0';
++    }
++
++    return result;
++}
++
++gboolean
++nautilus_network_locations_is_supported (const char *uri)
++{
++    const char * const *supported = g_vfs_get_supported_uri_schemes (g_vfs_get_default ());
++    g_autofree char *scheme = g_uri_parse_scheme (uri);
++    g_autoptr (GUri) parsed = NULL;
++
++    if (scheme == NULL || supported == NULL)
++    {
++        return FALSE;
++    }
++    if (!g_strv_contains (supported, scheme) || g_strv_contains (unsupported_schemes, scheme))
++    {
++        return FALSE;
++    }
++
++    parsed = g_uri_parse (uri, G_URI_FLAGS_NON_DNS | G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL);
++
++    return parsed != NULL && g_uri_get_host (parsed) != NULL && g_uri_get_host (parsed)[0] != '\0';
++}
++
++/* smb://nas without a share: opening it lists the shares of the server, it is not a mount of its own. */
++gboolean
++nautilus_network_locations_is_server (const char *uri)
++{
++    g_autoptr (GUri) parsed = g_uri_parse (uri, G_URI_FLAGS_NON_DNS | G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL);
++    const char *path;
++
++    if (parsed == NULL || g_strcmp0 (g_uri_get_scheme (parsed), "smb") != 0)
++    {
++        return FALSE;
++    }
++    path = g_uri_get_path (parsed);
++
++    return path == NULL || path[0] == '\0' || g_strcmp0 (path, "/") == 0;
++}
++
++/* "data (nas)" like Windows shows "data (\\nas)"; just the host for a server. */
++char *
++nautilus_network_locations_default_name (const char *uri)
++{
++    g_autoptr (GUri) parsed = g_uri_parse (uri, G_URI_FLAGS_NON_DNS | G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL);
++    g_autofree char *path = NULL;
++    const char *host;
++    char *slash;
++
++    if (parsed == NULL || g_uri_get_host (parsed) == NULL)
++    {
++        return g_strdup (uri);
++    }
++    host = g_uri_get_host (parsed);
++    path = g_uri_unescape_string (g_uri_get_path (parsed), NULL);
++    if (path == NULL)
++    {
++        path = g_strdup (g_uri_get_path (parsed));
++    }
++
++    while (path != NULL && g_str_has_suffix (path, "/"))
++    {
++        path[strlen (path) - 1] = '\0';
++    }
++    if (path == NULL || path[0] == '\0')
++    {
++        return g_strdup (host);
++    }
++    slash = strrchr (path, '/');
++
++    return g_strdup_printf ("%s (%s)", slash != NULL ? slash + 1 : path, host);
++}
++
++/* scheme://host[:port]/path without user, trailing slash or case differences in the host */
++static char *
++canonical_uri (const char *uri)
++{
++    g_autoptr (GUri) parsed = g_uri_parse (uri, G_URI_FLAGS_NON_DNS | G_URI_FLAGS_ENCODED | G_URI_FLAGS_PARSE_RELAXED, NULL);
++    g_autofree char *host = NULL;
++    g_autofree char *path = NULL;
++    g_autofree char *scheme = NULL;
++
++    if (parsed == NULL)
++    {
++        return g_strdup (uri);
++    }
++    scheme = g_ascii_strdown (g_uri_get_scheme (parsed), -1);
++    if (g_strcmp0 (scheme, "ssh") == 0)
++    {
++        g_free (scheme);
++        scheme = g_strdup ("sftp");
++    }
++    host = g_ascii_strdown (g_uri_get_host (parsed) != NULL ? g_uri_get_host (parsed) : "", -1);
++    path = g_uri_unescape_string (g_uri_get_path (parsed), NULL);
++    if (path == NULL)
++    {
++        path = g_strdup ("");
++    }
++    while (g_str_has_suffix (path, "/"))
++    {
++        path[strlen (path) - 1] = '\0';
++    }
++    if (g_uri_get_port (parsed) > 0 &&
++        !(g_uri_get_port (parsed) == 445 && g_strcmp0 (scheme, "smb") == 0) &&
++        !(g_uri_get_port (parsed) == 22 && g_strcmp0 (scheme, "sftp") == 0))
++    {
++        return g_strdup_printf ("%s://%s:%d%s", scheme, host, g_uri_get_port (parsed), path);
++    }
++
++    return g_strdup_printf ("%s://%s%s", scheme, host, path);
++}
++
++/* the same server and folder, written differently (smb://NAS/data/ and smb://nas/data, port 445 or none) */
++gboolean
++nautilus_network_locations_same (const char *uri_a,
++                                 const char *uri_b)
++{
++    g_autofree char *a = canonical_uri (uri_a);
++    g_autofree char *b = canonical_uri (uri_b);
++
++    return g_strcmp0 (a, b) == 0;
++}
++
++gboolean
++nautilus_network_mount_is_remote (GMount *mount)
++{
++    g_autoptr (GVolume) volume = NULL;
++    g_autoptr (GFile) root = NULL;
++
++    if (g_mount_is_shadowed (mount))
++    {
++        return FALSE;
++    }
++    volume = g_mount_get_volume (mount);
++    if (volume != NULL)
++    {
++        return FALSE;
++    }
++    root = g_mount_get_root (mount);
++
++    return !g_file_is_native (root);
++}
++
++GMount *
++nautilus_network_locations_find_mount (const char *uri)
++{
++    g_autoptr (GVolumeMonitor) monitor = g_volume_monitor_get ();
++    g_autolist (GMount) mounts = g_volume_monitor_get_mounts (monitor);
++    g_autofree char *wanted = canonical_uri (uri);
++
++    for (GList *l = mounts; l != NULL; l = l->next)
++    {
++        g_autoptr (GFile) root = g_mount_get_root (l->data);
++        g_autofree char *root_uri = g_file_get_uri (root);
++        g_autofree char *have = canonical_uri (root_uri);
++
++        if (!nautilus_network_mount_is_remote (l->data))
++        {
++            continue;
++        }
++        if (g_strcmp0 (have, wanted) == 0 ||
++            (g_str_has_prefix (wanted, have) && wanted[strlen (have)] == '/'))
++        {
++            return g_object_ref (l->data);
++        }
++    }
++
++    return NULL;
++}
++
++/* ------------------------------------------------------------------------------------------------------------ */
++
++typedef void (*MountDone) (gpointer      user_data,
++                           const GError *error);
++
++typedef struct
++{
++    GWeakRef widget;    /* the This PC view: "slot.open-location" is activated on it */
++    char *uri;
++    gboolean open;
++    MountDone done;
++    gpointer done_data;
++} MountData;
++
++static void
++mount_data_free (MountData *data)
++{
++    g_weak_ref_clear (&data->widget);
++    g_free (data->uri);
++    g_free (data);
++}
++
++static void
++show_error (GtkWidget  *widget,
++            const char *primary,
++            const char *secondary)
++{
++    AdwDialog *dialog;
++
++    if (widget == NULL || gtk_widget_get_root (widget) == NULL)
++    {
++        return;
++    }
++    dialog = adw_alert_dialog_new (primary, secondary);
++    adw_alert_dialog_add_response (ADW_ALERT_DIALOG (dialog), "close", _("_Close"));
++    adw_dialog_present (dialog, widget);
++}
++
++static void
++open_location (GtkWidget  *widget,
++               const char *uri)
++{
++    g_autoptr (GFile) location = g_file_new_for_uri (uri);
++    g_autoptr (GMount) mount = nautilus_network_locations_find_mount (uri);
++    g_autofree char *uri_to_open = NULL;
++
++    if (widget == NULL || gtk_widget_get_root (widget) == NULL)
++    {
++        return;
++    }
++
++    if (mount != NULL)
++    {
++        g_autoptr (GFile) root = g_mount_get_default_location (mount);
++
++        /* open the folder that was asked for, or the share when the address is the share itself */
++        if (g_file_has_prefix (location, root))
++        {
++            uri_to_open = g_file_get_uri (location);
++        }
++        else
++        {
++            uri_to_open = g_file_get_uri (root);
++        }
++    }
++    else
++    {
++        /* e.g. smb://server lists its shares, which is not a user-visible mount */
++        uri_to_open = g_strdup (uri);
++    }
++
++    gtk_widget_activate_action (widget, "slot.open-location", "s", uri_to_open);
++}
++
++static void
++mount_ready_cb (GObject      *source,
++                GAsyncResult *res,
++                gpointer      user_data)
++{
++    MountData *data = user_data;
++    g_autoptr (GtkWidget) widget = g_weak_ref_get (&data->widget);
++    g_autoptr (GError) error = NULL;
++
++    g_file_mount_enclosing_volume_finish (G_FILE (source), res, &error);
++    if (error != NULL && g_error_matches (error, G_IO_ERROR, G_IO_ERROR_ALREADY_MOUNTED))
++    {
++        g_clear_error (&error);
++    }
++
++    if (error == NULL)
++    {
++        nautilus_add_recent_server (G_FILE (source));
++    }
++
++    if (data->done != NULL)
++    {
++        data->done (data->done_data, error);
++    }
++    else if (error != NULL &&
++             (error->domain != G_IO_ERROR ||
++              (error->code != G_IO_ERROR_CANCELLED && error->code != G_IO_ERROR_FAILED_HANDLED)))
++    {
++        show_error (widget, _("Unable to access location"), error->message);
++    }
++
++    if (error == NULL && data->open)
++    {
++        open_location (widget, data->uri);
++    }
++
++    mount_data_free (data);
++}
++
++static void
++mount_location (GtkWidget    *widget,
++                const char   *uri,
++                gboolean      open,
++                GCancellable *cancellable,
++                MountDone     done,
++                gpointer      done_data)
++{
++    GtkRoot *root = gtk_widget_get_root (widget);
++    g_autoptr (GMountOperation) operation = gtk_mount_operation_new (GTK_IS_WINDOW (root) ? GTK_WINDOW (root) : NULL);
++    g_autoptr (GFile) location = g_file_new_for_uri (uri);
++    MountData *data = g_new0 (MountData, 1);
++
++    g_weak_ref_init (&data->widget, widget);
++    data->uri = g_strdup (uri);
++    data->open = open;
++    data->done = done;
++    data->done_data = done_data;
++
++    /* "Remember forever" is preselected in the password dialog, so the drive comes back at the next login */
++    g_mount_operation_set_password_save (operation, G_PASSWORD_SAVE_PERMANENTLY);
++    g_file_mount_enclosing_volume (location, 0, operation, cancellable, mount_ready_cb, data);
++}
++
++void
++nautilus_network_locations_connect (GtkWidget  *widget,
++                                    const char *uri,
++                                    gboolean    open)
++{
++    g_autoptr (GMount) mount = nautilus_network_locations_find_mount (uri);
++
++    if (mount != NULL)
++    {
++        if (open)
++        {
++            open_location (widget, uri);
++        }
++        return;
++    }
++
++    mount_location (widget, uri, open, NULL, NULL, NULL);
++}
++
++static void
++unmount_ready_cb (GObject      *source,
++                  GAsyncResult *res,
++                  gpointer      user_data)
++{
++    g_autoptr (GtkWidget) widget = g_weak_ref_get (user_data);
++    g_autoptr (GError) error = NULL;
++
++    if (!g_mount_unmount_with_operation_finish (G_MOUNT (source), res, &error) &&
++        !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_FAILED_HANDLED) &&
++        !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++    {
++        show_error (widget, _("Unable to disconnect"), error->message);
++    }
++
++    g_weak_ref_clear (user_data);
++    g_free (user_data);
++}
++
++void
++nautilus_network_locations_disconnect (GtkWidget  *widget,
++                                       const char *uri)
++{
++    g_autoptr (GMount) mount = nautilus_network_locations_find_mount (uri);
++    GtkRoot *root = gtk_widget_get_root (widget);
++    g_autoptr (GMountOperation) operation = NULL;
++    GWeakRef *ref;
++
++    if (mount == NULL)
++    {
++        return;
++    }
++
++    operation = gtk_mount_operation_new (GTK_IS_WINDOW (root) ? GTK_WINDOW (root) : NULL);
++    ref = g_new0 (GWeakRef, 1);
++    g_weak_ref_init (ref, widget);
++    g_mount_unmount_with_operation (mount, G_MOUNT_UNMOUNT_NONE, operation, NULL, unmount_ready_cb, ref);
++}
++
++static void
++reconnect_ready_cb (GObject      *source,
++                    GAsyncResult *res,
++                    gpointer      user_data)
++{
++    g_autoptr (GError) error = NULL;
++
++    if (!g_file_mount_enclosing_volume_finish (G_FILE (source), res, &error) &&
++        !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_ALREADY_MOUNTED))
++    {
++        g_autofree char *uri = g_file_get_uri (G_FILE (source));
++
++        g_message ("Network location %s not reconnected: %s", uri, error->message);
++    }
++}
++
++/* Mounts every saved location marked "reconnect" without asking anything: only passwords the user let GVfs keep
++ * in the keyring are used (no mount operation means GVfs cannot ask), a location that needs a password stays
++ * "not connected" until it is clicked. */
++void
++nautilus_network_locations_reconnect_all (void)
++{
++    static gboolean done = FALSE;
++    g_autoptr (GPtrArray) locations = NULL;
++
++    if (done)
++    {
++        return;
++    }
++    done = TRUE;
++
++    locations = nautilus_network_locations_load ();
++    for (guint i = 0; i < locations->len; i++)
++    {
++        NautilusNetworkLocation *location = g_ptr_array_index (locations, i);
++        g_autoptr (GMount) mount = NULL;
++        g_autoptr (GFile) file = NULL;
++
++        if (!location->reconnect || nautilus_network_locations_is_server (location->uri))
++        {
++            continue;
++        }
++        mount = nautilus_network_locations_find_mount (location->uri);
++        if (mount != NULL)
++        {
++            continue;
++        }
++        file = g_file_new_for_uri (location->uri);
++        g_file_mount_enclosing_volume (file, 0, NULL, NULL, reconnect_ready_cb, NULL);
++    }
++}
++
++/* ------------------------------------------------------------------------------------------------------------ */
++/* "Add network location" dialog */
++
++typedef struct
++{
++    AdwDialog *dialog;
++    GWeakRef view;
++    GtkWidget *address;
++    GtkWidget *name;
++    GtkWidget *reconnect;
++    GtkWidget *error;
++    GtkWidget *spinner;
++    GtkWidget *connect;
++    GCancellable *cancellable;
++    char *uri;
++} AddDialog;
++
++static void
++add_dialog_free (AddDialog *self)
++{
++    g_cancellable_cancel (self->cancellable);
++    g_clear_object (&self->cancellable);
++    g_weak_ref_clear (&self->view);
++    g_free (self->uri);
++    g_free (self);
++}
++
++static void
++add_dialog_set_busy (AddDialog *self,
++                     gboolean   busy)
++{
++    gtk_widget_set_sensitive (self->address, !busy);
++    gtk_widget_set_sensitive (self->name, !busy);
++    gtk_widget_set_sensitive (self->reconnect, !busy);
++    gtk_widget_set_sensitive (self->connect, !busy);
++    gtk_widget_set_visible (self->spinner, busy);
++}
++
++/* The suggested name is only the name field's placeholder, and only while the field is empty: setting a placeholder
++ * on a field with text drew it under the text with some themes. */
++static void
++update_name_suggestion (AddDialog *self)
++{
++    g_autofree char *uri = NULL;
++    g_autofree char *name = NULL;
++
++    if (gtk_editable_get_text (GTK_EDITABLE (self->name))[0] != '\0')
++    {
++        if (gtk_entry_get_placeholder_text (GTK_ENTRY (self->name)) != NULL)
++        {
++            gtk_entry_set_placeholder_text (GTK_ENTRY (self->name), NULL);
++        }
++        return;
++    }
++    uri = nautilus_network_locations_normalize (gtk_editable_get_text (GTK_EDITABLE (self->address)));
++    if (nautilus_network_locations_is_supported (uri))
++    {
++        name = nautilus_network_locations_default_name (uri);
++    }
++    gtk_entry_set_placeholder_text (GTK_ENTRY (self->name), name != NULL ? name : _("Name shown in This PC"));
++}
++
++static void
++on_address_changed (AddDialog *self)
++{
++    g_autofree char *uri = nautilus_network_locations_normalize (gtk_editable_get_text (GTK_EDITABLE (self->address)));
++
++    gtk_widget_set_sensitive (self->connect, nautilus_network_locations_is_supported (uri));
++    update_name_suggestion (self);
++    gtk_widget_set_visible (self->error, FALSE);
++}
++
++static void
++add_dialog_mount_done (gpointer      user_data,
++                       const GError *error)
++{
++    g_autoptr (AdwDialog) dialog = user_data;    /* the reference taken in on_connect_clicked */
++    AddDialog *self = g_object_get_data (G_OBJECT (dialog), "wdn-add-dialog");
++
++    if (self == NULL)
++    {
++        return;
++    }
++    if (error != NULL)
++    {
++        if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++        {
++            return;     /* the dialog was closed */
++        }
++        add_dialog_set_busy (self, FALSE);
++        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_FAILED_HANDLED))
++        {
++            g_autofree char *text = g_strdup_printf (_("The connection failed: %s"), error->message);
++
++            gtk_label_set_text (GTK_LABEL (self->error), text);
++            gtk_widget_set_visible (self->error, TRUE);
++        }
++        return;
++    }
++
++    nautilus_network_locations_add (self->uri,
++                                    gtk_editable_get_text (GTK_EDITABLE (self->name)),
++                                    gtk_check_button_get_active (GTK_CHECK_BUTTON (self->reconnect)));
++    adw_dialog_force_close (self->dialog);
++}
++
++static void
++on_connect_clicked (AddDialog *self)
++{
++    g_autoptr (GtkWidget) view = g_weak_ref_get (&self->view);
++
++    if (!gtk_widget_get_sensitive (self->connect) || view == NULL)
++    {
++        return;
++    }
++
++    g_free (self->uri);
++    self->uri = nautilus_network_locations_normalize (gtk_editable_get_text (GTK_EDITABLE (self->address)));
++    gtk_widget_set_visible (self->error, FALSE);
++    add_dialog_set_busy (self, TRUE);
++
++    g_cancellable_cancel (self->cancellable);
++    g_clear_object (&self->cancellable);
++    self->cancellable = g_cancellable_new ();
++    /* opening happens on the view, the dialog closes itself on success */
++    mount_location (view, self->uri, TRUE, self->cancellable, add_dialog_mount_done, g_object_ref (self->dialog));
++}
++
++static void
++on_add_dialog_closed (AddDialog *self)
++{
++    /* stops a connection that is still being made; its callback then sees G_IO_ERROR_CANCELLED */
++    g_cancellable_cancel (self->cancellable);
++}
++
++static GtkWidget *
++field_label (const char *text,
++             GtkWidget  *mnemonic_widget)
++{
++    GtkWidget *label = gtk_label_new_with_mnemonic (text);
++
++    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
++    gtk_widget_add_css_class (label, "heading");
++    gtk_label_set_mnemonic_widget (GTK_LABEL (label), mnemonic_widget);
++
++    return label;
++}
++
++void
++nautilus_network_locations_show_add_dialog (GtkWidget *widget)
++{
++    AddDialog *self = g_new0 (AddDialog, 1);
++    GtkWidget *toolbar = adw_toolbar_view_new ();
++    GtkWidget *header = adw_header_bar_new ();
++    GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
++    GtkWidget *intro;
++    GtkWidget *examples;
++    GtkWidget *buttons = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
++    GtkWidget *cancel;
++    GtkWidget *spacer;
++
++    self->dialog = adw_dialog_new ();
++    g_weak_ref_init (&self->view, widget);
++    adw_dialog_set_title (self->dialog, _("Add Network Location"));
++    adw_dialog_set_content_width (self->dialog, 460);
++    g_object_set_data_full (G_OBJECT (self->dialog), "wdn-add-dialog", self, (GDestroyNotify) add_dialog_free);
++
++    gtk_widget_set_margin_start (box, 24);
++    gtk_widget_set_margin_end (box, 24);
++    gtk_widget_set_margin_top (box, 6);
++    gtk_widget_set_margin_bottom (box, 24);
++
++    intro = gtk_label_new (_("Enter the address of a shared folder, for example on your NAS. "
++                             "It is listed in This PC like a drive."));
++    gtk_label_set_wrap (GTK_LABEL (intro), TRUE);
++    gtk_label_set_xalign (GTK_LABEL (intro), 0.0);
++    gtk_widget_set_margin_bottom (intro, 12);
++    gtk_box_append (GTK_BOX (box), intro);
++
++    self->address = gtk_entry_new ();
++    gtk_entry_set_placeholder_text (GTK_ENTRY (self->address), _("smb://nas/share"));
++    gtk_entry_set_input_purpose (GTK_ENTRY (self->address), GTK_INPUT_PURPOSE_URL);
++    gtk_entry_set_activates_default (GTK_ENTRY (self->address), TRUE);
++    gtk_box_append (GTK_BOX (box), field_label (_("_Address"), self->address));
++    gtk_box_append (GTK_BOX (box), self->address);
++
++    examples = gtk_label_new (_("Examples: smb://nas/share, smb://192.168.1.10/data, \\\\nas\\share, "
++                                "sftp://user@server/folder, ftp://server, davs://server/folder"));
++    gtk_label_set_wrap (GTK_LABEL (examples), TRUE);
++    gtk_label_set_xalign (GTK_LABEL (examples), 0.0);
++    gtk_widget_add_css_class (examples, "dim-label");
++    gtk_widget_add_css_class (examples, "caption");
++    gtk_widget_set_margin_bottom (examples, 12);
++    gtk_box_append (GTK_BOX (box), examples);
++
++    self->name = gtk_entry_new ();
++    gtk_entry_set_placeholder_text (GTK_ENTRY (self->name), _("Name shown in This PC"));
++    gtk_entry_set_activates_default (GTK_ENTRY (self->name), TRUE);
++    gtk_box_append (GTK_BOX (box), field_label (_("_Name (optional)"), self->name));
++    gtk_box_append (GTK_BOX (box), self->name);
++
++    self->reconnect = gtk_check_button_new_with_mnemonic (_("_Reconnect at sign-in"));
++    gtk_check_button_set_active (GTK_CHECK_BUTTON (self->reconnect), TRUE);
++    gtk_widget_set_margin_top (self->reconnect, 12);
++    gtk_box_append (GTK_BOX (box), self->reconnect);
++
++    self->error = gtk_label_new (NULL);
++    gtk_label_set_wrap (GTK_LABEL (self->error), TRUE);
++    gtk_label_set_xalign (GTK_LABEL (self->error), 0.0);
++    gtk_widget_add_css_class (self->error, "error");
++    gtk_widget_set_visible (self->error, FALSE);
++    gtk_box_append (GTK_BOX (box), self->error);
++
++    self->spinner = adw_spinner_new ();
++    gtk_widget_set_visible (self->spinner, FALSE);
++    spacer = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
++    gtk_widget_set_hexpand (spacer, TRUE);
++    cancel = gtk_button_new_with_mnemonic (_("_Cancel"));
++    self->connect = gtk_button_new_with_mnemonic (_("Con_nect"));
++    gtk_widget_add_css_class (self->connect, "suggested-action");
++    gtk_widget_set_sensitive (self->connect, FALSE);
++    gtk_widget_set_margin_top (buttons, 18);
++    gtk_box_append (GTK_BOX (buttons), self->spinner);
++    gtk_box_append (GTK_BOX (buttons), spacer);
++    gtk_box_append (GTK_BOX (buttons), cancel);
++    gtk_box_append (GTK_BOX (buttons), self->connect);
++    gtk_widget_set_halign (buttons, GTK_ALIGN_FILL);
++    gtk_widget_set_hexpand (cancel, FALSE);
++    gtk_box_append (GTK_BOX (box), buttons);
++
++    g_signal_connect_swapped (self->address, "changed", G_CALLBACK (on_address_changed), self);
++    g_signal_connect_swapped (self->name, "changed", G_CALLBACK (update_name_suggestion), self);
++    g_signal_connect_swapped (self->connect, "clicked", G_CALLBACK (on_connect_clicked), self);
++    g_signal_connect_swapped (cancel, "clicked", G_CALLBACK (adw_dialog_force_close), self->dialog);
++    g_signal_connect_swapped (self->dialog, "closed", G_CALLBACK (on_add_dialog_closed), self);
++
++    adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), header);
++    adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), box);
++    adw_dialog_set_child (self->dialog, toolbar);
++    adw_dialog_set_default_widget (self->dialog, self->connect);
++    adw_dialog_set_focus (self->dialog, self->address);
++
++    adw_dialog_present (self->dialog, widget);
++}
++
++/* ------------------------------------------------------------------------------------------------------------ */
++
++static void
++on_rename_response (AdwAlertDialog *dialog,
++                    const char     *response,
++                    gpointer        user_data)
++{
++    GtkWidget *entry = adw_alert_dialog_get_extra_child (dialog);
++    const char *uri = g_object_get_data (G_OBJECT (dialog), "wdn-uri");
++
++    if (g_strcmp0 (response, "rename") == 0)
++    {
++        nautilus_network_locations_rename (uri, gtk_editable_get_text (GTK_EDITABLE (entry)));
++    }
++}
++
++void
++nautilus_network_locations_show_rename_dialog (GtkWidget  *widget,
++                                               const char *uri)
++{
++    g_autoptr (GPtrArray) locations = nautilus_network_locations_load ();
++    AdwDialog *dialog = adw_alert_dialog_new (_("Rename Network Location"), uri);
++    GtkWidget *entry = gtk_entry_new ();
++
++    for (guint i = 0; i < locations->len; i++)
++    {
++        NautilusNetworkLocation *location = g_ptr_array_index (locations, i);
++
++        if (g_strcmp0 (location->uri, uri) == 0)
++        {
++            gtk_editable_set_text (GTK_EDITABLE (entry), location->name);
++        }
++    }
++
++    gtk_entry_set_activates_default (GTK_ENTRY (entry), TRUE);
++    adw_alert_dialog_set_extra_child (ADW_ALERT_DIALOG (dialog), entry);
++    adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog),
++                                    "cancel", _("_Cancel"),
++                                    "rename", _("_Rename"),
++                                    NULL);
++    adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "rename", ADW_RESPONSE_SUGGESTED);
++    adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "rename");
++    adw_alert_dialog_set_close_response (ADW_ALERT_DIALOG (dialog), "cancel");
++    g_object_set_data_full (G_OBJECT (dialog), "wdn-uri", g_strdup (uri), g_free);
++    g_signal_connect (dialog, "response", G_CALLBACK (on_rename_response), NULL);
++
++    adw_dialog_present (dialog, widget);
++    adw_dialog_set_focus (dialog, entry);
++    gtk_editable_select_region (GTK_EDITABLE (entry), 0, -1);
++}
+diff --git a/src/nautilus-network-locations.h b/src/nautilus-network-locations.h
+new file mode 100644
+index 0000000..84238e0
+--- /dev/null
++++ b/src/nautilus-network-locations.h
+@@ -0,0 +1,57 @@
++/*
++ * WinDoesNot: saved network locations of "This PC" (like mapped network drives on Windows).
++ *
++ * The list lives in ~/.config/nautilus/network-locations (a key file: one group per address with Name and
++ * Reconnect). Passwords are never stored here: GVfs asks through the normal password dialog and keeps them in the
++ * keyring when the user chooses so.
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#pragma once
++
++#include <gtk/gtk.h>
++
++G_BEGIN_DECLS
++
++typedef struct
++{
++    char *uri;
++    char *name;         /* never NULL: the saved name or one made from the address */
++    gboolean reconnect;
++} NautilusNetworkLocation;
++
++void       nautilus_network_location_free          (NautilusNetworkLocation *location);
++G_DEFINE_AUTOPTR_CLEANUP_FUNC (NautilusNetworkLocation, nautilus_network_location_free)
++
++GFile     *nautilus_network_locations_get_file     (void);
++GPtrArray *nautilus_network_locations_load         (void);
++void       nautilus_network_locations_add          (const char *uri,
++                                                    const char *name,
++                                                    gboolean    reconnect);
++void       nautilus_network_locations_remove       (const char *uri);
++void       nautilus_network_locations_rename       (const char *uri,
++                                                    const char *name);
++gboolean   nautilus_network_locations_contains     (const char *uri);
++
++char      *nautilus_network_locations_normalize    (const char *address);
++gboolean   nautilus_network_locations_is_supported (const char *uri);
++gboolean   nautilus_network_locations_is_server    (const char *uri);
++char      *nautilus_network_locations_default_name (const char *uri);
++GMount    *nautilus_network_locations_find_mount   (const char *uri);
++gboolean   nautilus_network_locations_same         (const char *uri_a,
++                                                    const char *uri_b);
++gboolean   nautilus_network_mount_is_remote        (GMount     *mount);
++
++void       nautilus_network_locations_connect      (GtkWidget  *widget,
++                                                    const char *uri,
++                                                    gboolean    open);
++void       nautilus_network_locations_disconnect   (GtkWidget  *widget,
++                                                    const char *uri);
++void       nautilus_network_locations_reconnect_all (void);
++
++void       nautilus_network_locations_show_add_dialog    (GtkWidget  *widget);
++void       nautilus_network_locations_show_rename_dialog (GtkWidget  *widget,
++                                                          const char *uri);
++
++G_END_DECLS
+diff --git a/src/nautilus-network-view.c b/src/nautilus-network-view.c
+index 27ec907..b538a75 100644
+--- a/src/nautilus-network-view.c
++++ b/src/nautilus-network-view.c
+@@ -94,8 +94,9 @@ sort_network_items (gconstpointer a,
+     NautilusFile *file_a = nautilus_view_item_get_file (item_a);
+     NautilusFile *file_b = nautilus_view_item_get_file (item_b);
+ 
++    /* WinDoesNot: item_b (upstream compares item_a twice: an inconsistent order for GtkSortListModel) */
+     if (get_section (item_a) == SECTION_PREVIOUS &&
+-        get_section (item_a) == SECTION_PREVIOUS)
++        get_section (item_b) == SECTION_PREVIOUS)
+     {
+         return nautilus_file_compare_for_sort (file_a, file_b,
+                                                NAUTILUS_FILE_SORT_BY_ATIME,

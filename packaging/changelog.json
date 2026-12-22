@@ -2,6 +2,29 @@
   "comment": "WinDoesNot changes per desktop package release, newest first. Shown in Settings > Updates; entries marked unreleased are never offered as an update.",
   "releases": [
     {
+      "version": "0.2.0-2",
+      "date": "2026-12-23",
+      "unreleased": true,
+      "de": [
+        "Startmenü flackert beim Öffnen nicht mehr kurz, und Symbole werden nicht bei jedem Öffnen neu geladen (behebt auch einen seltenen Absturz der Oberfläche beim Scrollen im Startmenü).",
+        "Umzug von Linux: Die Umzugsapp zeigt alles mit Namen (Profile mit Konten, VMs, WLANs, FTP-Server, Projekte, Laufzeitumgebungen, Spiele) und sieht aus wie die Windows-Umzugsapp. Es gibt sie auch als eigenen Download für das alte Linux.",
+        "Umzug von Linux: Die Programmliste kommt mit, der Installer installiert explizit installierte Pakete und Flatpak-Apps nach dem ersten Start neu. Docker-Volumes und einzelne VMs sind einzeln wählbar.",
+        "Umzug von Linux: Eine einzelne unlesbare Datei lässt nicht mehr den ganzen Fund ausfallen, sie wird übersprungen und genannt. Laufende Programme wie Firefox werden vor dem Kopieren gemeldet.",
+        "Umzug von Windows: FileZilla-Server, WinSCP-Sitzungen und SSH-Schlüssel kommen mit.",
+        "Dateien: Netzlaufwerke unter Dieser PC verbinden, wie unter Windows (NAS, smb://, sftp://).",
+        "Windows-Modus: klare Meldung, wenn der Software-TPM nicht startet."
+      ],
+      "en": [
+        "The start menu no longer flickers when it opens, and icons are not reloaded every time (also fixes a rare shell crash when scrolling the start menu).",
+        "Moving from Linux: the move app shows everything by name (profiles with accounts, VMs, Wi-Fi, FTP servers, projects, runtimes, games) and looks like the Windows move app. It is also a separate download for the old Linux.",
+        "Moving from Linux: the program list comes along; the installer reinstalls explicitly installed packages and Flatpak apps after the first start. Docker volumes and single VMs can be chosen one by one.",
+        "Moving from Linux: one unreadable file no longer fails the whole finding, it is skipped and named. Running programs such as Firefox are reported before copying.",
+        "Moving from Windows: FileZilla servers, WinSCP sessions and SSH keys come along.",
+        "Files: connect network drives under This PC, like on Windows (NAS, smb://, sftp://).",
+        "Windows mode: a clear message when the software TPM does not start."
+      ]
+    },
+    {
       "version": "0.2.0-1",
       "date": "2026-12-22",
       "de": [

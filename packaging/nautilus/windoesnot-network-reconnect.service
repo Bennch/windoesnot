@@ -1,0 +1,13 @@
+[Unit]
+Description=Reconnect the network locations saved in This PC
+# Hyprland's start-hyprland starts hyprland-session.target, which binds graphical-session.target.
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/windoesnot-nautilus/windoesnot-network-reconnect
+TimeoutStartSec=3min
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,55 @@
+#!/bin/bash
+# Reconnects the network locations saved in This PC (Files) at sign-in, without Files running.
+# Reads ~/.config/nautilus/network-locations (written by Files: one group per address, Reconnect=true/false)
+# and mounts every address marked Reconnect=true through GVfs. Never asks: only passwords that were saved in
+# the keyring ("Remember forever" in the password dialog) are used. Failures are logged, nothing else happens.
+set -u
+config="${XDG_CONFIG_HOME:-$HOME/.config}/nautilus/network-locations"
+[ -r "$config" ] || exit 0
+
+mapfile -t uris < <(awk '
+    /^\[.*\]$/ { uri = substr($0, 2, length($0) - 2); next }
+    /^Reconnect[ \t]*=/ { v = $0; sub(/^[^=]*=[ \t]*/, "", v); if (uri != "" && v == "true") print uri }
+' "$config")
+[ "${#uris[@]}" -gt 0 ] || exit 0
+
+mounted() {
+    # gio info answers quickly when the location is mounted and fails with "not mounted" otherwise
+    timeout 10 gio info -a standard::type "$1" </dev/null >/dev/null 2>&1
+}
+
+pending=()
+for uri in "${uris[@]}"; do
+    case "$uri" in
+        *://*) ;;
+        *) continue ;;
+    esac
+    rest="${uri#*://}"
+    path="${rest#*/}"
+    [ "$path" = "$rest" ] && path=""
+    # a bare smb://server only lists shares: nothing to mount
+    if [ "${uri%%://*}" = smb ] && [ -z "${path%/}" ]; then
+        continue
+    fi
+    pending+=("$uri")
+done
+
+# the network may come up a little after the session: retry for about a minute
+for attempt in 1 2 3 4; do
+    left=()
+    for uri in "${pending[@]}"; do
+        mounted "$uri" && continue
+        if out=$(timeout 20 gio mount "$uri" </dev/null 2>&1); then
+            echo "connected $uri"
+        elif mounted "$uri"; then
+            echo "connected $uri"
+        else
+            left+=("$uri")
+            [ "$attempt" = 4 ] && echo "not reconnected: $uri: ${out//$'\n'/ }" >&2
+        fi
+    done
+    pending=("${left[@]}")
+    [ "${#pending[@]}" -eq 0 ] && exit 0
+    [ "$attempt" = 4 ] || sleep 15
+done
+exit 0
