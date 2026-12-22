@@ -79,6 +79,10 @@ label.wdn-heading { font-weight: 700; }
 .accent { color: #fe6f2d; }
 .dim { color: %(dim)s; }
 .contents { margin-top: 4px; }
+.info-card { padding: 16px; }
+.icon-tile { background: alpha(currentColor, 0.08); border: 1px solid alpha(currentColor, 0.12); border-radius: 8px; padding: 8px; }
+.card-title { font-weight: 700; margin-top: 6px; }
+.pill-button { padding: 8px 22px; }
 .content-row { padding: 3px 0; }
 .small { font-size: 9pt; }
 .pill { background: %(warn_bg)s; border: 1px solid %(warn_line)s; border-radius: 99px; padding: 0 8px; font-size: 9pt; color: %(warn_text)s; }
@@ -142,7 +146,7 @@ def open_path(path):
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title=tr('WinDoesNot Umzug', 'WinDoesNot Move'), default_width=860, default_height=780)
+        super().__init__(application=app, title=tr('WinDoesNot Umzug', 'WinDoesNot Move'), default_width=980, default_height=780)
         self.manifest = None
         self.target = None
         self.order = []          # page names in step order
@@ -209,6 +213,24 @@ class Window(Adw.ApplicationWindow):
                 step = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--step=')), None)
                 if step:
                     self.show_page(step)
+            shot = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--shot=')), None)
+            if shot:
+                GLib.timeout_add(1500, self.save_shot, shot)
+
+    def save_shot(self, path):
+        """Preview only: render the window into a PNG (screenshots for the website and design checks without a desktop)."""
+        paintable = Gtk.WidgetPaintable.new(self)
+        snapshot = Gtk.Snapshot()
+        paintable.snapshot(snapshot, self.get_width(), self.get_height())
+        node = snapshot.to_node()
+        if node is None:
+            # Nothing drawn yet (a page shown without a transition): draw once more and try again.
+            self.queue_draw()
+            self._shot_tries = getattr(self, '_shot_tries', 0) + 1
+            return self._shot_tries < 10
+        self.get_native().get_renderer().render_texture(node, None).save_to_png(path)
+        self.get_application().quit()
+        return False
 
     def update_logo(self):
         """The light wordmark on dark, the dark one on light."""
@@ -224,23 +246,44 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_named(widget, name)
 
     def start_page(self):
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        intro = Gtk.Label(label=tr('Ich sehe das System durch und finde Profile, Passwörter, Schlüssel, Einstellungen, Projekte und große Daten. '
-                                   'Danach gehst du Schritt für Schritt durch die Funde und bestätigst, was mitkommt. Das alte System bleibt unverändert.',
-                                   'I look through the system and find profiles, passwords, keys, settings, projects and large data. '
-                                   'Then you go through the findings step by step and confirm what comes along. The old system stays unchanged.'), xalign=0, wrap=True)
+        """Like the Windows data window: what the search finds as cards with icon tiles, the actions in one row below."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        intro = Gtk.Label(label=tr('Ich sehe das System durch und zeige dir alles mit Namen. Du bestätigst, was mitkommt, und legst es auf eine NAS, '
+                                   'eine externe Platte oder in einen Ordner. Das alte System bleibt unverändert.',
+                                   'I look through the system and show you everything by name. You confirm what comes along and put it on a NAS, '
+                                   'an external disk or in a folder. The old system stays unchanged.'), xalign=0, wrap=True)
         intro.add_css_class('dim'); page.append(intro)
-        for label, handler, style in ((tr('Dieses System durchsuchen', 'Search this system'), lambda *_: self.begin(Path('/')), 'suggested-action'),
-                                      (tr('Anderes (eingehängtes) System wählen …', 'Choose another (mounted) system …'), self.choose_root, None),
-                                      (tr('Gespeicherte Liste öffnen …', 'Open a saved list …'), self.open_manifest, None),
-                                      (tr('Umzugspaket einspielen …', 'Restore a transfer package …'), self.choose_package, None)):
-            card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-            card.add_css_class('card')
-            button = Gtk.Button(label=label, hexpand=True)
-            if style: button.add_css_class(style)
+        grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+        cards = (('folder-documents-symbolic', tr('Persönliche Dateien', 'Personal files'), tr('Schreibtisch, Dokumente, Bilder und eigene Ordner, am selben Platz wie vorher.', 'Desktop, documents, pictures and your own folders, in the same place as before.')),
+                 ('mail-unread-symbolic', tr('Browser und Mail', 'Browser and mail'), tr('Firefox-, Chrome- und Thunderbird-Profile mit Konten, eingeloggt wie bisher.', 'Firefox, Chrome and Thunderbird profiles with accounts, logged in as before.')),
+                 ('dialog-password-symbolic', tr('Passwörter und Zugänge', 'Passwords and access'), tr('SSH- und GPG-Schlüssel, Schlüsselbund, WLANs, VPN und FTP-Server.', 'SSH and GPG keys, keyring, Wi-Fi, VPN and FTP servers.')),
+                 ('computer-symbolic', tr('VMs und Container', 'VMs and containers'), tr('VMware, libvirt, VirtualBox, Docker und Podman mit Namen und Größe.', 'VMware, libvirt, VirtualBox, Docker and Podman by name and size.')),
+                 ('utilities-terminal-symbolic', tr('Entwicklung', 'Development'), tr('Projekte, Git, Editoren und Laufzeitumgebungen wie Node und Python.', 'Projects, Git, editors and runtimes such as Node and Python.')),
+                 ('input-gaming-symbolic', tr('Spiele', 'Games'), tr('Spielstände und auf Wunsch die Spiele selbst: Steam, Heroic, Lutris, Wine.', 'Saves and, if you like, the games themselves: Steam, Heroic, Lutris, Wine.')))
+        for index, (icon, title, text) in enumerate(cards):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            card.add_css_class('card'); card.add_css_class('info-card')
+            tile = Gtk.Box(halign=Gtk.Align.START); tile.add_css_class('icon-tile')
+            tile.append(Gtk.Image.new_from_icon_name(icon))
+            card.append(tile)
+            heading = Gtk.Label(label=title, xalign=0); heading.add_css_class('wdn-text'); heading.add_css_class('card-title')
+            body = Gtk.Label(label=text, xalign=0, wrap=True); body.add_css_class('dim'); body.add_css_class('small')
+            card.append(heading); card.append(body)
+            grid.attach(card, index % 3, index // 3, 1, 1)
+        page.append(grid)
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, margin_top=4)
+        for label, handler in ((tr('Anderes System …', 'Other system …'), self.choose_root),
+                               (tr('Gespeicherte Liste …', 'Saved list …'), self.open_manifest),
+                               (tr('Umzugspaket einspielen …', 'Restore a package …'), self.choose_package)):
+            button = Gtk.Button(label=label); button.add_css_class('flat')
             button.connect('clicked', handler)
-            card.append(button)
-            page.append(card)
+            actions.append(button)
+        spacer = Gtk.Box(hexpand=True); actions.append(spacer)
+        search = Gtk.Button(label=tr('Dieses System durchsuchen', 'Search this system'))
+        search.add_css_class('suggested-action'); search.add_css_class('pill-button')
+        search.connect('clicked', lambda *_: self.begin(Path('/')))
+        actions.append(search)
+        page.append(actions)
         return page
 
     def scan_page(self):
@@ -416,7 +459,9 @@ class Window(Adw.ApplicationWindow):
             head.append(button)
         page.append(head)
         scroll = Gtk.ScrolledWindow(vexpand=True)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        # Never wider than the column: long names wrap or shorten instead of pushing the sizes out of view.
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_end=12)
         scroll.set_child(box)
         for item in items:
             checks.append(self.finding_row(box, item))
@@ -438,7 +483,7 @@ class Window(Adw.ApplicationWindow):
         check.set_active(bool(item.get('selected')))
         check.connect('toggled', lambda button, entry=item: (entry.__setitem__('selected', button.get_active()), self.update_nav()))
         line.append(check)
-        name = Gtk.Label(label=pick(item['title']), xalign=0, hexpand=True)
+        name = Gtk.Label(label=pick(item['title']), xalign=0, hexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
         name.add_css_class('wdn-text')
         click = Gtk.GestureClick()
         click.connect('released', lambda *_a, button=check: button.set_active(not button.get_active()))

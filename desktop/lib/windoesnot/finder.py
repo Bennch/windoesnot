@@ -371,6 +371,17 @@ def scan_home(root, home, user, progress=None):
     return findings
 
 
+SYSTEM_TITLES = {
+    'docker': ('Docker: Images, Container und Volumes', 'Docker images, containers and volumes'),
+    'opt': ('Programme in /opt', 'Programs in /opt'),
+    'usr-local': ('Programme in /usr/local', 'Programs in /usr/local'),
+    'srv': ('Serverdaten in /srv', 'Server data in /srv'),
+    'libvirt': ('Virtuelle Maschinen (libvirt)', 'Virtual machines (libvirt)'),
+    'libvirt-config': ('VM-Definitionen (libvirt)', 'Virtual machine definitions (libvirt)'),
+    'podman': ('Container (Podman)', 'Containers (Podman)'),
+}
+
+
 def scan_system(root, progress=None):
     """Things outside the home folders: Docker, VMs, /opt ... (reuses the Linux-move catalogue when available)."""
     root = Path(root)
@@ -383,7 +394,8 @@ def scan_system(root, progress=None):
     for item in mirror.scan_locations(root):
         group = 'vm' if item['kind'] in ('vm', 'container') else 'settings'
         importance = 70 if item['id'] == 'docker' else 65
-        result.append(finding('sys:' + item['id'], group, (item['label'], item['label']), ('Liegt außerhalb des Homes: ' + item['path'] + '.', 'Lives outside the home folder: ' + item['path'] + '.'),
+        title = SYSTEM_TITLES.get(item['id'], (item['label'], item['label']))
+        result.append(finding('sys:' + item['id'], group, title, ('Liegt außerhalb des Homes: ' + item['path'] + '.', 'Lives outside the home folder: ' + item['path'] + '.'),
                               [item['path']], item['bytes'], 0, importance, False, item['selected'], item.get('warnings', []), note='absolute'))
     # Wi-Fi passwords and system network/VPN connections: restored to the same place on the new system.
     connections = root / 'etc/NetworkManager/system-connections'
@@ -478,7 +490,10 @@ def contents(base, root, item):
                 if ident == 'thunderbird':
                     extra = _mail_accounts(path)
                 detail = ', '.join(extra) if extra else ('Standardprofil' if default else '')
-                out.append(_entry(name, detail, measure(path)[0], 'profile'))
+                size = measure(path)[0]
+                if size < (64 << 10) and not extra:
+                    continue  # an empty profile the program created once and never used: only noise
+                out.append(_entry(name, detail, size, 'profile'))
     elif ident in ('chrome', 'chromium', 'brave', 'vivaldi', 'edge', 'opera'):
         for rel in item['paths']:
             for state in [base / rel / 'Local State'] + list((base / rel).glob('*/Local State')):
