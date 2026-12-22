@@ -48,7 +48,15 @@ for action, payload in bad:
 calls = []
 def record(*args, **kwargs):
     calls.append(args)
-with patch.object(tools, 'available', return_value=True), patch.object(tools, 'command', side_effect=record):
+# With the WinDoesNot firewall helper installed it does the whole job.
+with patch.object(tools, 'available', return_value=True), patch.object(tools, 'firewall_helper', return_value=True), \
+        patch.object(tools, 'command', side_effect=record):
+    tools.apply('firewall-set', {'enabled': True})
+assert calls == [(tools.FIREWALL_HELPER, 'enable')], calls
+# Older installations without the helper fall back to ufw.
+calls = []
+with patch.object(tools, 'available', return_value=True), patch.object(tools, 'firewall_helper', return_value=False), \
+        patch.object(tools, 'command', side_effect=record):
     tools.apply('firewall-set', {'enabled': True})
 assert calls[-2:] == [('/usr/bin/ufw', '--force', 'enable'), ('/usr/bin/systemctl', 'enable', 'ufw.service')], calls
 # No LocalSend port is opened until it has been tested.

@@ -22,7 +22,7 @@ assert '["size"]="380 390"' not in ref[ref.index('["name"]="weather-popup-config
 assert not re.search(r'windowrule\[(battery|nearby|weather-popup)-config\]', qml), 'popups must not set rules through the Python bridge on open'
 assert 'windoesnot-hyprctl dispatch movewindowpixel' in qml and 'windoesnot-hyprctl dispatch resizewindowpixel' in qml, 'popups are resized to their content, then moved through the Lua bridge'
 assert 'popupFitCommand("quickshell-weather"' in qml and 'popupFitCommand("quickshell-battery"' in qml and 'popupFitCommand("quickshell-nearby"' in qml
-assert 'weatherPopupIconItem.mapToItem' in qml, 'the weather popup is centred over its taskbar icon'
+assert 'weatherPopupIconItem.mapToItem' not in qml and 'scr.x + scr.width - popupW - 8' in qml, 'the weather popup opens bottom right where its rule maps it (moving it over the icon made it jump, 19.12.2026)'
 assert 'opacity: weatherPopup.placed ? 1 : 0' in qml, 'the weather popup stays invisible until it has been moved'
 assert 'target: "windoesnot-weather"' in qml
 print('PASS: battery, nearby and weather popups use static expression rules and Lua bridge placement')

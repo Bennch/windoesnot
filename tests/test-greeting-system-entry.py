@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 shell = (ROOT / 'desktop/config/quickshell/default/shell.qml').read_text()
-entry = shell[shell.index('// System (terminal with the WinDoesNot overview)'):shell.index('// Device Manager')]
+entry = shell[shell.index('// System (terminal with the WinDoesNot overview)'):shell.index('// Device Manager', shell.index('// System (terminal with the WinDoesNot overview)'))]
 assert 'windoesnot-greeting --force' in entry and 'fastfetch;' not in entry and 'fastfetch ;' not in entry
 
 with tempfile.TemporaryDirectory(prefix='wdn-greeting-') as temp:
@@ -43,5 +43,5 @@ with tempfile.TemporaryDirectory(prefix='wdn-greeting-') as temp:
 
     assert run() == '', 'opt-out must silence the greeting in new terminals'
     forced = run('--force')
-    assert 'Vertrauter Desktop' in forced or 'A familiar desktop' in forced and 'Test CPU' in forced, forced[:400]
+    assert ('Alles wie gewohnt' in forced or "Everything you're used to" in forced) and 'Test CPU' in forced, forced[:400]
 print('PASS: the orb System entry shows the WinDoesNot overview; --force overrides the opt-out')

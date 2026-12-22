@@ -206,7 +206,8 @@ class LocalSendPorts(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix='wdn-ufw-'))
         self.rules = self.dir / 'user.rules'
         self.conf = self.dir / 'ufw.conf'
-        self.patches = [patch.object(m, 'UFW_RULES', self.rules), patch.object(m, 'UFW_CONF', self.conf)]
+        self.patches = [patch.object(m, 'UFW_RULES', self.rules), patch.object(m, 'UFW_CONF', self.conf),
+                        patch.object(m, 'firewall_helper_state', return_value=None)]   # the ufw fallback without the helper
         for item in self.patches:
             item.start()
         m._ports.update(stamp=None, open=None)

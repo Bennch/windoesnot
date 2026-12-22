@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix='wdn-power-ui-') as temp:
     system_fixture.write_text(system_fixture.read_text().replace(
         'id: maintenanceSection\n', 'id: maintenanceSection\n        autoLoad: false\n').replace(
         'id: kernelSection\n', 'id: kernelSection\n        autoLoad: false\n'))
-    for name in ('SystemToolsButton', 'SystemToolsChoice', 'SystemToolsToggle', 'SystemToolsConfirm'):
+    for name in ('SegmentedTabs', 'SystemToolsButton', 'SystemToolsChoice', 'SystemToolsToggle', 'SystemToolsConfirm'):
         shutil.copy2(SOURCE / ('settings/' + name + '.qml'), profile / 'settings')
     (profile / 'shell.qml').write_text('''import QtQuick
 import QtQuick.Window
