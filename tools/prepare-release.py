@@ -111,8 +111,9 @@ def main():
     parser.add_argument("--apply", action="store_true", help="write local release files")
     args = parser.parse_args()
     match = re.fullmatch(r"(\d+(?:\.\d+)+)-(\d+)", args.version)
-    if not match or int(match.group(2)) < 2:
-        parser.error("Use a version with a positive release number above 1")
+    # Release 1 of a new version (0.2.0-1) has no "release minus one": --previous names the version before it.
+    if not match or int(match.group(2)) < (1 if args.previous else 2):
+        parser.error("Use a version with a positive release number above 1, or name the version before it with --previous")
     try:
         release_date = datetime.strptime(args.date, "%Y.%m.%d").date()
     except ValueError:
