@@ -21,6 +21,8 @@ _RUNTIME_TEMPLATES = frozenset((
     "Windows mode on this PC is set up for {name}.",
     "Asking Microsoft for {version}",
     "That file couldn't be checked. ({error})",
+    "The software TPM is not installed ({tool}). Install the swtpm package, then try again.",
+    "The software TPM cannot start ({tool}): {reason}. Windows mode needs it. Update the system in Settings > Updates, then try again.",
     "Windows doesn't list an uninstaller for {name}. Open the Windows desktop from Windows mode in Settings and remove it in Windows' own Settings.",
     "{name} couldn't be uninstalled. Try again.",
 ))
@@ -50,6 +52,8 @@ def lang():
 
 
 DE = {
+    "The software TPM is not installed ({tool}). Install the swtpm package, then try again.": "Der Software-TPM ist nicht installiert ({tool}). Installiere das Paket swtpm und versuche es erneut.",
+    "The software TPM cannot start ({tool}): {reason}. Windows mode needs it. Update the system in Settings > Updates, then try again.": "Der Software-TPM startet nicht ({tool}): {reason}. Der Windows-Modus braucht ihn. Aktualisiere das System unter Einstellungen > Updates und versuche es erneut.",
     "That's more memory than this PC can spare.": "Das ist mehr Arbeitsspeicher, als dieser Rechner entbehren kann.",
     "Windows mode couldn't change its memory. Try again.": "Der Windows-Modus konnte den Arbeitsspeicher nicht ändern. Versuche es erneut.",
     "Installing drivers for the virtual machine": "Treiber für die virtuelle Maschine werden installiert",

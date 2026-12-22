@@ -1751,7 +1751,7 @@ class Setup(unittest.TestCase):
         from winmode import setup
         self.assertIn('Product ID="HomeBusiness2024Retail"', setup.office_config("key", "en-GB"))
 
-    def started(self, request):
+    def started(self, request, tpm_error=None):
         """The record a first setup leaves from this request, with nothing
         installed: no virtual PC, no download, no worker."""
         from winmode import setup
@@ -1769,16 +1769,27 @@ class Setup(unittest.TestCase):
                 pass
 
         tmp = tempfile.mkdtemp()
-        saved = (setup.virsh.state, setup.SECRETS, setup.MARKER, setup.forget_windows_iso)
+        saved = (setup.virsh.state, setup.SECRETS, setup.MARKER, setup.forget_windows_iso, setup.tpm.check)
         setup.virsh.state = lambda domain: ""
         setup.SECRETS, setup.MARKER = os.path.join(tmp, "secrets"), os.path.join(tmp, "setting-up")
         setup.forget_windows_iso = lambda own=False: None
+        def check_tpm():
+            if tpm_error:
+                raise tpm_error
+        setup.tpm.check = check_tpm
         try:
             s = setup.Setup(Svc())
             s.launch = lambda: None
             return s.start(request, 1000), s
         finally:
-            setup.virsh.state, setup.SECRETS, setup.MARKER, setup.forget_windows_iso = saved
+            setup.virsh.state, setup.SECRETS, setup.MARKER, setup.forget_windows_iso, setup.tpm.check = saved
+
+    def test_tpm_failure_stops_setup_before_state_changes(self):
+        from winmode import tpm
+        message = "The software TPM cannot start (swtpm): libssl.so missing. Windows mode needs it. Update the system in Settings > Updates, then try again."
+        why, s = self.started({"licence": {"source": "none"}, "terms": {"windows": True}}, tpm.TpmError(message))
+        self.assertEqual(why, message)
+        self.assertEqual(s.rec, {})
 
     def test_licence_terms_must_be_accepted(self):
         base = {"licence": {"source": "firmware"}, "options": {"office": True}}

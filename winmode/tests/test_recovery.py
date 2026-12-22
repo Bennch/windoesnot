@@ -87,6 +87,8 @@ class Flow(unittest.TestCase):
     def setUp(self):
         self.saved_wait = setup.RETRY_WAIT
         setup.RETRY_WAIT = 0
+        self.saved_tpm = setup.tpm.check
+        setup.tpm.check = lambda: None  # the host's swtpm is not part of the flow under test
         self.s = setup.Setup(Svc())
         self.ran, self.purged = [], []
         self.fail = {}
@@ -97,6 +99,7 @@ class Flow(unittest.TestCase):
 
     def tearDown(self):
         setup.RETRY_WAIT = self.saved_wait
+        setup.tpm.check = self.saved_tpm
 
     def stage(self, name):
         def run():

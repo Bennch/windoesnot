@@ -13,6 +13,8 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
+from . import tpm
+
 URI = "qemu:///system"
 
 
@@ -58,6 +60,7 @@ def state(domain):
 
 
 def start(domain):
+    tpm.check()
     run("start", domain, timeout=180)
 
 

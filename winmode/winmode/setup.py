@@ -34,7 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config, firewall, isocheck, msdl, ovmf, qga, virsh
+from . import config, firewall, isocheck, msdl, ovmf, qga, tpm, virsh
 
 CACHE = os.path.join(config.STATE_DIR, "cache")
 WINDOWS_ISO = os.path.join(CACHE, "windows.iso")
@@ -660,6 +660,10 @@ class Setup:
         if self.thread and self.thread.is_alive():
             return "Windows mode is already being set up."
         if self.rec.get("running"):
+            try:
+                tpm.check()
+            except tpm.TpmError as e:
+                return str(e)
             # Trying again after a problem: carry on from the step it was on,
             # keeping everything done so far, with the options as chosen this
             # time (the virtual PC is defined again from them).
@@ -698,6 +702,10 @@ class Setup:
         key = (lic.get("key") or "").strip().upper()
         if source == "key" and not key_shape_ok(key):
             return "That doesn't look like a Windows product key. Check it and try again."
+        try:
+            tpm.check()
+        except tpm.TpmError as e:
+            return str(e)
         options = {
             "office": bool(o.get("office")),
             "officePlan": o.get("officePlan") if o.get("officePlan") in OFFICE_PRODUCTS else "personal",
@@ -865,6 +873,9 @@ class Setup:
                 return
             except Stopped:
                 log("stopped")
+                return
+            except tpm.TpmError as e:
+                self.fail_with(Problem("failed", str(e), retry=False))
                 return
             except Redo as r:
                 redone += 1
