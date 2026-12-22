@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not any(c[:2] == ['pacman', '-S'] for c in calls), calls
     assert 'Wartet auf das erste Systemupdate' in report and 'gimp' in report and 'yay-bin' not in report.split('Waiting')[0].split(':', 2)[-1]
     assert 'Schon installiert / Already installed: 1' in report
+    assert 'Ausgelassen / Skipped: linux' in report
     assert not (folder / 'done').exists()
 
     run, calls = fake(installed={'bash'}, flatpaks={'org.example.App'})
@@ -51,6 +52,15 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'Ausgelassen / Skipped: yay-bin' in report and 'Ausgelassen / Skipped: linux' in report
     assert not any(c[:2] == ['flatpak', 'install'] for c in calls)
     assert (folder / 'done').exists()
+
+with tempfile.TemporaryDirectory() as tmp:
+    # only kernel/driver names left: nothing to wait for, the move is done
+    home = Path(tmp) / 'home'; home.mkdir(); folder = Path(tmp) / 'm'; folder.mkdir()
+    (folder / 'packages.json').write_text(json.dumps({'home': str(home), 'source': 'maxt', 'arch_explicit': ['bash', 'linux', 'nvidia-utils']}))
+    run, calls = fake(installed={'bash'})
+    mp.process(folder, run=run, ready=False)
+    report = (home / 'Umzug-maxt/BERICHT.txt').read_text()
+    assert 'Wartet' not in report and 'Ausgelassen / Skipped: nvidia-utils' in report and (folder / 'done').exists()
 
 with tempfile.TemporaryDirectory() as tmp:
     sync = Path(tmp)

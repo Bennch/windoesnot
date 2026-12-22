@@ -50,12 +50,13 @@ def process(folder, run=subprocess.run, ready=None):
     present = len(data.get('arch_explicit', [])) - len(wanted)
     if present:
         report.append(f'Schon installiert / Already installed: {present}')
-    waiting = bool(wanted) and not (repositories_ready(run) if ready is None else ready)
+    installable = [n for n in wanted if allowed(n) and not (foreign is not None and n in foreign)]
+    waiting = bool(installable) and not (repositories_ready(run) if ready is None else ready)
     if waiting:
         report.append('Wartet auf das erste Systemupdate (Einstellungen > Updates), danach beim nächsten Start: '
-                      + ', '.join(n for n in wanted if allowed(n) and not (foreign and n in foreign)))
+                      + ', '.join(installable))
         report.append('Waiting for the first system update (Settings > Updates), then at the next start.')
-        wanted = []
+        wanted = [n for n in wanted if n not in installable]   # still report the skipped ones now
     for name in wanted:
         if not allowed(name) or (foreign is not None and name in foreign):
             report.append('Ausgelassen / Skipped: ' + str(name))
