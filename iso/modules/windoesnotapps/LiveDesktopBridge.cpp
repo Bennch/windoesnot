@@ -17,26 +17,11 @@
 #include "GlobalStorage.h"
 #include "JobQueue.h"
 #include "ViewManager.h"
+#define WDN_SIDEBAR_CURRENT_ROLE Calamares::ViewManager::ProgressTreeItemCurrentIndex
+#include "SidebarDelegate.h"
 
 namespace {
 const QString preferences = QStringLiteral("/home/liveuser/.config/quickshell/default/settings.txt");
-class SidebarDelegate : public QStyledItemDelegate {
-public:
-    using QStyledItemDelegate::QStyledItemDelegate;
-    void paint(QPainter* painter,const QStyleOptionViewItem& option,const QModelIndex& index) const override {
-        const bool selected = index.row()==index.data(Calamares::ViewManager::ProgressTreeItemCurrentIndex).toInt();
-        painter->save();
-        painter->fillRect(option.rect,selected?QColor("#fe6f2d"):qApp->palette().color(QPalette::Window));
-        painter->setPen(selected?QColor("#ffffff"):qApp->palette().color(QPalette::WindowText));
-        auto font=qApp->font();font.setPointSize(font.pointSize()+3);painter->setFont(font);
-        const auto text=painter->fontMetrics().elidedText(index.data().toString(),Qt::ElideRight,option.rect.width()-16);
-        painter->drawText(option.rect.adjusted(8,0,-8,0),Qt::AlignCenter,text);painter->restore();
-    }
-    QSize sizeHint(const QStyleOptionViewItem& option,const QModelIndex&) const override {
-        auto font=qApp->font();font.setPointSize(font.pointSize()+3);
-        return QSize(option.rect.width(),QFontMetrics(font).height()+16);
-    }
-};
 }
 LiveDesktopBridge::LiveDesktopBridge(QObject* parent) : QObject(parent) {
     if (!QFileInfo::exists("/etc/windoesnot-image-build")) return;
@@ -115,7 +100,7 @@ void LiveDesktopBridge::updateSidebar() {
     for(auto* widget:qApp->allWidgets()) if(widget->objectName()=="sidebarMenuApp") {
         auto* view=qobject_cast<QAbstractItemView*>(widget);
         if(view && !view->property("windoesnotDelegate").toBool()) {
-            view->setItemDelegate(new SidebarDelegate(view));
+            view->setItemDelegate(new SidebarDelegate(view)); view->setMouseTracking(true);
             view->setProperty("windoesnotDelegate",true);
         }
         if(view) { view->setPalette(qApp->palette());view->viewport()->update(); }
