@@ -51,10 +51,15 @@ CATALOG = (
     ('opera', 'accounts', 'Opera', 'Opera', 'Profil, Passwörter mit Schlüsselbund verschlüsselt.', 'Profile, passwords encrypted with the keyring.', 70, True, True, ['.config/opera']),
     # Mail and calendar
     ('thunderbird', 'accounts', 'Thunderbird', 'Thunderbird', 'Konten, Mails, Adressbuch, Kalender und Filter; eingeloggt wie bisher.', 'Accounts, mail, address book, calendars and filters; stays logged in.', 95, True, True,
-     ['.thunderbird', '.var/app/org.mozilla.Thunderbird/.thunderbird']),
+     ['.thunderbird', '.var/app/org.mozilla.Thunderbird/.thunderbird', '.var/app/org.mozilla.thunderbird_esr/.thunderbird']),
     ('evolution', 'accounts', 'Evolution', 'Evolution', 'Konten, Mails und Kalender.', 'Accounts, mail and calendars.', 85, True, True, ['.local/share/evolution', '.config/evolution']),
     ('kmail', 'accounts', 'KMail / Akonadi', 'KMail / Akonadi', 'Konten, Mails und Adressbuch.', 'Accounts, mail and address book.', 80, True, True, ['.local/share/kmail2', '.local/share/akonadi', '.config/akonadi']),
     ('geary', 'accounts', 'Geary', 'Geary', 'Konten und Mails.', 'Accounts and mail.', 70, True, True, ['.local/share/geary', '.config/geary']),
+    # FTP and remote desktop: saved servers and logins that otherwise have to be exported by hand.
+    ('ftp', 'accounts', 'FTP-Programme (FileZilla, gFTP, lftp)', 'FTP programs (FileZilla, gFTP, lftp)', 'Gespeicherte Server, Zugangsdaten und Lesezeichen; kein manueller Export nötig.', 'Saved servers, logins and bookmarks; no manual export needed.', 82, True, True,
+     ['.config/filezilla', '.filezilla', '.var/app/org.filezillaproject.Filezilla/config/filezilla', '.gftp', '.config/gftp', '.config/lftp', '.local/share/lftp']),
+    ('remote-desktop', 'accounts', 'Fernzugriff (Remmina)', 'Remote access (Remmina)', 'Gespeicherte Verbindungen zu anderen Rechnern (RDP, VNC, SSH).', 'Saved connections to other computers (RDP, VNC, SSH).', 78, True, True,
+     ['.local/share/remmina', '.config/remmina', '.var/app/org.remmina.Remmina']),
     # Passwords and keys
     ('ssh', 'secrets', 'SSH-Schlüssel', 'SSH keys', 'Private Schlüssel und bekannte Server (~/.ssh).', 'Private keys and known servers (~/.ssh).', 98, True, True, ['.ssh']),
     ('gnupg', 'secrets', 'GPG-Schlüssel', 'GPG keys', 'Signier- und Verschlüsselungsschlüssel (~/.gnupg).', 'Signing and encryption keys (~/.gnupg).', 98, True, True, ['.gnupg']),
@@ -78,7 +83,11 @@ CATALOG = (
     ('cursor', 'dev', 'Cursor', 'Cursor', 'Einstellungen und Erweiterungen.', 'Settings and extensions.', 65, False, True, ['.config/Cursor/User', '.cursor']),
     ('jetbrains', 'dev', 'JetBrains-IDEs', 'JetBrains IDEs', 'Einstellungen und Lizenzen der IDEs.', 'Settings and licences of the IDEs.', 65, False, True, ['.config/JetBrains']),
     ('neovim', 'dev', 'Neovim', 'Neovim', 'Konfiguration und Plugins.', 'Configuration and plugins.', 60, False, True, ['.config/nvim', '.local/share/nvim']),
+    ('local-programs', 'settings', 'Eigene Programme und Skripte', 'Own programs and scripts', 'Was du selbst in ~/.local/bin und ~/.local/lib abgelegt hast (Skripte, AppImages, pip-Pakete).', 'What you put into ~/.local/bin and ~/.local/lib yourself (scripts, AppImages, pip packages).', 72, False, True, ['.local/bin', '.local/lib', '.local/opt']),
     ('shell', 'settings', 'Shell-Einstellungen', 'Shell settings', 'bash, zsh, fish: Aliase, Verlauf und Prompt.', 'bash, zsh, fish: aliases, history and prompt.', 70, False, True, ['.bashrc', '.bash_profile', '.profile', '.bash_history', '.zshrc', '.zsh_history', '.zprofile', '.config/fish', '.config/starship.toml']),
+    # Runtimes installed per user (version managers): handy to keep, but everything can be installed again.
+    ('runtimes', 'dev', 'Laufzeitumgebungen (Python, Node, Rust, Go ...)', 'Runtimes (Python, Node, Rust, Go ...)', 'Selbst installierte Versionen und globale Pakete aus nvm, pyenv, rustup, uv, Bun, conda & Co. Lassen sich neu installieren; mitnehmen spart Zeit.', 'Versions and global packages you installed with nvm, pyenv, rustup, uv, Bun, conda and others. They can be installed again; taking them saves time.', 45, False, True,
+     ['.nvm', '.local/share/fnm', '.volta', '.pyenv', '.local/share/uv', '.local/share/pipx', '.rustup', '.cargo/bin', '.asdf', '.local/share/mise', '.sdkman', '.deno', '.bun', '.rbenv', '.jdks', '.local/share/pnpm', 'go/bin', 'miniconda3', 'anaconda3', 'miniforge3', '.conda']),
     ('ollama', 'rebuildable', 'Ollama-Modelle', 'Ollama models', 'Heruntergeladene KI-Modelle; lassen sich neu laden.', 'Downloaded AI models; can be downloaded again.', 10, False, False, ['.ollama']),
     ('lmstudio', 'rebuildable', 'LM-Studio-Modelle', 'LM Studio models', 'Heruntergeladene KI-Modelle; lassen sich neu laden.', 'Downloaded AI models; can be downloaded again.', 10, False, False, ['.lmstudio', '.cache/lm-studio']),
     # Virtual machines
@@ -90,15 +99,20 @@ CATALOG = (
     # Games
     ('steam-saves', 'games', 'Steam: Spielstände und Einstellungen', 'Steam: saves and settings', 'Anmeldung, Cloud-unabhängige Spielstände und Steam-Einstellungen (ohne die Spiele selbst).', 'Login, saves not in the cloud and Steam settings (without the games themselves).', 70, True, True,
      ['.local/share/Steam/userdata', '.local/share/Steam/config', '.steam/registry.vdf']),
-    ('steam-games', 'games', 'Steam: installierte Spiele', 'Steam: installed games', 'Die Spiele selbst. Steam lädt sie bei Bedarf neu; nur mitnehmen, wenn die Leitung langsam ist.', 'The games themselves. Steam can download them again; take them only if your connection is slow.', 20, False, False, ['.local/share/Steam/steamapps']),
+    ('steam-games', 'games', 'Steam: installierte Spiele', 'Steam: installed games', 'Die Spiele selbst, mit Mods und Einstellungen im Spielordner. Spart das erneute Herunterladen; Steam kann sie aber auch neu laden.', 'The games themselves, with mods and settings in the game folder. Saves downloading them again; Steam can also download them anew.', 20, False, False,
+     ['.local/share/Steam/steamapps', '.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps']),
+    ('steam-flatpak', 'games', 'Steam (Flatpak): Spielstände und Einstellungen', 'Steam (Flatpak): saves and settings', 'Anmeldung, Spielstände und Einstellungen der Flatpak-Version von Steam.', 'Login, saves and settings of the Flatpak version of Steam.', 68, True, True,
+     ['.var/app/com.valvesoftware.Steam/.local/share/Steam/userdata', '.var/app/com.valvesoftware.Steam/.local/share/Steam/config']),
+    ('heroic-games', 'games', 'Heroic: installierte Spiele', 'Heroic: installed games', 'Spiele aus Epic, GOG und Amazon, die Heroic installiert hat. Lassen sich neu laden.', 'Games from Epic, GOG and Amazon installed by Heroic. Can be downloaded again.', 20, False, False, ['Games/Heroic']),
+    ('bottles', 'games', 'Bottles', 'Bottles', 'Windows-Programme und Spiele in Bottles, mit ihren Daten.', 'Windows programs and games in Bottles, with their data.', 60, False, True, ['.local/share/bottles', '.var/app/com.usebottles.bottles/data/bottles']),
     ('lutris', 'games', 'Lutris', 'Lutris', 'Bibliothek und Einstellungen.', 'Library and settings.', 50, False, True, ['.config/lutris', '.local/share/lutris']),
-    ('heroic', 'games', 'Heroic Games Launcher', 'Heroic Games Launcher', 'Anmeldung und Einstellungen (Epic, GOG).', 'Login and settings (Epic, GOG).', 50, True, True, ['.config/heroic']),
+    ('heroic', 'games', 'Heroic Games Launcher', 'Heroic Games Launcher', 'Anmeldung und Einstellungen (Epic, GOG).', 'Login and settings (Epic, GOG).', 50, True, True, ['.config/heroic', '.var/app/com.heroicgameslauncher.hgl/config/heroic']),
     ('wine', 'games', 'Wine-Präfixe', 'Wine prefixes', 'Windows-Programme und ihre Daten unter Wine.', 'Windows programs and their data under Wine.', 60, False, True, ['.wine', 'Games', '.local/share/wineprefixes']),
     ('minecraft', 'games', 'Minecraft', 'Minecraft', 'Welten und Einstellungen.', 'Worlds and settings.', 65, False, True, ['.minecraft', '.local/share/PrismLauncher', '.local/share/multimc']),
     # Rebuildable
     ('cache', 'rebuildable', 'Zwischenspeicher (.cache)', 'Caches (.cache)', 'Wird von den Programmen neu aufgebaut.', 'Rebuilt by the programs.', 5, False, False, ['.cache']),
     ('trash', 'rebuildable', 'Papierkorb', 'Trash', 'Gelöschte Dateien des alten Systems.', 'Deleted files of the old system.', 3, False, False, ['.local/share/Trash']),
-    ('pkg-caches', 'rebuildable', 'Paket-Caches (npm, cargo, pip, go)', 'Package caches (npm, cargo, pip, go)', 'Heruntergeladene Pakete der Entwicklerwerkzeuge.', 'Downloaded packages of developer tools.', 5, False, False, ['.npm', '.cargo/registry', '.cargo/git', '.rustup', '.gradle/caches', '.m2/repository', 'go/pkg']),
+    ('pkg-caches', 'rebuildable', 'Paket-Caches (npm, cargo, pip, go)', 'Package caches (npm, cargo, pip, go)', 'Heruntergeladene Pakete der Entwicklerwerkzeuge.', 'Downloaded packages of developer tools.', 5, False, False, ['.npm', '.cargo/registry', '.cargo/git', '.gradle/caches', '.m2/repository', 'go/pkg']),
 )
 
 # Where programs keep user-visible data that is not in the catalogue: the "everything else" findings.
@@ -192,7 +206,13 @@ def find_projects(home, claimed):
                 ignored_by_git = subprocess.run(['git', '-C', project, 'check-ignore', '-q', '--', entry.name], capture_output=True, timeout=10).returncode == 0
             except (OSError, subprocess.SubprocessError):
                 continue
-            if ignored_by_git and measure(entry.path)[0] >= IGNORED_BIG:
+            if not ignored_by_git:
+                continue
+            if os.path.isdir(os.path.join(entry.path, '.git')):
+                # A repository of its own inside a project (sub-repo): a project, never "ignored build output".
+                projects.append(entry.path)
+                collect(entry.path)
+            elif measure(entry.path)[0] >= IGNORED_BIG:
                 ignored.append(entry.path)
 
     def collect(project):
@@ -365,7 +385,254 @@ def scan_system(root, progress=None):
         importance = 70 if item['id'] == 'docker' else 65
         result.append(finding('sys:' + item['id'], group, (item['label'], item['label']), ('Liegt außerhalb des Homes: ' + item['path'] + '.', 'Lives outside the home folder: ' + item['path'] + '.'),
                               [item['path']], item['bytes'], 0, importance, False, item['selected'], item.get('warnings', []), note='absolute'))
+    # Wi-Fi passwords and system network/VPN connections: restored to the same place on the new system.
+    connections = root / 'etc/NetworkManager/system-connections'
+    if connections.is_dir():
+        total, files, flags = measure(connections)
+        result.append(finding('sys:wlan', 'accounts', ('WLAN-Passwörter und Netzwerke', 'Wi-Fi passwords and networks'),
+                              ('Gespeicherte WLANs, Kabel- und VPN-Verbindungen des Systems; das neue System verbindet sich wie gewohnt.', 'Saved Wi-Fi, wired and VPN connections of the system; the new system connects as before.'),
+                              ['/etc/NetworkManager/system-connections'], total, files, 88, True, True, ['needs_admin'] if 'unreadable' in flags else [], note='absolute'))
+    # /etc for reference: never written over the new system's /etc, but kept in the home to look things up.
+    if (root / 'etc').is_dir():
+        result.append(dict(finding('sys:etc-reference', 'settings', ('Systemeinstellungen zum Nachschlagen (/etc)', 'System settings for reference (/etc)'),
+                                   ('Kopie von /etc des alten Systems, ohne Passwortdateien und Server-Schlüssel. Wird nicht eingespielt, sondern in ~/Umzug-<Name>/etc-alt abgelegt (Drucker, Mounts, Dienste nachsehen).',
+                                    'Copy of the old system\'s /etc, without password files and host keys. Not applied, but kept in ~/Umzug-<name>/etc-alt (look up printers, mounts, services).'),
+                                   ['/etc'], measure(root / 'etc')[0], 0, 40, False, True, [], note='absolute'),
+                           restore='archive', exclude=ETC_REFERENCE_EXCLUDE))
     return result
+
+
+# --- What is inside a finding, by name -------------------------------------------------------------------------------
+# The user should recognise their things before anything is copied: VM names, browser and mail profiles with their
+# accounts, keys, projects and games. Only reads; every reader is best effort and never fails the scan.
+CONTENT_LIMIT = 40
+
+
+def _ini_profiles(folder):
+    """Profiles of a Firefox-family profiles.ini: (name, path, default)."""
+    result, current = [], {}
+    try:
+        lines = (folder / 'profiles.ini').read_text(errors='replace').splitlines()
+    except OSError:
+        return result
+    for line in lines + ['[end]']:
+        line = line.strip()
+        if line.startswith('['):
+            if current.get('path'):
+                result.append(current)
+            current = {} if line.lower().startswith('[profile') else {'skip': True}
+        elif '=' in line and not current.get('skip'):
+            key, value = line.split('=', 1)
+            current[key.strip().lower()] = value.strip()
+    profiles = []
+    for p in result:
+        path = folder / p['path'] if p.get('isrelative', '1') == '1' else Path(p['path'])
+        profiles.append((p.get('name') or path.name, path, p.get('default') == '1'))
+    return profiles
+
+
+def _mail_accounts(profile):
+    """E-mail addresses configured in a Thunderbird profile (prefs.js)."""
+    try:
+        text = (profile / 'prefs.js').read_text(errors='replace')
+    except OSError:
+        return []
+    found = re.findall(r'user_pref\("mail\.identity\.[^".]+\.useremail",\s*"([^"]+)"\)', text)
+    return sorted(set(found), key=found.index)
+
+
+def _vmx_name(path):
+    try:
+        for line in path.read_text(errors='replace').splitlines():
+            if line.lower().startswith('displayname'):
+                return line.split('=', 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return path.stem
+
+
+def _entry(name, detail='', size=None, kind=''):
+    item = {'name': name, 'detail': detail, 'kind': kind}
+    if size is not None:
+        item['bytes'] = size
+    return item
+
+
+def contents(base, root, item):
+    """Named entries of a finding. `base` is the old home, `root` the old system."""
+    ident, out = item['id'], []
+    def folders(path, kind='', with_size=True):
+        try:
+            children = sorted((c for c in os.scandir(path) if c.is_dir(follow_symlinks=False) and not c.name.startswith('.')), key=lambda c: c.name.lower())
+        except OSError:
+            return []
+        return [_entry(c.name, '', measure(c.path)[0] if with_size else None, kind) for c in children]
+    if ident in ('firefox', 'librewolf', 'floorp', 'zen', 'thunderbird'):
+        seen = set()
+        for rel in item['paths']:
+            for name, path, default in _ini_profiles(base / rel):
+                if not path.is_dir() or path.resolve() in seen:
+                    continue
+                seen.add(path.resolve())
+                extra = []
+                if ident == 'thunderbird':
+                    extra = _mail_accounts(path)
+                detail = ', '.join(extra) if extra else ('Standardprofil' if default else '')
+                out.append(_entry(name, detail, measure(path)[0], 'profile'))
+    elif ident in ('chrome', 'chromium', 'brave', 'vivaldi', 'edge', 'opera'):
+        for rel in item['paths']:
+            for state in [base / rel / 'Local State'] + list((base / rel).glob('*/Local State')):
+                try:
+                    cache = json.loads(state.read_text(errors='replace')).get('profile', {}).get('info_cache', {})
+                except (OSError, ValueError):
+                    continue
+                for key, info in cache.items():
+                    out.append(_entry(info.get('name') or key, info.get('user_name') or '', None, 'profile'))
+    elif ident == 'ftp':
+        for rel in item['paths']:
+            for name in ('sitemanager.xml', 'recentservers.xml', 'bookmarks'):
+                try:
+                    text = (base / rel / name).read_text(errors='replace')
+                except OSError:
+                    continue
+                if name.endswith('.xml'):
+                    for server in re.findall(r'<Server>(.*?)</Server>', text, re.S):
+                        host = re.search(r'<Host>([^<]+)</Host>', server)
+                        label = re.search(r'<Name>([^<]+)</Name>', server)
+                        if host:
+                            out.append(_entry(label.group(1) if label else host.group(1), host.group(1) + (' · zuletzt' if name.startswith('recent') else ''), None, 'server'))
+                else:
+                    out += [_entry(line.split()[0], ' '.join(line.split()[1:2]), None, 'server') for line in text.splitlines() if line.strip()]
+    elif ident == 'remote-desktop':
+        for rel in item['paths']:
+            for conf in sorted((base / rel).rglob('*.remmina')):
+                try:
+                    text = conf.read_text(errors='replace')
+                except OSError:
+                    continue
+                label = re.search(r'^name=(.*)$', text, re.M)
+                server = re.search(r'^server=(.*)$', text, re.M)
+                proto = re.search(r'^protocol=(.*)$', text, re.M)
+                out.append(_entry(label.group(1) if label else conf.stem, ' · '.join(x.group(1) for x in (proto, server) if x), None, 'server'))
+    elif ident == 'runtimes':
+        managers = (('.nvm/versions/node', 'Node.js'), ('.local/share/fnm/node-versions', 'Node.js'), ('.volta/tools/image/node', 'Node.js'),
+                    ('.pyenv/versions', 'Python'), ('.local/share/uv/python', 'Python'), ('.local/share/uv/tools', 'uv-Werkzeug'),
+                    ('.local/share/pipx/venvs', 'pipx'), ('.rustup/toolchains', 'Rust'), ('.local/share/mise/installs', 'mise'),
+                    ('.sdkman/candidates', 'SDKMAN'), ('.rbenv/versions', 'Ruby'), ('.jdks', 'Java'), ('miniconda3/envs', 'conda'),
+                    ('anaconda3/envs', 'conda'), ('miniforge3/envs', 'conda'), ('.conda/envs', 'conda'))
+        for rel, label in managers:
+            for entry in folders(base / rel, 'runtime'):
+                entry['detail'] = label
+                out.append(entry)
+        for rel, label in (('.cargo/bin', 'cargo install'), ('.bun/bin', 'Bun'), ('.deno/bin', 'Deno'), ('go/bin', 'go install')):
+            try:
+                names = sorted(n for n in os.listdir(base / rel) if not n.startswith('.'))
+            except OSError:
+                continue
+            if names:
+                out.append(_entry(label, ', '.join(names[:8]) + (' …' if len(names) > 8 else ''), measure(base / rel)[0], 'runtime'))
+    elif ident == 'bottles':
+        for rel in item['paths']:
+            out += folders(base / rel / 'bottles', 'game')
+    elif ident == 'sys:wlan':
+        try:
+            listing = subprocess.run(['nmcli', '-t', '-f', 'NAME,TYPE', 'connection', 'show'], capture_output=True, text=True, timeout=10).stdout if str(root) == '/' else ''
+        except (OSError, subprocess.SubprocessError):
+            listing = ''
+        labels = {'802-11-wireless': 'WLAN', '802-3-ethernet': 'Kabel', 'vpn': 'VPN', 'wireguard': 'WireGuard', 'gsm': 'Mobilfunk'}
+        for line in listing.splitlines():
+            name, _sep, kind = line.rpartition(':')
+            if kind in labels:
+                out.append(_entry(name.replace('\\:', ':'), labels[kind], None, 'network'))
+    elif ident == 'ssh':
+        for pub in sorted((base / '.ssh').glob('*.pub')):
+            try:
+                parts = pub.read_text(errors='replace').split()
+            except OSError:
+                continue
+            out.append(_entry(pub.stem, parts[0] if parts else '', None, 'key'))
+    elif ident == 'gnupg':
+        try:
+            listing = subprocess.run(['gpg', '--homedir', str(base / '.gnupg'), '--list-secret-keys', '--with-colons'], capture_output=True, text=True, timeout=10).stdout
+            seen = set()
+            for line in listing.splitlines():
+                if line.startswith('uid:'):
+                    uid = line.split(':')[9]
+                    if uid not in seen:
+                        seen.add(uid); out.append(_entry(uid, '', None, 'key'))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    elif ident == 'vmware':
+        for rel in item['paths']:
+            for vmx in sorted((base / rel).rglob('*.vmx')):
+                out.append(_entry(_vmx_name(vmx), str(vmx.parent.relative_to(base)), measure(vmx.parent)[0], 'vm'))
+    elif ident in ('sys:libvirt', 'sys:libvirt-config'):
+        if ident == 'sys:libvirt-config':
+            for xml in sorted((root / 'etc/libvirt/qemu').glob('*.xml')):
+                out.append(_entry(xml.stem, 'libvirt', None, 'vm'))
+        else:
+            for disk in sorted((root / 'var/lib/libvirt/images').glob('*')):
+                try:
+                    out.append(_entry(disk.name, '', disk_size(disk.stat()), 'disk'))
+                except OSError:
+                    continue
+    elif ident == 'steam-games':
+        for rel in item['paths']:
+            for acf in sorted((base / rel).glob('appmanifest_*.acf')):
+                try:
+                    text = acf.read_text(errors='replace')
+                except OSError:
+                    continue
+                name = re.search(r'"name"\s+"([^"]+)"', text)
+                folder = re.search(r'"installdir"\s+"([^"]+)"', text)
+                size = measure(base / rel / 'common' / folder.group(1))[0] if folder else None
+                out.append(_entry(name.group(1) if name else acf.stem, '', size, 'game'))
+    elif ident in ('wine', 'lutris', 'heroic-games') or ident.startswith('dir:'):
+        for rel in item['paths']:
+            out += folders(base / rel, 'folder')
+    elif ident == 'ignored-big':
+        for rel in item['paths']:
+            out.append(_entry(rel, '', measure(base / rel)[0], 'folder'))
+    elif ident == 'sweep:.var/app':
+        out = [_entry(Path(p).name, p, None, 'app') for p in item['paths']]
+    elif ident in ('sweep:.config', 'sweep:.local/share', 'dotfiles'):
+        out = [_entry(Path(p).name, '', None, 'settings') for p in item['paths']]
+    out.sort(key=lambda e: -(e.get('bytes') or 0))
+    return out
+
+
+def add_contents(manifest, progress=None):
+    root = Path(manifest['source_root'])
+    base = (root / manifest['user']['home'].lstrip('/')).resolve()
+    for item in manifest['findings']:
+        if progress:
+            progress('contents:' + item['id'])
+        try:
+            entries = contents(base, root, item)
+        except Exception:  # best effort: a strange folder must never stop the scan
+            entries = []
+        if entries:
+            item['contents'] = entries[:CONTENT_LIMIT]
+            item['contents_total'] = len(entries)
+    return manifest
+
+
+# Never copied with the /etc reference: password hashes, host identity and keys that belong to the old machine only.
+ETC_REFERENCE_EXCLUDE = ['etc/shadow', 'etc/shadow-', 'etc/gshadow', 'etc/gshadow-', 'etc/ssh/ssh_host_*', 'etc/machine-id',
+                         'etc/pacman.d/gnupg', 'etc/NetworkManager/system-connections', 'etc/credstore*', 'etc/sudoers.d', 'etc/sudoers']
+
+
+def archive_target(home, user):
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', user) or user in ('.', '..'):
+        raise ValueError('Invalid source user')
+    return Path(home) / ('Umzug-' + user) / 'etc-alt'
+
+
+def chown_tree(path, uid, gid):
+    for base, dirs, files in os.walk(path):
+        for name in dirs + files:
+            os.lchown(os.path.join(base, name), uid, gid)
+    os.lchown(path, uid, gid)
 
 
 def users_of(root):
@@ -391,8 +658,9 @@ def scan(root='/', user=None, progress=None):
     findings = scan_home(root, chosen['home'], chosen['name'], progress) + scan_system(root, progress)
     order = {key: i for i, (key, _de, _en) in enumerate(GROUPS)}
     findings.sort(key=lambda f: (order.get(f['group'], 99), -f['importance'], -f['bytes']))
-    return {'schema': SCHEMA, 'kind': 'finder', 'source_root': str(root.resolve()), 'user': chosen, 'created': int(time.time()),
-            'groups': [{'id': key, 'title': {'de': de, 'en': en}} for key, de, en in GROUPS], 'findings': findings}
+    manifest = {'schema': SCHEMA, 'kind': 'finder', 'source_root': str(root.resolve()), 'user': chosen, 'created': int(time.time()),
+                'groups': [{'id': key, 'title': {'de': de, 'en': en}} for key, de, en in GROUPS], 'findings': findings}
+    return add_contents(manifest, progress)
 
 
 def selected_bytes(manifest):
@@ -470,7 +738,12 @@ def copy(manifest, target_home, target_root='/', progress=None):
         for rel in item['paths']:
             if rel.startswith('/') != absolute or '..' in Path(rel).parts:
                 raise ValueError('Unsafe path in finding ' + item['id'])
-        if absolute:
+        if absolute and item.get('restore') == 'archive':
+            destination = archive_target(target_home, user['name'])
+            destination.mkdir(parents=True, exist_ok=True)
+            calls = [(['rsync', '-rlptS', '--no-specials', '--no-devices'] + ['--exclude=/' + e for e in item.get('exclude', [])] +
+                      ['--', str(root) + '/etc', str(destination) + '/'], None)]
+        elif absolute:
             calls = []
             for rel in item['paths']:
                 source, destination = root / rel.lstrip('/'), target_root / rel.lstrip('/')
@@ -489,8 +762,11 @@ def copy(manifest, target_home, target_root='/', progress=None):
             calls = [(args, source_home)]
         for args, cwd in calls:
             result = subprocess.run(args, cwd=cwd, capture_output=True)
-            if result.returncode not in (0, 24):
+            if result.returncode not in (0, 23, 24):
                 problems.append({'id': item['id'], 'path': ','.join(item['paths'])[:200], 'error': result.stderr.decode(errors='replace')[-300:]})
+        if absolute and item.get('restore') == 'archive':
+            owner = target_home.stat()
+            chown_tree(archive_target(target_home, user['name']).parent, owner.st_uid, owner.st_gid)
         done.append(item['id'])
     return {'copied': done, 'problems': problems}
 
@@ -544,7 +820,7 @@ def export_package(manifest, destination, progress=None):
             names.append(rel.lstrip('/'))
         archive = data / (item['id'].replace(':', '_').replace('/', '_') + '.tar')
         # Anchored and literal: an unselected folder is left out only at exactly that path.
-        excludes = [] if absolute else ['--anchored', '--no-wildcards'] + ['--exclude=' + p for p in unselected]
+        excludes = (['--anchored', '--wildcards'] + ['--exclude=' + p for p in item.get('exclude', [])]) if absolute else ['--anchored', '--no-wildcards'] + ['--exclude=' + p for p in unselected]
         base_dir = root if absolute else source_home
         command = tar_base(['--create', '--format=posix', '--sparse', '--file', str(archive), '-C', str(base_dir), *excludes, '--', *names])
         result = subprocess.run(command, capture_output=True)
@@ -556,7 +832,8 @@ def export_package(manifest, destination, progress=None):
         sums.append('%s  data/%s' % (digest, archive.name))
         entries.append({'id': item['id'], 'group': item['group'], 'title': item['title'], 'archive': 'data/' + archive.name,
                         'kind': 'absolute' if absolute else 'home', 'paths': item['paths'], 'bytes': item['bytes'],
-                        'archive_bytes': archive.stat().st_size, 'sha256': digest, 'secrets': bool(item.get('secrets'))})
+                        'archive_bytes': archive.stat().st_size, 'sha256': digest, 'secrets': bool(item.get('secrets')),
+                        'restore': item.get('restore') or 'place'})
     (package / 'SHA256SUMS').write_text('\n'.join(sums) + '\n')
     index = {'schema': PACKAGE_SCHEMA, 'kind': 'package', 'complete': not problems, 'created': int(time.time()),
              'source': {'user': user, 'root': str(root)}, 'groups': manifest['groups'], 'findings': entries, 'problems': problems}
@@ -617,7 +894,11 @@ def import_package(package, target_home, target_root='/', uid=None, gid=None, on
     for item in chosen:
         if progress:
             progress({'event': 'finding', 'id': item['id'], 'bytes': item['bytes']})
-        target = Path(target_root) if item['kind'] == 'absolute' else Path(target_home)
+        archive_only = item.get('restore') == 'archive'
+        if archive_only:
+            target = archive_target(target_home, old['name'])
+        else:
+            target = Path(target_root) if item['kind'] == 'absolute' else Path(target_home)
         target.mkdir(parents=True, exist_ok=True)
         if item['kind'] == 'home':
             for rel in item['paths']:
@@ -628,7 +909,11 @@ def import_package(package, target_home, target_root='/', uid=None, gid=None, on
         if result.returncode:
             problems.append({'id': item['id'], 'error': result.stderr.decode(errors='replace')[-300:]})
             continue
-        if item['kind'] == 'home' and uid is not None:
+        if archive_only:
+            # Kept for reference only, owned by the new user, never applied to the new system.
+            if uid is not None:
+                chown_tree(target.parent, uid, gid)
+        elif item['kind'] == 'home' and uid is not None:
             own_parents(target, item['paths'], uid, gid)
             for rel in item['paths']:
                 remap_owner(target / rel, old['uid'], old['gid'], uid, gid)

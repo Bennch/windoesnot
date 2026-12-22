@@ -62,6 +62,9 @@ PALETTES = {
                   current='#ffe3d3', trough='#dcdcdc'),
 }
 
+CONTENT_ICONS = {'vm': 'computer-symbolic', 'disk': 'drive-harddisk-symbolic', 'profile': 'avatar-default-symbolic', 'key': 'dialog-password-symbolic',
+                 'game': 'input-gaming-symbolic', 'app': 'application-x-executable-symbolic', 'settings': 'emblem-system-symbolic', 'folder': 'folder-symbolic', 'server': 'network-server-symbolic', 'runtime': 'utilities-terminal-symbolic', 'network': 'network-wireless-symbolic'}
+
 CSS_TEMPLATE = """
 window, window.background { background: %(bg)s; color: %(text)s; }
 .card, .folder, .card label, .folder label, checkbutton { color: %(text)s; }
@@ -74,6 +77,9 @@ label.wdn-heading { font-weight: 700; }
 .error { background: %(err_bg)s; border: 1px solid #fe6f2d; border-radius: 8px; padding: 10px; color: %(err_text)s; }
 .accent { color: #fe6f2d; }
 .dim { color: %(dim)s; }
+.contents { margin-top: 4px; }
+.content-row { padding: 3px 0; }
+.small { font-size: 9pt; }
 .pill { background: %(warn_bg)s; border: 1px solid %(warn_line)s; border-radius: 99px; padding: 0 8px; font-size: 9pt; color: %(warn_text)s; }
 .pill.soft { background: %(bg)s; border-color: %(line)s; color: %(dim)s; }
 checkbutton check { background: %(check)s; border: 1px solid %(checkline)s; color: %(checkmark)s; }
@@ -457,6 +463,43 @@ class Window(Adw.ApplicationWindow):
         detail = Gtk.Label(label=pick(item['detail']), xalign=0, wrap=True, margin_start=28)
         detail.add_css_class('dim')
         row.append(detail)
+        # What is inside, by name: VMs, profiles with their accounts, keys, projects, games.
+        entries = item.get('contents') or []
+        if entries:
+            def content_row(entry):
+                line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                line.add_css_class('content-row')
+                icon = Gtk.Image.new_from_icon_name(CONTENT_ICONS.get(entry.get('kind'), 'folder-symbolic'))
+                icon.add_css_class('dim')
+                line.append(icon)
+                text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+                title = Gtk.Label(label=entry['name'], xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
+                text.append(title)
+                if entry.get('detail'):
+                    sub = Gtk.Label(label=entry['detail'], xalign=0, ellipsize=Pango.EllipsizeMode.END)
+                    sub.add_css_class('dim'); sub.add_css_class('small')
+                    text.append(sub)
+                line.append(text)
+                if entry.get('bytes'):
+                    amount = Gtk.Label(label=size(entry['bytes'])); amount.add_css_class('dim')
+                    line.append(amount)
+                return line
+            listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_start=28)
+            listing.add_css_class('contents')
+            for entry in entries[:6]:
+                listing.append(content_row(entry))
+            total = item.get('contents_total', len(entries))
+            if len(entries) > 6:
+                rest = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                for entry in entries[6:]:
+                    rest.append(content_row(entry))
+                if total > len(entries):
+                    more = Gtk.Label(label=tr(f'… und {total - len(entries)} weitere', f'… and {total - len(entries)} more'), xalign=0)
+                    more.add_css_class('dim'); rest.append(more)
+                expander_more = Gtk.Expander(label=tr(f'Alle {total} zeigen', f'Show all {total}'))
+                expander_more.set_child(rest)
+                listing.append(expander_more)
+            row.append(listing)
         # Look inside: every path can be opened in the file manager.
         expander = Gtk.Expander(label=tr(f'Orte ansehen ({len(item["paths"])})', f'Show locations ({len(item["paths"])})'), margin_start=28)
         paths = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)

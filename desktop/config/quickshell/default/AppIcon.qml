@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "IconCache.js" as IconCache
 
 // Icon component with intelligent fallback handling
 Image {
@@ -41,13 +42,22 @@ Image {
     // First candidate the icon theme really has; the "icon" provider would
     // otherwise answer with a magenta placeholder instead of an error.
     function resolveIcon(name) {
+        var settled = IconCache.settled();
+        if (settled && IconCache.paths.hasOwnProperty(name))
+            return IconCache.paths[name];
         var candidates = generateCandidates(name).concat(iconAliases[name] || []);
+        var result = "";
         for (var i = 0; i < candidates.length; i++) {
             var found = Quickshell.iconPath(candidates[i], true);
-            if (found !== "")
-                return found;
+            if (found !== "") {
+                result = found;
+                break;
+            }
         }
-        return "";
+        // Remembered only once the theme has settled, so an early miss is not kept.
+        if (settled)
+            IconCache.paths[name] = result;
+        return result;
     }
 
     // Generate fallback candidates for an icon name
@@ -72,10 +82,14 @@ Image {
 
     // Right after the first login the icon theme / desktop entries can still be
     // settling: an icon looked up too early stayed a magenta placeholder until the
-    // shell restarted (Firefox, VM 19.12.2026). Look every icon up once more.
-    property int lookupPass: 0
+    // shell restarted (Firefox, VM 19.12.2026). Icons created in the first seconds
+    // after the shell started are looked up once more when that time is over.
+    // Icons created later (every start menu open, scrolling) load straight from the
+    // cache: re-looking them up each time made the menu flicker and crashed the
+    // image loader while scrolling (host, 22.12.2026).
+    property int lookupPass: IconCache.settled() ? 2 : 0
     // Pass 1 empties the source for one tick so the image really loads again.
-    Timer { interval: 12000; running: root.lookupPass === 0; repeat: false
+    Timer { interval: IconCache.remaining(); running: root.lookupPass === 0; repeat: false
             onTriggered: { root.lookupPass = 1; Qt.callLater(function() { root.lookupPass = 2 }) } }
 
     source: {
