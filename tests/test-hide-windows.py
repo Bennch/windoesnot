@@ -48,7 +48,10 @@ path.write_text(json.dumps(data))
            'TEST_FAIL_ONCE': str(fail_once), 'TEST_FAIL_ALWAYS': str(fail_always)}
 
     def run(check=True):
-        return subprocess.run(['bash', str(script)], env=env, check=check, capture_output=True, text=True)
+        result = subprocess.run(['bash', str(script)], env=env, check=False, capture_output=True, text=True)
+        if check and result.returncode:
+            raise AssertionError(f'hide_windows.sh exit {result.returncode}\nstdout: {result.stdout[-2000:]}\nstderr: {result.stderr[-2000:]}')
+        return result
 
     def where():
         return {c['address']: c['workspace'].get('name') for c in json.loads(clients.read_text())}
