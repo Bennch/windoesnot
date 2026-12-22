@@ -387,8 +387,10 @@ def package_entries(found=None):
             found = finder_module().discover_packages()
         except (OSError, ValueError, subprocess.SubprocessError, json.JSONDecodeError):
             return []
-    return [{'device': 'package:' + hit['path'], 'filesystem': 'package', 'size': hit['bytes'], 'label': 'Umzugspaket %s · %s' % (hit['user'], hit['label'] or hit['device'])}
-            for hit in found if hit['complete']]
+    # Incomplete packages are offered too (only the failed findings are missing), marked in the label.
+    return [{'device': 'package:' + hit['path'], 'filesystem': 'package', 'size': hit['bytes'],
+             'label': 'Umzugspaket %s · %s%s' % (hit['user'], hit['label'] or hit['device'], '' if hit['complete'] else ' (unvollständig)')}
+            for hit in found]
 
 
 def scan_device(device, secret=None):
@@ -691,7 +693,39 @@ def copy_package(manifest, home, target_root, progress=None):
             progress({'event': 'file', 'path': event['id'], 'copied_bytes': done['bytes'], 'total_bytes': max(total, 1)})
     result = finder.import_package(package, home, target_root, owner.st_uid, owner.st_gid, only=set(chosen), progress=relay)
     errors = [{'path': item['id'], 'error': item['error']} for item in result['problems']]
+    if 'sys:programs' in chosen and manifest.get('packages'):
+        try:
+            write_package_list(manifest['packages'], home, target_root, finder.read_package(package)['source']['user']['name'])
+        except (OSError, ValueError) as error:
+            errors.append({'path': 'sys:programs', 'error': str(error)})
     return {'errors': errors, 'home': {'files': len(result['copied'])}, 'files': len(result['copied'])}
+
+
+def write_package_list(packages, home, target_root, source):
+    """The program list of a transfer package, in the same packages.json the direct Linux move writes (windoesnot-mirror-packages)."""
+    target = Path(target_root)
+    if not target.is_absolute() or target.resolve() != target:
+        raise ValueError('Unsafe target root')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', source) or source in ('.', '..'):
+        raise ValueError('Invalid source user')
+    data = {'home': '/' + str(Path(home).relative_to(target)), 'source': source}
+    for group in ('arch_explicit', 'arch_foreign', 'deb_manual', 'flatpak'):
+        value = packages.get(group)
+        if value is None and group == 'arch_foreign':
+            data[group] = None; continue
+        if not isinstance(value, list) or any(not isinstance(n, str) or not (re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', n) and '.' in n
+                                                                           if group == 'flatpak' else valid_package(n)) for n in value):
+            raise ValueError('Invalid package names in ' + group)
+        data[group] = value
+    state = safe_path(target, 'var/lib/windoesnot/mirror/' + datetime.now().strftime('%Y-%m-%d'))
+    state.mkdir(parents=True, exist_ok=True)
+    if state.resolve() != state or state.is_symlink():
+        raise ValueError('Unsafe destination')
+    path = safe_path(state, 'packages.json')
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        json.dump(data, stream, ensure_ascii=False)
+    return str(path)
 
 
 def copy_manifest(manifest, home, target_root='/', secret=None, progress=None):

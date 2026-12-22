@@ -36,11 +36,16 @@ once, always = Path(os.environ['TEST_FAIL_ONCE']), Path(os.environ['TEST_FAIL_AL
 if always.exists() and address in always.read_text().split(): sys.exit(0)           # accepted but nothing happens
 if once.exists() and address in once.read_text().split():
     once.write_text(' '.join(a for a in once.read_text().split() if a != address)); sys.exit(0)   # lost once
-path = Path(os.environ['TEST_CLIENTS']); data = json.loads(path.read_text())
-for c in data:
-    if c['address'] == address:
-        c['workspace'] = ({'id': -99, 'name': target} if target.startswith('special:') else {'id': int(target), 'name': target})
-path.write_text(json.dumps(data))
+import fcntl
+path = Path(os.environ['TEST_CLIENTS'])
+# The script sends moves in parallel; Hyprland applies each atomically, so the fake must not lose updates to a read-modify-write race.
+with open(str(path) + '.lock', 'w') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    data = json.loads(path.read_text())
+    for c in data:
+        if c['address'] == address:
+            c['workspace'] = ({'id': -99, 'name': target} if target.startswith('special:') else {'id': int(target), 'name': target})
+    tmp = Path(str(path) + '.tmp'); tmp.write_text(json.dumps(data)); os.replace(tmp, path)
 ''')
     dispatcher.chmod(0o755)
     env = {**os.environ, 'HIDE_WINDOWS_DEBOUNCE_MS': '0', 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'], 'XDG_RUNTIME_DIR': str(work),

@@ -60,7 +60,15 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (new_home / 'Documents/letter.txt').read_text() == 'dear'
     assert not (new_home / '.ssh').exists(), 'unticked finding stays out'
     assert events and events[-1]['event'] == 'file' and events[-1]['copied_bytes'] <= events[-1]['total_bytes']
-    # An incomplete package is not offered and cannot be restored.
-    (package / finder.PACKAGE_MARKER).unlink()
+    # A package with a failed finding is still offered, marked, and its remaining findings restore.
+    marker = package / finder.PACKAGE_MARKER
+    index = json.loads(marker.read_text()); index['complete'] = False; index['problems'] = [{'id': 'gone', 'error': 'x'}]
+    marker.write_text(json.dumps(index))
+    entry = mirror.package_entries([{**hit, 'label': 'stick', 'device': '/dev/sdb1'} for hit in finder.find_packages([stick])])
+    assert entry and entry[0]['label'].endswith('(unvollständig)'), entry
+    view = finder.package_manifest(str(package))
+    assert view['warnings'] == ['package_incomplete'] and view['missing'] == ['gone'], view
+    # Without the marker (an interrupted export) nothing is offered.
+    marker.unlink()
     assert finder.find_packages([stick]) == []
 print('PASS package installer')

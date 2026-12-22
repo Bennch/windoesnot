@@ -802,7 +802,9 @@ class Window(Adw.ApplicationWindow):
         except (OSError, ValueError):
             self.message(tr('In diesem Ordner liegt kein Umzugspaket.', 'There is no transfer package in this folder.'), 'error'); return
         if not index.get('complete'):
-            self.message(tr('Das Paket ist unvollständig.', 'The package is incomplete.'), 'error'); return
+            missing = ', '.join(str(p.get('id')) for p in index.get('problems', [])[:5])
+            self.message(tr('Das Paket ist unvollständig, diese Funde fehlen: ', 'The package is incomplete, these findings are missing: ') + missing
+                         + tr('. Der Rest wird geprüft und eingespielt.', '. The rest is verified and restored.'), 'warning')
         need = sum(f['bytes'] for f in index['findings'])
         self.manifest = {'findings': [{'id': f['id'], 'title': f['title'], 'bytes': f['bytes'], 'selected': True, 'note': 'absolute' if f['kind'] == 'absolute' else None, 'group': f['group']} for f in index['findings']]}
         for name in ('copy',):
@@ -863,7 +865,15 @@ class Window(Adw.ApplicationWindow):
         if result.get('package'):
             text += ' ' + tr('Umzugspaket: ', 'Transfer package: ') + result['package']
         if problems:
-            text += ' ' + tr(f'{len(problems)} Pfade mit Problemen: ', f'{len(problems)} paths with problems: ') + ', '.join(p['path'] for p in problems[:5])
+            text += ' ' + tr(f'{len(problems)} Funde mit Problemen: ', f'{len(problems)} findings with problems: ') + ', '.join(str(p.get('path') or p.get('id')) for p in problems[:5])
+        skipped = result.get('skipped', [])
+        if skipped:
+            total = sum(s['count'] for s in skipped)
+            names = [f for s in skipped for f in s['files']][:5]
+            text += '\n' + tr(f'{total} Dateien waren nicht lesbar und fehlen im Paket (der Rest ist vollständig): ',
+                               f'{total} files were not readable and are missing from the package (the rest is complete): ') + ', '.join(names)
+            if total > len(names):
+                text += ' …'
         self.copy_label.set_text(text)
 
 

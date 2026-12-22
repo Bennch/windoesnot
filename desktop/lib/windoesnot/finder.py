@@ -382,6 +382,26 @@ SYSTEM_TITLES = {
 }
 
 
+def program_inventory(mirror, root):
+    """What the old system has installed on purpose, in the installer's format (pacman explicit/foreign, Debian manual, Flatpak)."""
+    try:
+        explicit, foreign = mirror.arch_packages(root)
+        deb = mirror.deb_packages(root)
+    except (OSError, ValueError):
+        return None
+    flatpak = set()
+    for apps in [root / 'var/lib/flatpak/app'] + [home / '.local/share/flatpak/app' for home in (root / 'home').glob('*')]:
+        try:
+            if apps.is_dir() and not apps.is_symlink():
+                flatpak.update(p.name for p in apps.iterdir() if p.is_dir() and not p.is_symlink())
+        except OSError:
+            continue
+    if not (explicit or deb or flatpak):
+        return None
+    return {'arch_explicit': sorted(explicit), 'arch_foreign': sorted(foreign) if foreign is not None else None,
+            'deb_manual': sorted(deb), 'flatpak': sorted(flatpak)}
+
+
 def scan_system(root, progress=None):
     """Things outside the home folders: Docker, VMs, /opt ... (reuses the Linux-move catalogue when available)."""
     root = Path(root)
@@ -397,6 +417,20 @@ def scan_system(root, progress=None):
         title = SYSTEM_TITLES.get(item['id'], (item['label'], item['label']))
         result.append(finding('sys:' + item['id'], group, title, ('Liegt außerhalb des Homes: ' + item['path'] + '.', 'Lives outside the home folder: ' + item['path'] + '.'),
                               [item['path']], item['bytes'], 0, importance, False, item['selected'], item.get('warnings', []), note='absolute'))
+    inventory = program_inventory(mirror, root)
+    if inventory:
+        names = inventory['arch_explicit'] + inventory['deb_manual'] + inventory['flatpak']
+        foreign = set(inventory['arch_foreign'] or [])
+        item = finding('sys:programs', 'settings', ('Programmliste (wird neu installiert)', 'Program list (reinstalled)'),
+                       ('Explizit installierte Programme und Flatpak-Apps. Der Installer installiert sie nach dem ersten Start neu; '
+                        'Pakete aus dem AUR und Treiber werden nur aufgelistet.',
+                        'Explicitly installed programs and Flatpak apps. The installer reinstalls them after the first start; '
+                        'AUR packages and drivers are only listed.'),
+                       [], 0, 0, 66, False, True, [], note='inventory')
+        item['inventory'] = inventory
+        entries = [_entry(n, 'AUR' if n in foreign else ('Flatpak' if n in inventory['flatpak'] else ''), None, 'app') for n in names]
+        item['contents'] = entries[:CONTENT_LIMIT]; item['contents_total'] = len(entries)
+        result.append(item)
     # Wi-Fi passwords and system network/VPN connections: restored to the same place on the new system.
     connections = root / 'etc/NetworkManager/system-connections'
     if connections.is_dir():
@@ -749,6 +783,14 @@ def copy(manifest, target_home, target_root='/', progress=None):
     for item in selected:
         if progress:
             progress({'event': 'finding', 'id': item['id'], 'bytes': item['bytes']})
+        if item.get('note') == 'inventory':
+            # Copying straight to another system: no installer runs, so the list is kept for reference.
+            destination = archive_target(target_home, user['name'])
+            destination.mkdir(parents=True, exist_ok=True)
+            (destination / 'programme.json').write_text(json.dumps(item.get('inventory', {}), ensure_ascii=False, indent=1))
+            home_info = target_home.stat(); chown_tree(destination.parent, home_info.st_uid, home_info.st_gid)
+            done.append(item['id'])
+            continue
         absolute = item.get('note') == 'absolute'
         for rel in item['paths']:
             if rel.startswith('/') != absolute or '..' in Path(rel).parts:
@@ -805,6 +847,16 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def skipped_files(stderr):
+    """File names tar could not read ('tar: path: Cannot open: Permission denied' and the like), in order, without repeats."""
+    names = []
+    for line in stderr.splitlines():
+        m = re.match(r'tar: (.+?): (?:Warning: )?(?:Cannot (?:open|stat|read|readlink|savedir)|File removed before we read it)', line)
+        if m and m.group(1) not in names:
+            names.append(m.group(1))
+    return names
+
+
 def tar_base(args_extra):
     return ['tar', '--numeric-owner', '--xattrs', '--acls', *args_extra]
 
@@ -823,10 +875,14 @@ def export_package(manifest, destination, progress=None):
     st = os.statvfs(package)
     if need > st.f_bavail * st.f_frsize:
         raise OSError('Not enough free space: %d needed, %d free' % (need, st.f_bavail * st.f_frsize))
-    entries, problems, sums = [], [], []
+    entries, problems, sums, skipped = [], [], [], []
+    programs = None
     for item in selected:
         if progress:
             progress({'event': 'finding', 'id': item['id'], 'bytes': item['bytes']})
+        if item.get('note') == 'inventory':
+            programs = item.get('inventory')
+            continue
         absolute = item.get('note') == 'absolute'
         names = []
         for rel in item['paths']:
@@ -837,12 +893,18 @@ def export_package(manifest, destination, progress=None):
         # Anchored and literal: an unselected folder is left out only at exactly that path.
         excludes = (['--anchored', '--wildcards'] + ['--exclude=' + p for p in item.get('exclude', [])]) if absolute else ['--anchored', '--no-wildcards'] + ['--exclude=' + p for p in unselected]
         base_dir = root if absolute else source_home
-        command = tar_base(['--create', '--format=posix', '--sparse', '--file', str(archive), '-C', str(base_dir), *excludes, '--', *names])
-        result = subprocess.run(command, capture_output=True)
+        # --ignore-failed-read: one unreadable file (a socket, a root-owned lock) is skipped and listed, not the whole finding lost.
+        command = tar_base(['--create', '--format=posix', '--sparse', '--ignore-failed-read', '--file', str(archive),
+                            '-C', str(base_dir), *excludes, '--', *names])
+        result = subprocess.run(command, capture_output=True, env={**os.environ, 'LC_ALL': 'C'})
+        stderr = result.stderr.decode(errors='replace')
         # 1 = a file changed while it was read (normal on a live system), anything else is a real problem.
-        if result.returncode not in (0, 1):
-            problems.append({'id': item['id'], 'error': result.stderr.decode(errors='replace')[-300:]})
+        if result.returncode not in (0, 1) or not archive.is_file():
+            problems.append({'id': item['id'], 'error': stderr[-300:]})
             continue
+        unread = skipped_files(stderr)
+        if unread:
+            skipped.append({'id': item['id'], 'title': item['title'], 'files': unread[:200], 'count': len(unread)})
         digest = sha256_file(archive)
         sums.append('%s  data/%s' % (digest, archive.name))
         entries.append({'id': item['id'], 'group': item['group'], 'title': item['title'], 'archive': 'data/' + archive.name,
@@ -851,11 +913,12 @@ def export_package(manifest, destination, progress=None):
                         'restore': item.get('restore') or 'place'})
     (package / 'SHA256SUMS').write_text('\n'.join(sums) + '\n')
     index = {'schema': PACKAGE_SCHEMA, 'kind': 'package', 'complete': not problems, 'created': int(time.time()),
-             'source': {'user': user, 'root': str(root)}, 'groups': manifest['groups'], 'findings': entries, 'problems': problems}
+             'source': {'user': user, 'root': str(root)}, 'groups': manifest['groups'], 'findings': entries, 'problems': problems, 'skipped': skipped,
+             'programs': programs}
     partial = package / (PACKAGE_MARKER + '.partial')
     partial.write_text(json.dumps(index, ensure_ascii=False, indent=1))
     os.replace(partial, package / PACKAGE_MARKER)
-    return {'package': str(package), 'findings': [e['id'] for e in entries], 'problems': problems}
+    return {'package': str(package), 'findings': [e['id'] for e in entries], 'problems': problems, 'skipped': skipped}
 
 
 def read_package(package):
@@ -897,8 +960,8 @@ def import_package(package, target_home, target_root='/', uid=None, gid=None, on
     """Verify the archives, then unpack them. Home findings go to target_home, absolute ones below target_root."""
     package = Path(package)
     index = read_package(package)
-    if not index.get('complete'):
-        raise ValueError('The package is incomplete')
+    # 'complete': False only means some findings failed while exporting (listed in 'problems'); the marker is written last, so an
+    # interrupted export has none. Everything listed in 'findings' is there and checked below.
     chosen = [f for f in index['findings'] if only is None or f['id'] in only]
     for item in chosen:
         archive = package / item['archive']
@@ -1050,11 +1113,18 @@ def connect_smb(address, user=None, password=None, runner=subprocess.run):
     return hits
 
 
+def programs_location(index):
+    programs = index.get('programs')
+    if not programs:
+        return []
+    count = sum(len(programs.get(k) or []) for k in ('arch_explicit', 'deb_manual', 'flatpak'))
+    return [{'id': 'sys:programs', 'kind': 'programs', 'path': '/sys:programs', 'bytes': 0, 'warnings': [], 'selected': True,
+             'label': 'Programmliste: %d Programme nach dem ersten Start neu installieren' % count}]
+
+
 def package_manifest(package):
     """The page's view of a package: one 'user' (kind linux so the existing page layout is used) and every finding as a ticked location."""
     index = read_package(package)
-    if not index.get('complete'):
-        raise ValueError('The package is incomplete')
     user = index['source']['user']
     order = {g['id']: i for i, g in enumerate(index['groups'])}
     findings = sorted(index['findings'], key=lambda f: (order.get(f['group'], 99), -f['bytes']))
@@ -1063,8 +1133,10 @@ def package_manifest(package):
             'filesystem': 'package', 'users': [{'name': user['name'], 'uid': user['uid'], 'gid': user['gid'], 'home': user['home'],
                                                 'bytes': 0, 'selected': True, 'warnings': [], 'folders': [], 'exclude': []}],
             'locations': [{'id': f['id'], 'kind': 'finding', 'path': '/' + f['id'], 'label': title(f) + (' (Zugangsdaten)' if f.get('secrets') else ''), 'bytes': f['bytes'],
-                           'warnings': [], 'selected': f['group'] != 'rebuildable'} for f in findings],
-            'packages': {}, 'services': [], 'warnings': []}
+                           'warnings': [], 'selected': f['group'] != 'rebuildable'} for f in findings] + programs_location(index),
+            'packages': index.get('programs') or {}, 'services': [],
+            'warnings': ['package_incomplete'] if not index.get('complete') else [],
+            'missing': [p.get('id') for p in index.get('problems', [])]}
 
 
 def own_parents(home, paths, uid, gid):
