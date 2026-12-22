@@ -781,6 +781,14 @@ class Window(Adw.ApplicationWindow):
         if need > free:
             self.message(tr(f'Dort ist zu wenig Platz: {size(need)} nötig, {size(free)} frei. Wähle weniger aus oder ein anderes Ziel.',
                             f'Not enough space there: {size(need)} needed, {size(free)} free. Choose less or another target.'), 'error'); return
+        if str(self.manifest.get('source_root', '/')) == '/' and not getattr(self, 'running_confirmed', False):
+            running = finder.running_programs(selected)
+            if running:
+                self.running_confirmed = True
+                self.message(tr('Diese Programme laufen noch und ändern ihre Daten beim Kopieren: ', 'These programs are still running and change their data while copying: ')
+                             + ', '.join(running) + tr('. Schließe sie und klicke erneut. Ein zweiter Klick macht trotzdem weiter.',
+                                                       '. Close them and click again. A second click continues anyway.'), 'warning')
+                return
         self.message('')
         self.copy_bar.set_fraction(0)
         self.copy_label.set_text('')

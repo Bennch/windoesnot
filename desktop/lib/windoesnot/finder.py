@@ -177,6 +177,38 @@ def under(path, others):
     return any(path == o or path.startswith(o.rstrip('/') + '/') for o in others)
 
 
+VM_IMAGE_SUFFIXES = ('.qcow2', '.vmdk', '.vdi', '.vhd', '.vhdx', '.img', '.raw')
+
+
+def vm_children(path):
+    try:
+        return sorted(e.path for e in os.scandir(path) if not e.is_symlink())
+    except OSError:
+        return []
+
+
+def vm_machines(path):
+    """Subfolders of an ignored folder that hold VM disk images (>= 1 GiB in total): (folder, bytes, files) per machine."""
+    machines = []
+    for child in vm_children(path):
+        if not os.path.isdir(child):
+            continue
+        images = 0
+        for base, dirs, files in os.walk(child, followlinks=False):
+            if base.count(os.sep) - child.count(os.sep) >= 2:
+                dirs[:] = []
+            for name in files:
+                if name.lower().endswith(VM_IMAGE_SUFFIXES) or name.lower().endswith('.vmx'):
+                    try:
+                        images += os.lstat(os.path.join(base, name)).st_blocks * 512
+                    except OSError:
+                        pass
+        if images >= 1 << 30:
+            size, files, _ = measure(child)
+            machines.append((child, size, files))
+    return machines
+
+
 def find_projects(home, claimed):
     """Folders with a .git folder (up to a few levels down) are projects; their rebuildable subfolders are collected."""
     projects, rebuildable, ignored = [], [], []
@@ -286,6 +318,22 @@ def scan_home(root, home, user, progress=None):
         rel = [str(Path(p).relative_to(base)) for p in rebuildable]
         findings.append(finding('build-folders', 'rebuildable', ('Build- und Paketordner der Projekte (node_modules, target, .venv ...)', 'Build and package folders of projects (node_modules, target, .venv ...)'),
                                 ('Entstehen beim Bauen neu.', 'Created again when building.'), rel, size, 0, 4, False, False))
+    # VM folders inside ignored folders (e.g. a project's vm/ with one folder per machine): each machine on its own, not one big lump.
+    lumps, ignored_all = [], list(ignored)
+    for path in ignored:
+        machines = vm_machines(path)
+        if not machines:
+            lumps.append(path); continue
+        project = Path(path).parent.name
+        for machine, size, files in machines:
+            rel = str(Path(machine).relative_to(base))
+            findings.append(finding('vm-dir:' + rel, 'vm', ('VM: %s (%s)' % (Path(machine).name, project), 'VM: %s (%s)' % (Path(machine).name, project)),
+                                    ('Platten-Abbilder einer virtuellen Maschine in ' + rel + '. Nimm nur mit, was du noch brauchst.',
+                                     'Disk images of a virtual machine in ' + rel + '. Only take what you still need.'),
+                                    [rel], size, files, 11, False, False))
+        rest = [c for c in vm_children(path) if c not in {m for m, _, _ in machines}]
+        lumps.extend(rest)
+    ignored = lumps
     if ignored:
         size = sum(measure(p)[0] for p in ignored)
         rel = [str(Path(p).relative_to(base)) for p in ignored]
@@ -308,7 +356,7 @@ def scan_home(root, home, user, progress=None):
             # Loose files in the home: collected below.
             continue
         report(name)
-        size, files, flags = measure(full, skip=skip_everywhere + rebuildable + ignored)
+        size, files, flags = measure(full, skip=skip_everywhere + rebuildable + ignored_all)
         label = PERSONAL_NAMES.get(name)
         is_project_dir = name in project_roots
         if label:
@@ -639,6 +687,15 @@ def contents(base, root, item):
     elif ident in ('wine', 'lutris', 'heroic-games') or ident.startswith('dir:'):
         for rel in item['paths']:
             out += folders(base / rel, 'folder')
+    elif ident.startswith('vm-dir:'):
+        for path_base, dirs, files in os.walk(base / item['paths'][0], followlinks=False):
+            for name in sorted(files):
+                if name.lower().endswith(VM_IMAGE_SUFFIXES):
+                    full = Path(path_base) / name
+                    try:
+                        out.append(_entry(name, str(full.relative_to(base)), os.lstat(full).st_blocks * 512, 'disk'))
+                    except OSError:
+                        pass
     elif ident == 'ignored-big':
         for rel in item['paths']:
             out.append(_entry(rel, '', measure(base / rel)[0], 'folder'))
@@ -855,6 +912,33 @@ def skipped_files(stderr):
         if m and m.group(1) not in names:
             names.append(m.group(1))
     return names
+
+
+# Programs that keep writing their profile while they run: a copy taken meanwhile can be inconsistent (half-written databases).
+RUNNING_CHECK = {'firefox': ('firefox', 'firefox-bin'), 'thunderbird': ('thunderbird', 'thunderbird-bin'),
+                 'chrome': ('chrome',), 'chromium': ('chromium',), 'brave': ('brave',), 'vivaldi': ('vivaldi-bin',),
+                 'evolution': ('evolution',), 'signal': ('signal-desktop',), 'telegram': ('telegram-deskto', 'Telegram'),
+                 'steam': ('steam',), 'vscode': ('code',), 'libvirt-vms': ('qemu-system-x86',), 'vmware-vms': ('vmware-vmx',)}
+
+
+def running_programs(findings, proc='/proc'):
+    """Titles of selected findings whose program is running right now (only meaningful for the system the finder runs on)."""
+    names = set()
+    try:
+        for entry in os.scandir(proc):
+            if entry.name.isdigit():
+                try:
+                    names.add(Path(entry.path, 'comm').read_text().strip())
+                except OSError:
+                    continue
+    except OSError:
+        return []
+    hits = []
+    for item in findings:
+        if item.get('selected') and any(n in names for n in RUNNING_CHECK.get(item['id'], ())):
+            title = item['title']
+            hits.append(title.get('de') if isinstance(title, dict) else str(title))
+    return hits
 
 
 def tar_base(args_extra):
