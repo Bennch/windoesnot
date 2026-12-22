@@ -322,3 +322,80 @@ with tempfile.TemporaryDirectory() as tmp:
     assert m.target_name('Desktop', 'de_DE.UTF-8') == 'Schreibtisch' and m.target_name('Desktop', 'en_US.UTF-8') == 'Desktop'
     assert m.target_name('Desktop', 'de', Path(tmp) / 'no-home') == 'Schreibtisch'
 print('PASS migrate')
+
+with tempfile.TemporaryDirectory() as tmp:
+    windows, home = Path(tmp) / 'windows', Path(tmp) / 'home'
+    profile = windows / 'Users/Ada'
+    filezilla = profile / 'AppData/Roaming/FileZilla'
+    filezilla.mkdir(parents=True)
+    (filezilla / 'sitemanager.xml').write_text('<FileZilla3><Servers><Server><Name>Production</Name></Server></Servers></FileZilla3>')
+    (filezilla / 'filezilla.xml').write_text('<FileZilla3/>')
+    winscp = profile / 'AppData/Roaming/WinSCP.ini'
+    winscp.write_text('[Sessions\\Main%20server]\nHostName=example.org\n')
+    ssh = profile / '.ssh'
+    ssh.mkdir()
+    (ssh / 'id_ed25519').write_text('private-key')
+    (ssh / 'id_ed25519.pub').write_text('public-key')
+    (ssh / 'config').write_text('Host example\n')
+    (ssh / 'known_hosts.old').write_text('old-host')
+    (ssh / 'redirect.pub').symlink_to('/etc/passwd')
+    home.mkdir()
+    (home / '.ssh').mkdir()
+    (home / '.ssh/id_ed25519').write_text('native-key')
+    plan = m.scan_tree(windows)
+    found = {item['kind']: item for item in plan['profiles'][0]['items']}
+    assert set(found) == {'FileZilla', 'WinSCP', 'SSH'}
+    assert found['FileZilla']['contents'] == [{'name': 'Production', 'kind': 'server'}]
+    assert found['WinSCP']['contents'] == [{'name': 'Main server', 'kind': 'session'}]
+    assert found['SSH']['contents'] == [{'name': 'id_ed25519.pub', 'kind': 'key'}]
+    assert all(item['selected'] for item in found.values())
+    handoff = windows / 'WinDoesNotHandoff'
+    handoff.mkdir()
+    (handoff / 'manifest.json').write_text(json.dumps({'schema': 1, 'locale': 'en_US.UTF-8',
+        'windows_version': '11', 'profiles': {'Ada': ['FileZilla', 'SSH']}}))
+    handoff_plan = m.scan_tree(windows)
+    handoff_found = {item['kind']: item for item in handoff_plan['profiles'][0]['items']}
+    assert handoff_found['FileZilla']['selected'] and handoff_found['SSH']['selected']
+    assert not handoff_found['WinSCP']['selected']
+    assert m.copy_manifest(plan, home, source_root=windows, dry_run=True)['folders'] == 3
+    result = m.copy_manifest(plan, home, source_root=windows)
+    assert any(error['path'].endswith('redirect.pub') for error in result['errors'])
+    assert (home / '.config/filezilla/sitemanager.xml').read_text() == (filezilla / 'sitemanager.xml').read_text()
+    assert (home / '.config/filezilla/sitemanager.xml').stat().st_mode & 0o777 == 0o600
+    assert (home / 'Umzug-Windows/WinSCP.ini').read_text() == winscp.read_text()
+    assert (home / 'Umzug-Windows/WinSCP.ini').stat().st_mode & 0o777 == 0o600
+    assert (home / '.ssh/id_ed25519').read_text() == 'native-key'
+    assert (home / '.ssh/windows-id_ed25519').read_text() == 'private-key'
+    assert (home / '.ssh/id_ed25519.pub').read_text() == 'public-key'
+    assert (home / '.ssh/windows-id_ed25519').stat().st_mode & 0o777 == 0o600
+    assert (home / '.ssh/id_ed25519.pub').stat().st_mode & 0o777 == 0o644
+    assert (home / '.ssh').stat().st_mode & 0o777 == 0o700
+    assert not (home / '.ssh/known_hosts.old').exists()
+    m.copy_manifest(plan, home, source_root=windows)
+    assert not (home / '.ssh/windows-2-id_ed25519').exists()
+    (ssh / 'id_ed25519').write_text('new-windows-key')
+    m.copy_manifest(plan, home, source_root=windows)
+    assert (home / '.ssh/windows-2-id_ed25519').read_text() == 'new-windows-key'
+    forged = json.loads(json.dumps(plan))
+    found_forged = next(item for item in forged['profiles'][0]['items'] if item['kind'] == 'SSH')
+    found_forged['source'] = 'Users/Ada/Documents'
+    try: m.copy_manifest(forged, home, source_root=windows)
+    except ValueError: pass
+    else: raise AssertionError('forged SSH source accepted')
+    (home / 'Umzug-Windows/WinSCP.ini').write_text('native-reference')
+    clash = m.copy_manifest(plan, home, source_root=windows)
+    assert any('different contents' in error['error'] for error in clash['errors'])
+    assert (home / 'Umzug-Windows/WinSCP.ini').read_text() == 'native-reference'
+    linked_home = Path(tmp) / 'linked-home'
+    linked_home.mkdir()
+    (linked_home / '.ssh').symlink_to(home / '.ssh')
+    only_ssh = json.loads(json.dumps(plan))
+    for item in only_ssh['profiles'][0]['items']:
+        item['selected'] = item['kind'] == 'SSH'
+    try: m.copy_manifest(only_ssh, linked_home, source_root=windows)
+    except ValueError: pass
+    else: raise AssertionError('redirected SSH target accepted')
+    (filezilla / 'sitemanager.xml').unlink()
+    (filezilla / 'sitemanager.xml').symlink_to('/etc/passwd')
+    assert m.scan_tree(windows)['profiles'][0]['items'][0]['contents'] == []
+print('PASS migrate remote')

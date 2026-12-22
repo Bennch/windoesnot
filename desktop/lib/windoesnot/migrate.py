@@ -16,6 +16,7 @@ import tempfile
 import sys
 import uuid
 import xml.etree.ElementTree as ET
+from urllib.parse import unquote
 
 FOLDERS = ('Documents', 'Pictures', 'Music', 'Videos', 'Downloads', 'Desktop')
 EXCLUDED = {'default', 'public', 'all users', 'default user'}
@@ -24,6 +25,7 @@ XDG_KEYS = {'Documents': 'DOCUMENTS', 'Pictures': 'PICTURES', 'Music': 'MUSIC', 
 SCHEMA = 1
 ENVELOPE_FILES = ('chromium-chrome.igcred', 'chromium-edge.igcred', 'chromium-brave.igcred')  # written by the Setup app, one per browser
 MAIL_PATHS = {'Thunderbird': 'AppData/Roaming/Thunderbird', 'Windows Live Mail': 'AppData/Local/Microsoft/Windows Live Mail', 'Windows Mail': 'AppData/Local/Microsoft/Windows Mail'}
+REMOTE_PATHS = {'FileZilla': 'AppData/Roaming/FileZilla', 'WinSCP': 'AppData/Roaming/WinSCP.ini', 'SSH': '.ssh'}
 FIREFOX_LOCKS = ('parent.lock', '.parentlock', 'lock')
 
 
@@ -148,6 +150,29 @@ def plain_path(root, relative):
     return True
 
 
+def remote_contents(kind, path):
+    """Only public labels are shown; configuration and key contents stay private."""
+    def label(value):
+        return re.sub(r'[\x00-\x1f\x7f]', ' ', value).strip()[:256]
+    try:
+        if kind == 'FileZilla':
+            xml = path / 'sitemanager.xml'
+            if warning_flags(xml) or not xml.is_file() or xml.stat().st_size > 4 * 1024 * 1024:
+                return []
+            return [{'name': label(name.text), 'kind': 'server'} for name in list(ET.parse(xml).iterfind('.//Server/Name'))[:100]
+                    if name.text and label(name.text)]
+        if kind == 'WinSCP':
+            if path.stat().st_size > 4 * 1024 * 1024:
+                return []
+            return [{'name': label(unquote(match.group(1))), 'kind': 'session'}
+                    for line in path.read_text(encoding='utf-8-sig', errors='replace').splitlines()[:10000]
+                    if (match := re.fullmatch(r'\[Sessions\\([^\]]+)\]', line.strip(), re.I))][:100]
+        return [{'name': entry.name, 'kind': 'key'} for entry in sorted(path.iterdir())[:100]
+                if entry.name.endswith('.pub') and not warning_flags(entry) and entry.is_file()]
+    except (OSError, ET.ParseError, UnicodeError):
+        return []
+
+
 def scan_tree(root, device='fixture', filesystem='ntfs', locale='en', ntfs_unclean=False):
     root = Path(root)
     profiles = []
@@ -192,6 +217,14 @@ def scan_tree(root, device='fixture', filesystem='ntfs', locale='en', ntfs_uncle
                 if plain_path(profile, relative) and path.is_dir():
                     size, warnings = measure(path)
                     items.append({'kind': kind, 'source': str(path.relative_to(root)), 'bytes': size, 'selected': True, 'warnings': warnings})
+            for kind, relative in REMOTE_PATHS.items():
+                path = profile / relative
+                if not plain_path(profile, relative) or not (path.is_file() if kind == 'WinSCP' else path.is_dir()):
+                    continue
+                size, warnings = (path.stat().st_size, []) if kind == 'WinSCP' else measure(path)
+                items.append({'kind': kind, 'source': str(path.relative_to(root)), 'bytes': size,
+                              'selected': kind in handoff['profiles'].get(profile.name, []) if handoff else True,
+                              'warnings': warnings, 'contents': remote_contents(kind, path)})
             for relative in ('Documents/Outlook Files', 'AppData/Local/Microsoft/Outlook'):
                 folder = profile / relative
                 if not plain_path(profile, relative) or not folder.is_dir():
@@ -432,7 +465,7 @@ def read_handoff(root):
     if not isinstance(data.get('locale'), str) or not re.fullmatch(r'[A-Za-z]{2,3}(?:_[A-Za-z]{2})?(?:\.UTF-8)?', data['locale']) or not isinstance(data.get('windows_version'), str) or len(data['windows_version']) > 128 or any(ord(c) < 32 for c in data['windows_version']):
         raise ValueError('Invalid handoff metadata')
     for name, folders in data['profiles'].items():
-        if not isinstance(name, str) or not name or name in ('.', '..') or any(ord(c) < 32 for c in name) or '/' in name or '\\' in name or not isinstance(folders, list) or any(not isinstance(folder, str) or folder not in (*FOLDERS, 'Firefox') for folder in folders) or len(set(folders)) != len(folders):
+        if not isinstance(name, str) or not name or name in ('.', '..') or any(ord(c) < 32 for c in name) or '/' in name or '\\' in name or not isinstance(folders, list) or any(not isinstance(folder, str) or folder not in (*FOLDERS, 'Firefox', *REMOTE_PATHS) for folder in folders) or len(set(folders)) != len(folders):
             raise ValueError('Invalid handoff selection')
     if not isinstance(data.get('wlan', False), bool):
         raise ValueError('Invalid WLAN selection')
@@ -496,7 +529,7 @@ def export_envelope(path, home, password):
 
 def _valid_item(root, profile, item):
     kind = item.get('kind')
-    if kind not in (*FOLDERS, 'Firefox', *MAIL_PATHS, 'Outlook PST', 'Outlook OST'):
+    if kind not in (*FOLDERS, 'Firefox', *MAIL_PATHS, *REMOTE_PATHS, 'Outlook PST', 'Outlook OST'):
         raise ValueError('Invalid folder kind')
     if kind in ('Outlook PST', 'Outlook OST'):
         relative = Path(str(item.get('source', '')))
@@ -507,11 +540,11 @@ def _valid_item(root, profile, item):
             raise ValueError('Invalid Outlook source path')
         expected = relative
     else:
-        expected = Path('Users') / profile / ('AppData/Roaming/Mozilla/Firefox' if kind == 'Firefox' else MAIL_PATHS.get(kind, kind))
+        expected = Path('Users') / profile / ('AppData/Roaming/Mozilla/Firefox' if kind == 'Firefox' else MAIL_PATHS.get(kind, REMOTE_PATHS.get(kind, kind)))
     if item.get('source') != str(expected) or profile.lower() in EXCLUDED or not profile or '/' in profile or '\\' in profile or profile in ('.', '..'):
         raise ValueError('Invalid source path')
     path = root / expected
-    if not (path.is_file() if kind in ('Outlook PST', 'Outlook OST') else path.is_dir()) or not path.resolve().is_relative_to(root.resolve()):
+    if not (path.is_file() if kind in ('Outlook PST', 'Outlook OST', 'WinSCP') else path.is_dir()) or not path.resolve().is_relative_to(root.resolve()):
         raise ValueError('Source folder missing or redirected')
     current = root
     for component in expected.parts:
@@ -571,8 +604,10 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
             for item in profile.get('items', []):
                 if item.get('selected'):
                     source = _valid_item(root, profile.get('name', ''), item)
-                    size, flags = (source.stat().st_size, []) if item['kind'] in ('Outlook PST', 'Outlook OST') else measure(source)
-                    if item['kind'] in ('Firefox', *MAIL_PATHS, 'Outlook PST', 'Outlook OST'):
+                    size, flags = (source.stat().st_size, []) if item['kind'] in ('Outlook PST', 'Outlook OST', 'WinSCP') else measure(source)
+                    if item['kind'] in REMOTE_PATHS:
+                        target = home / {'FileZilla': '.config/filezilla', 'WinSCP': 'Umzug-Windows', 'SSH': '.ssh'}[item['kind']]
+                    elif item['kind'] in ('Firefox', *MAIL_PATHS, 'Outlook PST', 'Outlook OST'):
                         target = firefox_target(home) if item['kind'] == 'Firefox' else home / '.thunderbird'
                     else:
                         target = home / target_name(item['kind'], manifest.get('locale', 'en'), home)
@@ -608,7 +643,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                         return False
                     if not chunk:
                         return True
-        def copy_file(entry, destination):
+        def copy_file(entry, destination, private=False):
             safe_target(destination)
             target_file = destination / entry.name
             if target_file.is_symlink():
@@ -617,7 +652,9 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
             make_target(destination)
             # Preserve existing user files, including a file appearing between
             # the existence check and rsync. A retry may reuse identical data.
-            result = command(['rsync', '-a', '--ignore-existing', '--no-links', '--no-devices', '--no-specials', '--no-perms', '--chown=' + str(home.stat().st_uid) + ':' + str(home.stat().st_gid), '--', str(entry), str(destination) + '/'])
+            result = command(['rsync', '-a', '--ignore-existing', '--no-links', '--no-devices', '--no-specials',
+                              '--chmod=F600' if private else '--no-perms',
+                              '--chown=' + str(home.stat().st_uid) + ':' + str(home.stat().st_gid), '--', str(entry), str(destination) + '/'])
             nonlocal copied
             if result.returncode:
                 failed(entry, result.stderr.strip() or 'rsync failed')
@@ -631,7 +668,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                     report('file', path=str(entry), copied_bytes=copied, total_bytes=needed)
                 except OSError:
                     failed(entry, 'could not verify copied file')
-        def copy_tree(source, target):
+        def copy_tree(source, target, private=False):
             safe_target(target)
             make_target(target)
             for base, dirs, files in os.walk(source, followlinks=False, onerror=lambda e: failed(e.filename, str(e))):
@@ -653,8 +690,67 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                     if warning_flags(entry) or not entry.is_file():
                         failed(entry, 'link, reparse point or unreadable')
                         continue
-                    copy_file(entry, target / relative)
+                    copy_file(entry, target / relative, private=private)
+        def copy_ssh(source, target):
+            safe_target(target)
+            make_target(target)
+            os.chmod(target, 0o700)
+            for base, dirs, files in os.walk(source, followlinks=False, onerror=lambda e: failed(e.filename, str(e))):
+                relative = Path(base).relative_to(source)
+                destination = target / relative
+                for name in list(dirs):
+                    entry = Path(base) / name
+                    if warning_flags(entry):
+                        dirs.remove(name)
+                        failed(entry, 'link, reparse point or unreadable')
+                        continue
+                    make_target(destination / name)
+                    os.chmod(destination / name, 0o700)
+                for name in files:
+                    if name.lower() == 'known_hosts.old':
+                        continue
+                    entry = Path(base) / name
+                    if warning_flags(entry) or not entry.is_file():
+                        failed(entry, 'link, reparse point or unreadable')
+                        continue
+                    # The original name is reserved for native Linux data. Repeated
+                    # imports reuse an identical Windows copy without overwriting it.
+                    for number in range(10000):
+                        candidate = destination / (name if number == 0 else
+                                                   ('windows-' if number == 1 else f'windows-{number}-') + name)
+                        if os.path.lexists(candidate):
+                            if number and candidate.is_file() and not candidate.is_symlink() and files_match(entry, candidate):
+                                break
+                            continue
+                        try:
+                            fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                         0o644 if name.endswith('.pub') else 0o600)
+                        except FileExistsError:
+                            continue
+                        try:
+                            with os.fdopen(fd, 'wb') as output, entry.open('rb') as input_file:
+                                os.fchown(output.fileno(), home.stat().st_uid, home.stat().st_gid)
+                                os.fchmod(output.fileno(), 0o644 if name.endswith('.pub') else 0o600)
+                                shutil.copyfileobj(input_file, output)
+                            if not files_match(entry, candidate):
+                                raise OSError('copy verification failed')
+                            nonlocal copied
+                            copied += entry.stat(follow_symlinks=False).st_size
+                            summary['files'] += 1
+                            report('file', path=str(entry), copied_bytes=copied, total_bytes=needed)
+                        except OSError as error:
+                            candidate.unlink(missing_ok=True)
+                            failed(entry, str(error))
+                        break
+                    else:
+                        failed(entry, 'No available SSH destination filename')
         for source, target, _, flags, kind in jobs:
+            if kind == 'SSH':
+                copy_ssh(source, target)
+                continue
+            if kind == 'WinSCP':
+                copy_file(source, target, private=True)
+                continue
             if kind in ('Outlook PST', 'Outlook OST'):
                 if kind == 'Outlook OST':
                     summary['warnings'].append({'path': str(source), 'error': 'OST: reconnect the server account or export a PST in Outlook'})
@@ -740,7 +836,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                     failed(source, str(error))
                 continue
             if kind not in ('Firefox', 'Thunderbird'):
-                copy_tree(source, target)
+                copy_tree(source, target, private=kind == 'FileZilla')
                 continue
             try:
                 profiles = firefox_profiles(source)

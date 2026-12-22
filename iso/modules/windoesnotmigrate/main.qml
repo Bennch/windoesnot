@@ -53,6 +53,7 @@ Rectangle {
         var key = String(code).split(":")[0];
         var texts = {
             "separate_filesystems_not_scanned": tr("Eigene Partitionen für /home oder andere Ordner wurden nicht durchsucht.", "Separate partitions for /home or other folders were not scanned."),
+            "package_incomplete": tr("Beim Erstellen des Umzugspakets fehlten einzelne Funde. Alles, was im Paket ist, wird geprüft und eingespielt.", "Some findings failed when the transfer package was made. Everything in the package is verified and restored."),
             "unreadable": tr("Einige Dateien waren nicht lesbar und werden übersprungen.", "Some files were not readable and will be skipped."),
             "special_file": tr("Besondere Dateien (Sockets, Geräte) werden übersprungen.", "Special files (sockets, devices) will be skipped."),
             "home_missing": tr("Für einen Benutzer wurde kein Home-Ordner gefunden.", "No home folder was found for a user."),
@@ -80,9 +81,14 @@ Rectangle {
             "Downloads": "Downloads",
             "Desktop": "Desktop",
             "Firefox": "Firefox",
-            "Thunderbird": "E-Mail (Thunderbird)"
+            "Thunderbird": "E-Mail (Thunderbird)",
+            "FileZilla": "FileZilla-Server",
+            "WinSCP": "WinSCP-Sitzungen (Referenzdatei)",
+            "SSH": "SSH-Schlüssel und Konfiguration"
         };
-        return german ? (names[kind] || kind) : (kind === "Thunderbird" ? "Email (Thunderbird)" : kind);
+        var english = {"Thunderbird": "Email (Thunderbird)", "FileZilla": "FileZilla servers",
+                       "WinSCP": "WinSCP sessions (reference file)", "SSH": "SSH keys and configuration"};
+        return german ? (names[kind] || kind) : (english[kind] || kind);
     }
 
     function hasWarning(code) {
@@ -503,20 +509,28 @@ Rectangle {
                             Label { visible: !!profile.browsers && profile.browsers.length > 0
                                 Layout.fillWidth: true; color: "#f3c99d"; wrapMode: Text.WordWrap
                                 text: (profile.browsers || []).join(", ") + ": " + page.tr("Passwörter werden hier nicht übernommen und können nur unter Windows exportiert werden: Chrome- und Edge-Passwörter unter Windows im jeweiligen Browser als CSV exportieren und später dort importieren. Die CSV enthält Klartext; sicher verwahren und anschließend löschen.", "Passwords are not transferred here and can only be exported in Windows: export Chrome and Edge passwords as CSV in each browser on Windows and import them later. The CSV contains plaintext; store it securely and delete it afterwards.") }
+                            Label { visible: profile.items.some(function(item) { return item.kind === "WinSCP" })
+                                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                text: page.tr("WinSCP.ini wird als Referenz gespeichert; Linux-Programme lesen sie nicht direkt. WinSCP- und PuTTY-Sitzungen aus der Windows-Registry werden nicht übernommen.", "WinSCP.ini is saved as a reference; Linux clients do not read it directly. WinSCP and PuTTY sessions stored in the Windows registry are not transferred.") }
 
                             Repeater {
                                 model: profile.items
 
                                 delegate: Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 42
+                                    implicitHeight: 42 + (modelData.contents && modelData.contents.length ? details.implicitHeight + 8 : 0)
                                     radius: 6
                                     color: "#202020"
                                     border.color: modelData.selected ? "#fe6f2d" : "#3a3a3a"
 
                                     CheckBox {
-                                        anchors.fill: parent
-                                        anchors.margins: 4
+                                        id: rowCheck
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        height: 42
+                                        anchors.leftMargin: 4
+                                        anchors.rightMargin: 4
                                         checked: modelData.selected
                                         enabled: !page.skipped
                                         text: page.folderName(modelData.kind) + (modelData.warnings.length ? "  ⚠" : "")
@@ -531,9 +545,17 @@ Rectangle {
                                     Label {
                                         anchors.right: parent.right
                                         anchors.rightMargin: 12
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.verticalCenter: rowCheck.verticalCenter
                                         text: page.size(modelData.bytes)
                                         color: "#aaaaaa"
+                                    }
+                                    Label {
+                                        id: details
+                                        visible: !!modelData.contents && modelData.contents.length > 0
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                        anchors.topMargin: 42; anchors.leftMargin: 36; anchors.rightMargin: 12
+                                        text: visible ? modelData.contents.map(function(entry) { return entry.name; }).join(", ") : ""
+                                        color: "#aaaaaa"; wrapMode: Text.WordWrap
                                     }
 
                                 }
