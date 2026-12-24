@@ -34,7 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config, firewall, isocheck, msdl, ovmf, qga, tpm, virsh
+from . import config, diskio, firewall, isocheck, msdl, ovmf, qga, tpm, virsh
 
 CACHE = os.path.join(config.STATE_DIR, "cache")
 WINDOWS_ISO = os.path.join(CACHE, "windows.iso")
@@ -1613,7 +1613,7 @@ class Setup:
         if not os.path.exists(DISK):
             # Metadata allocated up front saves the guest a lookup on every
             # first write (brief 5.5a); the data stays sparse.
-            subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-o", "preallocation=metadata", DISK, "64G"],
+            subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-o", "preallocation=metadata,nocow=on", DISK, "64G"],
                            check=True, capture_output=True)
         # Every core: Windows is paused whenever no Windows app is open, so
         # its share costs the desktop nothing then, and app starts inside it
@@ -1648,6 +1648,7 @@ class Setup:
             # matches, and refuses a second one under the same name.
             uuid = virsh.run("domuuid", self.cfg["domain"]).strip()
             xml = xml.replace("</name>", f"</name>\n  <uuid>{uuid}</uuid>", 1)
+        xml = diskio.safe_xml(xml, DISK)
         path = os.path.join(config.STATE_DIR, "domain.xml")
         with open(path, "w") as f:
             f.write(xml)

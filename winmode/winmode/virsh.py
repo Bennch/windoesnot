@@ -11,9 +11,10 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
-from . import tpm
+from . import diskio, tpm
 
 URI = "qemu:///system"
 
@@ -59,8 +60,25 @@ def state(domain):
     return s
 
 
+def guard_disk(domain):
+    """A virtual PC defined before this fix keeps direct I/O on a
+    copy-on-write disk until its definition is changed."""
+    xml = run("dumpxml", "--inactive", "--security-info", domain, check=False, timeout=30)
+    source = re.search(r"<source file='([^']+\.qcow2)'", xml or "")
+    if not source:
+        return
+    safe = diskio.safe_xml(xml, source.group(1))
+    if safe == xml:
+        return
+    with tempfile.NamedTemporaryFile("w", suffix=".xml") as f:
+        f.write(safe)
+        f.flush()
+        run("define", f.name, timeout=60)
+
+
 def start(domain):
     tpm.check()
+    guard_disk(domain)
     run("start", domain, timeout=180)
 
 

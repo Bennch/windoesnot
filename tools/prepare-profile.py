@@ -357,6 +357,10 @@ def main():
     mount_text = mount_conf.read_text()
     light = mount_text.replace('hddOptions: [ compress=zstd ]', 'hddOptions: [ compress=zstd:1 ]').replace('ssdOptions: [ compress=zstd ]', 'ssdOptions: [ compress=zstd:1 ]')
     assert light != mount_text, 'mount.conf no longer has the zstd defaults to lighten'
+    # Windows mode's disk in its own subvolume (as Wild OS does): system states neither keep nor roll it back.
+    anchor = '    - mountPoint: /var/log\n      subvolume: /@log\n'
+    assert anchor in light, 'mount.conf no longer lists the /var/log subvolume'
+    light = light.replace(anchor, anchor + '    - mountPoint: /var/lib/windoesnot/winmode\n      subvolume: /@winmode\n')
     mount_conf.write_text(light)
     users=yaml.safe_load((modules/'users/users.conf').read_text())
     # Upstream suggests "cachyos-${cpu}"; derive a branded name from the user's first name.
