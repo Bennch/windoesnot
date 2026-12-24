@@ -53,6 +53,7 @@ package() {
     install -Dm644 data/system/org.windoesnot.WindowsMode1.service "$pkgdir/usr/share/dbus-1/system-services/org.windoesnot.WindowsMode1.service"
     install -Dm644 data/session/org.windoesnot.WindowsMode1.service "$pkgdir/usr/share/dbus-1/services/org.windoesnot.WindowsMode1.service"
     install -Dm644 data/session/org.windoesnot.SystemDialogs.service "$pkgdir/usr/share/dbus-1/services/org.windoesnot.SystemDialogs.service"
+    install -Dm644 data/logind/50-windoesnot-winmode.conf "$pkgdir/usr/lib/systemd/logind.conf.d/50-windoesnot-winmode.conf"
     install -Dm644 data/system/windoesnot-winmoded.service "$pkgdir/usr/lib/systemd/system/windoesnot-winmoded.service"
     install -Dm644 data/system/windoesnot-winmode-setup-resume.service "$pkgdir/usr/lib/systemd/system/windoesnot-winmode-setup-resume.service"
     install -Dm644 data/system/windoesnot-winget-refresh.service "$pkgdir/usr/lib/systemd/system/windoesnot-winget-refresh.service"

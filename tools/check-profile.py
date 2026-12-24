@@ -53,6 +53,8 @@ assert (a/'usr/share/windoesnot/vendor/calamares/src/modules/windoesnotapps/CMak
 assert 'kpmcore 26.12 untranslated names' in (a/'usr/share/windoesnot/vendor/calamares/src/modules/partition/core/PartUtils.cpp').read_text(), 'Calamares kpmcore name patch missing (Erase disk would install ext4)'
 assert 'no Btrfs root on BIOS' in (a/'usr/share/windoesnot/vendor/calamares/src/modules/partition/Config.cpp').read_text(), 'Calamares BIOS filesystem patch missing (BIOS + Btrfs does not boot)'
 assert 'warn without Btrfs root' in (a/'usr/share/windoesnot/vendor/calamares/src/modules/partition/PartitionViewStep.cpp').read_text(), 'Calamares snapshot warning patch missing'
+mounts = (a/'etc/windoesnot-calamares/modules/mount.conf').read_text()
+assert 'subvolume: /@winmode' in mounts and 'subvolume: /@libvirt' in mounts, 'Windows mode subvolumes missing'
 assert (a/'usr/share/windoesnot/vendor/calamares/src/modules/windoesnotapps_install/module.desc').is_file()
 assert (a/'usr/share/windoesnot/iso/software/catalog.json').is_file()
 assert 'software/prepare.py' in (a/'root/customize_airootfs.sh').read_text()
