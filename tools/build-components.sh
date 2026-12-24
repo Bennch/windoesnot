@@ -9,7 +9,12 @@ trap 'rm -rf -- "$work"' EXIT
 jobs=${BUILD_JOBS:-$(nproc)}
 # CachyOS makepkg defaults include -march=native. These are redistributable
 # binaries: explicitly override local CPU tuning for every component.
-export CFLAGS='-march=x86-64 -mtune=generic -O2 -pipe -fno-plt -fexceptions -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security -fstack-clash-protection -fcf-protection'
+if [[ $(uname -m) == aarch64 ]]; then
+    # Apple Silicon image (WinDoesNotMac): generic ARMv8, branch protection instead of CET.
+    export CFLAGS='-march=armv8-a -mtune=generic -O2 -pipe -fno-plt -fexceptions -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security -fstack-clash-protection -mbranch-protection=standard'
+else
+    export CFLAGS='-march=x86-64 -mtune=generic -O2 -pipe -fno-plt -fexceptions -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security -fstack-clash-protection -fcf-protection'
+fi
 export CXXFLAGS="$CFLAGS -Wp,-D_GLIBCXX_ASSERTIONS"
 printf 'CFLAGS=%s\nCXXFLAGS=%s\n' "$CFLAGS" "$CXXFLAGS" > "$output/NATIVE-FLAGS.txt"
 for plugin in hyprbars hyprdrag; do
