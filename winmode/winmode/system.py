@@ -441,6 +441,7 @@ class Service:
         else:
             # Shutting down was called off: held again while Windows runs.
             self.refresh()
+            self.setup.shutdown_called_off()
 
     def hold_shutdown(self, on):
         """logind's delay lock while Windows runs: the PC's shutdown waits
@@ -471,9 +472,10 @@ class Service:
         an XPS 13: 104 s). Windows still restarts for its updates, in the
         background (restart_windows). It shuts down cleanly only when a new
         memory limit or a fresh sign-in needs it. A save or shutdown the
-        person chose is let finish first. A setup in progress is left to
-        libvirt-guests, so setup carries on after the restart as it was."""
+        person chose is let finish first. A setup in progress is saved
+        within the same shutdown budget."""
         if self.setup.thread and self.setup.thread.is_alive():
+            self.setup.pc_shutting_down(PC_SHUTDOWN_BUDGET)
             return
         deadline = time.monotonic() + PC_SHUTDOWN_BUDGET
         while (self.busy_action or self.saving) and time.monotonic() < deadline:
@@ -1198,7 +1200,7 @@ class Service:
         drop_old_share takes out at the next cold start."""
         return virsh.state(self.domain) != "" and not self.old_share
 
-    def do_save(self):
+    def do_save(self, timeout=300):
         """virsh managedsave. Windows is paused first, so the save writes its
         memory once instead of chasing pages it keeps changing, and nothing
         it does after the decision (an app saving, an update installing)
@@ -1209,7 +1211,7 @@ class Service:
         try:
             if virsh.state(self.domain) == "running":
                 virsh.suspend(self.domain)
-            virsh.run("managedsave", self.domain, "--running", timeout=300)
+            virsh.run("managedsave", self.domain, "--running", timeout=timeout)
         finally:
             self.saving = False
 

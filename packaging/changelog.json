@@ -23,7 +23,8 @@
         "Einstellungen > Backups: Ohne Btrfs gibt es keinen Bereich „Systemstände“ mehr, sondern einen kurzen Hinweis. Die Dateisicherung bleibt.",
         "Installer: Bei „Festplatte löschen“ und „Daneben installieren“ gibt es keine Dateisystem-Auswahl mehr (UEFI: Btrfs, BIOS: ext4). Andere Dateisysteme bleiben über die manuelle Partitionierung wählbar.",
         "Windows-Modus: Auf Btrfs konnte die Windows-Festplatte Prüfsummenfehler bekommen; Windows stürzte dann bei der Einrichtung ab und blieb am Kennwortbildschirm hängen. Die Platte wird jetzt ohne Copy-on-Write angelegt, vorhandene Platten werden sicher eingebunden.",
-        "Neuinstallationen: Die Windows-Festplatte liegt in einem eigenen Bereich und wird von Systemständen weder mitgesichert noch zurückgesetzt."
+        "Neuinstallationen: Die Windows-Festplatte liegt in einem eigenen Bereich und wird von Systemständen weder mitgesichert noch zurückgesetzt.",
+        "Windows-Modus: Bleibt die Einrichtung hängen, wird das erkannt, erklärt und erneut versucht. Keine Stopps mehr auf der Windows-Sprachseite, und ein Neustart während der Einrichtung hängt nicht mehr."
       ],
       "en": [
         "The start menu no longer flickers when it opens, and icons are not reloaded every time (also fixes a rare shell crash when scrolling the start menu).",
@@ -43,7 +44,8 @@
         "Settings > Backups: Without Btrfs the “System states” section is gone and a short note explains why. File backup stays.",
         "Installer: “Erase disk” and “Install alongside” no longer ask for a file system (UEFI: Btrfs, BIOS: ext4). Other file systems remain available through manual partitioning.",
         "Windows mode: On Btrfs the Windows disk could collect checksum errors, so Windows crashed during setup and stayed at the password screen. The disk is now created without copy-on-write, and existing disks are attached safely.",
-        "New installations: the Windows disk lives in its own subvolume; system states neither copy nor roll it back."
+        "New installations: the Windows disk lives in its own subvolume; system states neither copy nor roll it back.",
+        "Windows mode: A stuck setup is detected, explained and retried. No more stops on the Windows language page, and restarting the PC during setup no longer hangs."
       ]
     },
     {

@@ -15,6 +15,8 @@ _RUNTIME_TEMPLATES = frozenset((
     "Microsoft didn't allow the download from here. ({error})",
     "Microsoft's download page didn't answer as expected. ({error})",
     "The download stopped. ({error})",
+    "Windows stopped getting ready at {step}. Try again.",
+    "Windows stopped partway through getting ready. Try again, and if it happens again, send it with Report a problem so we can put it right. Stalled at: {step}",
     "Windows didn't activate. Microsoft's answer was 0x{code}; check the key, or try again later.",
     "The Windows desktop couldn't open. ({error})",
     "Windows mode couldn't open {name}. ({error})",
@@ -52,6 +54,12 @@ def lang():
 
 
 DE = {
+    "Windows stopped partway through installing. Try again, and if it happens again, send it with Report a problem so we can put it right.": "Windows hat die Installation nicht abgeschlossen. Versuche es erneut. Wenn es wieder passiert, sende einen Problembericht.",
+    "Windows Setup loaded, then stopped before it installed anything. Try again, and if it happens again, report the problem. Check windows-screen.png in Windows mode's state folder for where it stopped.": "Die Windows-Einrichtung wurde geladen, hat aber nichts installiert. Versuche es erneut und melde das Problem, falls es wieder passiert. Prüfe windows-screen.png im Zustandsordner des Windows-Modus, um zu sehen, wo es stehen blieb.",
+    "Windows Setup loaded from your file, then stopped before it installed anything. Start over and let Windows mode download Windows from Microsoft instead.": "Die Windows-Einrichtung aus deiner Datei wurde geladen, hat aber nichts installiert. Beginne von vorn und lasse den Windows-Modus Windows von Microsoft herunterladen.",
+    "Windows stopped getting ready at {step}. Try again.": "Windows hat die Vorbereitung bei {step} abgebrochen. Versuche es erneut.",
+    "Windows stopped partway through getting ready. Try again, and if it happens again, send it with Report a problem so we can put it right. Stalled at: {step}": "Windows hat die Vorbereitung bei {step} nicht fortgesetzt. Versuche es erneut und sende einen Problembericht, falls es wieder passiert.",
+    "One of Windows' setup steps was taking far too long, so setup skipped it and carried on.": "Ein Schritt der Windows-Einrichtung dauerte zu lange. Die Einrichtung hat ihn übersprungen und fortgesetzt.",
     "The software TPM is not installed ({tool}). Install the swtpm package, then try again.": "Der Software-TPM ist nicht installiert ({tool}). Installiere das Paket swtpm und versuche es erneut.",
     "The software TPM cannot start ({tool}): {reason}. Windows mode needs it. Update the system in Settings > Updates, then try again.": "Der Software-TPM startet nicht ({tool}): {reason}. Der Windows-Modus braucht ihn. Aktualisiere das System unter Einstellungen > Updates und versuche es erneut.",
     "That's more memory than this PC can spare.": "Das ist mehr Arbeitsspeicher, als dieser Rechner entbehren kann.",

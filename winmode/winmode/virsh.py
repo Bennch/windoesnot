@@ -162,3 +162,37 @@ def set_memory(domain, kib):
     """Inflates or deflates the balloon, live: memory Windows gives up goes
     back to WinDoesNot."""
     run("setmem", domain, str(int(kib)), "--live", timeout=30)
+
+
+def io_bytes(domain, dev):
+    """Total bytes read and written by a running virtual drive, if available."""
+    try:
+        out = run("domblkstat", domain, dev, timeout=10)
+    except VirshError:
+        return None
+    values = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] in ("rd_bytes", "wr_bytes") and parts[2].isdigit():
+            values[parts[1]] = int(parts[2])
+    return sum(values.values()) if values else None
+
+
+def read_bytes(domain, dev):
+    try:
+        out = run("domblkstat", domain, dev, timeout=10)
+    except VirshError:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] == "rd_bytes" and parts[2].isdigit():
+            return int(parts[2])
+    return None
+
+
+def screenshot(domain, path):
+    try:
+        run("screenshot", domain, path, timeout=30)
+        return True
+    except VirshError:
+        return False

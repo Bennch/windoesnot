@@ -132,6 +132,16 @@ class IsoCheck(unittest.TestCase):
     def test_the_media_creation_tools_esd_works_too(self):
         self.assertTrue(self.verdict(wim_name="install.esd", wim_bytes=wim(CONSUMER))["ok"])
 
+    def test_setup_uses_a_language_on_the_disc(self):
+        udf_image(self.path, wim_bytes=wim(CONSUMER))
+        self.assertEqual(isocheck.setup_languages(self.path), ["en-GB"])
+        self.assertEqual(isocheck.closest_language("de-DE", isocheck.setup_languages(self.path)), "en-GB")
+        self.assertEqual(isocheck.closest_language("en-US", ["de-DE", "en-GB"]), "en-GB")
+
+    def test_language_manifest_only_reads_available_ui_languages(self):
+        ini = "[Other]\nde-DE = 0\n[Available UI Languages]\nen-GB = 0\nde-DE = 1\n"
+        self.assertEqual(isocheck.languages_in(ini), ["en-GB", "de-DE"])
+
     def test_names_on_the_disc_are_not_case_sensitive(self):
         self.assertTrue(self.verdict(wim_name="INSTALL.WIM", wim_bytes=wim(CONSUMER))["ok"])
 

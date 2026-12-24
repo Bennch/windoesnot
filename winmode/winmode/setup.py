@@ -45,6 +45,8 @@ DISK = os.path.join(config.STATE_DIR, "windows.qcow2")
 # Present while a setup is under way, for the unit that resumes it at boot.
 MARKER = os.path.join(config.STATE_DIR, "setting-up")
 TEMPLATES = os.path.join(config.DATA, "templates")
+LOG = os.path.join(config.STATE_DIR, "setup.log")
+_log_lock = threading.Lock()
 
 STAGES = ["media", "install", "activate", "tune", "office"]
 # How much of setup each stage is, for the one progress bar, and about how
@@ -55,19 +57,49 @@ MINUTES = {"media": 15, "install": 25, "activate": 1, "tune": 10, "office": 15}
 # A Windows 11 disk holds about this much once Setup has copied it.
 INSTALLED_BYTES = 16 * 1000 ** 3
 INSTALL_LIMIT = 2 * 3600
+INSTALL_BUSY_LIMIT = 4 * 3600
 # Windows Setup has written this much within a few minutes of starting; a
 # disk still under it after BOOT_WAIT seconds means it never started.
 BOOT_WRITTEN = 200 * 1000 ** 2
 BOOT_WAIT = 300
+SLOW_BOOT_WAIT = 900
+BOOT_READ = 100 * 1000 ** 2
 BOOT_TRIES = 3
+LOADED_TRIES = 2
+INSTALL_QUIET = 20 * 60
+INSTALL_QUIET_BYTES = 64 * 1000 ** 2
+INSTALL_LOG_EVERY = 10 * 60
+GUEST_READ_CHECK = 120
+INSTALL_STALLED = ("Windows stopped partway through installing. Try again, and if it happens again, "
+                   "send it with Report a problem so we can put it right.")
+SETUP_STUCK = ("Windows Setup loaded, then stopped before it installed anything. Try again, and if it happens again, "
+               "report the problem. Check windows-screen.png in Windows mode's state folder for where it stopped.")
+SETUP_STUCK_OWN = ("Windows Setup loaded from your file, then stopped before it installed anything. Start over and let "
+                   "Windows mode download Windows from Microsoft instead.")
 # How long setup.ps1 has inside Windows, from the start of the tune stage.
 TUNE_LIMIT = 2 * 3600
 # stage.json unchanged this long with setup.ps1's transcript closed: it stopped.
 STALL_SECONDS = 15 * 60
+GUEST_STEP_LIMIT = 30 * 60
+OPTIONAL_GUEST_STEPS = {"tuning", "updates", "office-policies", "startup-trim", "opengl", "theme"}
+STEP_STALLED = ("Windows stopped partway through getting ready. Try again, and if it happens again, "
+                "send it with Report a problem so we can put it right.")
+SHUTDOWN_JOIN = 10
 # How long Windows has to answer its agent once started for a later stage.
 AGENT_WAIT = 600
 # The task a retry of the tune stage runs setup.ps1 from again.
 RERUN_TASK = "WinDoesNot setup again"
+STOP_GUEST_SETUP = r"""function Stop-Tree($id) {
+    Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" -ErrorAction SilentlyContinue | ForEach-Object { Stop-Tree $_.ProcessId }
+    Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+}
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -match 'windoesnot\\setup\.ps1' } | ForEach-Object { Stop-Tree $_.ProcessId }
+"""
+GUEST_LOGS = r"""foreach ($f in 'C:\ProgramData\WinDoesNot\setup.log', 'C:\ProgramData\WinDoesNot\tune.log') {
+    if (Test-Path $f) { "== $f"; Get-Content $f -Tail 40 }
+}
+"""
 # setup.ps1's steps, in order (guest/setup.ps1), for the "tune" stage.
 GUEST_STEPS = ["guest-tools", "shared-folder", "windoesnot-guest", "remote-desktop", "account", "tuning", "updates",
                "known-folders", "office-policies", "startup-trim", "opengl", "runtimes", "theme", "ready-task"]
@@ -91,6 +123,8 @@ GUEST_STEP_LABELS = {
 
 TOOL_AGENT = "windoesnot-winmode (+https://windoesnot.io)"
 VIRTIO_BASE = "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads"
+# No driver mirror of our own: Wild OS runs one, but we don't send our users to another project's server.
+VIRTIO_MIRROR = ""
 # Microsoft's published generic installation key for Pro: installs Pro but
 # never activates. Every setup installs with it, so Windows is always Pro,
 # the edition with the Remote Desktop host Windows mode needs. The person's
@@ -135,6 +169,19 @@ WORD = r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE"
 
 def log(*parts):
     print("setup:", *parts, flush=True)
+    line = " ".join(str(p) for p in parts)
+    with _log_lock:
+        try:
+            if os.path.getsize(LOG) > 1000 ** 2:
+                os.replace(LOG, LOG + ".1")
+        except OSError:
+            pass
+        try:
+            with open(LOG, "a", encoding="utf-8") as f:
+                for part in line.splitlines() or [""]:
+                    f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {part}\n")
+        except OSError:
+            pass
 
 
 def is_iso(path):
@@ -258,6 +305,40 @@ def recovered(recovery, stage):
     the stage which failed, so a later stage starts with its own tries."""
     r = recovery or {}
     return None if r.get("stage") == stage else (r or None)
+
+
+def parse_guest_json(data):
+    if not data:
+        return None
+    try:
+        text = data.decode("utf-16") if data[:2] in (b"\xff\xfe", b"\xfe\xff") else data.decode("utf-8-sig")
+        value = json.loads(text) if text.strip() else None
+    except (UnicodeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def disk_used(path):
+    try:
+        return os.stat(path).st_blocks * 512
+    except OSError:
+        return 0
+
+
+def slow_disk(path):
+    """Whether the disk holding the Windows image reports rotational media."""
+    try:
+        dev = os.stat(path if os.path.exists(path) else os.path.dirname(path)).st_dev
+        folder = os.path.realpath(f"/sys/dev/block/{os.major(dev)}:{os.minor(dev)}")
+        for base in (folder, os.path.dirname(folder)):
+            try:
+                with open(os.path.join(base, "queue", "rotational")) as f:
+                    return f.read().strip() == "1"
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return False
 
 
 def size_text(n):
@@ -546,6 +627,8 @@ class Setup:
         self.stop = threading.Event()
         self.resume_event = threading.Event()
         self.speed = 0.0
+        self.native_reads = True
+        self.ps_checked = {}
 
     # The record in the state file.
     @property
@@ -768,6 +851,39 @@ class Setup:
             if clocks:
                 self.save(**clocks)
             self.launch()
+
+    def pc_shutting_down(self, budget):
+        """Stop setup promptly and preserve its running Windows within shutdown's budget."""
+        deadline = time.monotonic() + budget
+        self.stop.set()
+        self.resume_event.set()
+        if self.thread and self.thread.is_alive():
+            self.thread.join(min(SHUTDOWN_JOIN, budget / 4))
+        domain = self.cfg["domain"]
+        if virsh.state(domain) not in ("running", "paused"):
+            return
+        if self.svc.save_ok():
+            try:
+                self.svc.do_save(timeout=max(10, int(deadline - time.monotonic())))
+                os.sync()
+                self.save(setup_saved=True)
+                log("saved Windows during setup; its install resumes after restart")
+                return
+            except (virsh.VirshError, OSError) as e:
+                log("saving Windows during setup:", e)
+        virsh.run("destroy", domain, check=False, timeout=15)
+        self.save(setup_saved=False)
+        log("stopped Windows during setup; its install restarts after reboot")
+
+    def shutdown_called_off(self):
+        def resume():
+            if self.thread and self.thread.is_alive() and self.stop.is_set():
+                self.thread.join()
+            self.resume_after_restart()
+        threading.Thread(target=resume, name="setup-resume", daemon=True).start()
+
+    def kept_through_restart(self, state):
+        return state == "saved" and bool(self.rec.get("setup_saved"))
 
     def pause(self):
         self.save(paused=True)
@@ -1042,7 +1158,8 @@ class Setup:
                 virsh.run("undefine", domain, "--nvram", "--managed-save", check=False)
             for path in (DISK, os.path.join(CACHE, "payload.iso"), os.path.join(config.STATE_DIR, "domain.xml")):
                 _remove(path)
-            self.save(install_started=None, booted_at=None, boot_tries=None, copied_at=None)
+            self.save(install_started=None, booted_at=None, boot_tries=None, copied_at=None,
+                      setup_loaded=None, setup_saved=None)
         elif stage == "activate":
             lic = dict(self.rec.get("licence") or {})
             lic.pop("activated", None)
@@ -1368,6 +1485,17 @@ class Setup:
         if is_iso(iso):
             return
         _remove(iso)
+        mirror = _virtio_mirror()
+        if mirror:
+            try:
+                self.download(mirror["url"], iso, "media", 92, 96, "Drivers", agent=TOOL_AGENT)
+                if _sha256(iso, self.check) == mirror["sha256"] and is_iso(iso):
+                    return
+                log("mirror drivers failed their checksum or ISO check; getting them from Fedora")
+            except (Problem, urllib.error.URLError, OSError) as e:
+                log("mirror drivers:", e)
+            _remove(iso)
+            _remove(iso + ".part")
         # The stable link redirects to the versioned file over plain HTTP; it
         # is followed by hand so every byte comes over HTTPS.
         url = f"{VIRTIO_BASE}/stable-virtio/virtio-win.iso"
@@ -1392,7 +1520,8 @@ class Setup:
         self.set_stage("install", "active", 0)
         domain = self.cfg["domain"]
         started = self.rec.get("install_started")
-        if started and not self.rec.get("copied_at") and virsh.state(domain) in ("", "shut off", "saved"):
+        if (started and not self.rec.get("copied_at") and virsh.state(domain) in ("", "shut off", "saved")
+                and not self.kept_through_restart(virsh.state(domain))):
             # Stopped before Windows had copied itself (the PC restarted, or
             # this is a try again): the half written disk can't boot and the
             # installer is only asked for on a new install, so start one.
@@ -1418,10 +1547,24 @@ class Setup:
         self.weigh(domain, spare=True)
         if not started:
             started = int(time.time())
-            self.save(install_started=started, boot_tries=1, booted_at=started)
+            self.save(install_started=started, boot_tries=1, booted_at=started, setup_loaded=None)
+        read_base = 0
+        quiet_since = logged_at = polled = time.monotonic()
+        io_seen = None
+        setup_logged = bool(self.rec.get("copied_at"))
+        loading_logged = False
+        boot_wait = SLOW_BOOT_WAIT if slow_disk(DISK) else BOOT_WAIT
+        log(f"installing Windows; waiting up to {boot_wait} s for Windows Setup to start")
         while True:
             self.check()
-            if time.time() - started > INSTALL_LIMIT:
+            now = time.monotonic()
+            if now - polled > 120:
+                quiet_since += now - polled
+                logged_at += now - polled
+            polled = now
+            spent = time.time() - started
+            if spent > INSTALL_BUSY_LIMIT or (spent > INSTALL_LIMIT and io_seen is None):
+                self.save_screen(domain, f"Windows hadn't finished installing after {int(spent) // 60} minutes")
                 raise Problem("failed", "Windows didn't finish installing. Try again, and if it happens twice, restart the PC first.")
             st = virsh.state(domain)
             if st == "shut off":
@@ -1430,23 +1573,56 @@ class Setup:
                 virsh.resume(domain)
             if qga.ping(domain, 3):
                 break
-            try:
-                used = os.stat(DISK).st_blocks * 512
-            except OSError:
-                used = 0
+            used = disk_used(DISK)
+            counts = [n for n in (virsh.io_bytes(domain, "vda"), virsh.io_bytes(domain, "sda")) if n is not None]
+            io = sum(counts)
+            if not counts or io_seen is None or io < io_seen or io - io_seen >= INSTALL_QUIET_BYTES:
+                io_seen, quiet_since = io, now
+            elif used >= BOOT_WRITTEN and now - quiet_since > INSTALL_QUIET:
+                self.save_screen(domain, f"Windows read and wrote under {size_text(INSTALL_QUIET_BYTES)} in "
+                                         f"{INSTALL_QUIET // 60} minutes; {size_text(used)} on its disk")
+                raise Problem("failed", INSTALL_STALLED)
+            if now - logged_at > INSTALL_LOG_EVERY:
+                logged_at = now
+                busy = f"{size_text(io)} read and written" if counts else "disk counts unavailable"
+                log(f"installing: {size_text(used)} on Windows' disk, {busy}; agent not answering")
+            if used >= BOOT_WRITTEN and not setup_logged:
+                setup_logged = True
+                log(f"Windows Setup started ({size_text(used)} written)")
             # Windows Setup writes to the disk within a minute or two of
             # starting. A disk still empty after five means the virtual PC
             # never started it: the key for "Press any key to boot from CD
             # or DVD" was missed (the PC slept or was slow to get there).
             # Start the virtual PC again and press it again.
             tries = self.rec.get("boot_tries", 1)
-            if used < BOOT_WRITTEN and time.time() - self.rec.get("booted_at", started) > BOOT_WAIT:
+            waited = time.time() - self.rec.get("booted_at", started)
+            if used < BOOT_WRITTEN and waited > boot_wait:
+                total = virsh.read_bytes(domain, "sda") or 0
+                read = total - read_base if total >= read_base else total
+                if read >= BOOT_READ and not self.rec.get("setup_loaded"):
+                    self.save(setup_loaded=True)
+                loaded = bool(self.rec.get("setup_loaded"))
+                if loaded and waited <= 3 * boot_wait:
+                    if not loading_logged:
+                        loading_logged = True
+                        log(f"Windows Setup is loading ({size_text(read)} read, {size_text(used)} written)")
+                    time.sleep(15)
+                    continue
+                self.save_screen(domain, f"after {int(waited)} s Windows Setup wrote {size_text(used)} "
+                                         f"and read {size_text(read)} from the installer")
+                if loaded and self.rec.get("setup_language") != isocheck.closest_language(
+                        host_locale()[0], isocheck.setup_languages(WINDOWS_ISO, self.version())):
+                    raise Redo("install", "the answer file asks for a language this disc may not have")
+                if loaded and tries >= LOADED_TRIES:
+                    self.setup_stuck()
                 if tries >= BOOT_TRIES:
                     raise Problem("failed", "Windows Setup didn't start. Try again, and if it happens twice, restart the PC first.")
                 log("Windows Setup hasn't started; starting the virtual PC again")
+                read_base = total
+                loading_logged = False
                 virsh.run("reset", domain)
                 self.press_to_boot(domain)
-                self.save(boot_tries=tries + 1, booted_at=int(time.time()))
+                self.save(boot_tries=tries + 1, booted_at=int(time.time()), setup_loaded=None)
                 continue
             # The disk shows the copying; after it, Windows spends ten minutes
             # or so on its first start writing little, so the bar keeps
@@ -1461,6 +1637,33 @@ class Setup:
             time.sleep(15)
         self.set_stage("install", "done", 100)
         self.stage_done("install")
+
+    def setup_stuck(self):
+        """Stop a loaded installer that twice wrote nothing to its disk."""
+        own = bool(self.rec.get("iso"))
+        if not self.rec.get("drivers_checked"):
+            self.save(drivers_checked=True)
+            mirror = _virtio_mirror()
+            if mirror and os.path.exists(VIRTIO) and _sha256(VIRTIO, self.check) != mirror["sha256"]:
+                log("drivers disc differs from the checked mirror; downloading it again")
+                self.purge("install")
+                _remove(VIRTIO)
+                raise Redo("install", "Windows Setup stopped before installing with a different drivers disc")
+        self.purge("install")
+        raise Problem("failed", SETUP_STUCK_OWN if own else SETUP_STUCK, retry=False)
+
+    @staticmethod
+    def save_screen(domain, why):
+        """Keep the installer's screen for a problem report, if available."""
+        log(why)
+        path = os.path.join(config.STATE_DIR, "windows-screen.png")
+        if virsh.screenshot(domain, path + ".new"):
+            try:
+                os.chmod(path + ".new", 0o644)
+                os.replace(path + ".new", path)
+                log(f"saved what Windows showed to {path}")
+            except OSError as e:
+                log("saving Windows' screen:", e)
 
     @staticmethod
     def weigh(domain, spare):
@@ -1544,6 +1747,9 @@ class Setup:
 
     def payload(self):
         lang, keyboard, tz = host_locale()
+        setup_lang = isocheck.closest_language(lang, isocheck.setup_languages(WINDOWS_ISO, self.version()))
+        self.save(setup_language=setup_lang)
+        log(f"Windows Setup will use {setup_lang}; this PC uses {lang}")
         pw = self.svc.new_guest_password()
         with open(os.path.join(SECRETS, "key")) as f:
             key = f.read().strip()
@@ -1556,7 +1762,7 @@ class Setup:
         os.makedirs(os.path.join(work, "windoesnot"), mode=0o700)
         with open(os.path.join(work, "autounattend.xml"), "w", encoding="utf-8") as f:
             f.write(render("autounattend.xml.in", {
-                "LANG": lang, "INPUT_LOCALE": keyboard, "TIMEZONE": xml_escape(tz), "COMPUTER_NAME": computer,
+                "LANG": lang, "SETUP_LANG": setup_lang, "INPUT_LOCALE": keyboard, "TIMEZONE": xml_escape(tz), "COMPUTER_NAME": computer,
                 "ACCOUNT": self.cfg["account"], "PASSWORD": xml_escape(pw), "PRODUCT_KEY": key, "FULL_NAME": "WinDoesNot"}))
         if self.version() == "11l":
             # Evaluation without a key: the image holds Enterprise LTSC and
@@ -1810,10 +2016,18 @@ class Setup:
         if not started:
             started = int(time.time())
             self.save(tune_started=started)
+        seen, since, polled = None, time.monotonic(), time.monotonic()
         while True:
             self.check()
+            now = time.monotonic()
+            if now - polled > 120:
+                since += now - polled
+            polled = now
             if time.time() - started > TUNE_LIMIT:
-                raise Problem("failed", "Windows didn't finish getting ready. Try again.")
+                self.guest_logs(f"setup.ps1 still on {seen[0] if seen else 'no step'} after {TUNE_LIMIT // 60} minutes")
+                message = (f"Windows stopped getting ready at {seen[0]}. Try again." if seen else
+                           "Windows didn't finish getting ready. Try again.")
+                raise Problem("failed", message)
             if virsh.state(domain) in ("shut off", "saved"):
                 self.prepare_start(domain)
                 virsh.start(domain)
@@ -1829,20 +2043,57 @@ class Setup:
                                   retry=False)
                 break
             stage = self._guest_json(r"C:\ProgramData\WinDoesNot\stage.json") or {}
-            if stage.get("state") == "failed":
-                raise Problem("failed", "Windows couldn't finish getting ready. Try again.")
             name = stage.get("name")
+            step = (name, stage.get("state"))
+            if stage and step != seen:
+                seen, since = step, time.monotonic()
+                log(f"inside Windows: {name} {stage.get('state')} {stage.get('detail') or ''}".rstrip())
+            if stage.get("state") == "failed":
+                self.guest_logs(f"setup.ps1 failed at {name}")
+                message = f"Windows stopped getting ready at {name}. Try again."
+                raise Problem("failed", message)
             if name in GUEST_STEPS:
                 self.set_stage("tune", "active", 100 * GUEST_STEPS.index(name) // len(GUEST_STEPS),
                                GUEST_STEP_LABELS.get(name))
             if self.guest_setup_ended(stage):
                 # setup.ps1 stopped without failed/ready (19.12.2026: a locked
                 # stage.json ended it): the retry runs it again, skipping done steps.
-                raise RuntimeError(f"setup.ps1 stopped during {name or 'an unknown step'}")
+                self.guest_logs(f"setup.ps1 stopped during {name or 'an unknown step'}")
+                message = f"Windows stopped getting ready at {name or 'an unknown step'}. Try again."
+                raise Problem("failed", message)
+            if stage.get("state") == "running" and time.monotonic() - since > GUEST_STEP_LIMIT:
+                self.step_stalled(domain, name)
+                seen, since = None, time.monotonic()
             time.sleep(10)
         self.guest_cleanup(f"Unregister-ScheduledTask -TaskName '{RERUN_TASK}' -Confirm:$false -ErrorAction SilentlyContinue")
         self.set_stage("tune", "done", 100)
         self.stage_done("tune")
+
+    def guest_logs(self, why):
+        log(why)
+        try:
+            code, out, err = qga.powershell(self.cfg["domain"], GUEST_LOGS, 60)
+            log((out or err or f"guest logs returned {code}").strip())
+        except (virsh.VirshError, KeyError, TimeoutError) as e:
+            log("reading Windows' setup logs:", e)
+
+    def step_stalled(self, domain, name):
+        self.guest_logs(f"setup.ps1 has been on {name} for over {GUEST_STEP_LIMIT // 60} minutes")
+        skipped = list(self.rec.get("skipped_steps") or [])
+        if name not in OPTIONAL_GUEST_STEPS or name in skipped:
+            message = f"{STEP_STALLED} Stalled at: {name}"
+            raise Problem("failed", message)
+        code, out, _ = qga.powershell(domain, STOP_GUEST_SETUP + rf"""
+Set-Content -Encoding UTF8 -Path 'C:\ProgramData\WinDoesNot\done-{name}' -Value 'skipped by WinDoesNot: it stalled'
+'skipped'
+""", 120)
+        if code != 0 or "skipped" not in out:
+            message = f"{STEP_STALLED} Stalled at: {name}"
+            raise Problem("failed", message)
+        self.save(skipped_steps=skipped + [name], notice={
+            "text": "One of Windows' setup steps was taking far too long, so setup skipped it and carried on.",
+            "stage": "tune"})
+        self.rerun_guest_setup(domain)
 
     def guest_setup_ended(self, stage, quiet=STALL_SECONDS):
         """True when stage.json has not moved for a while and setup.ps1's
@@ -1870,7 +2121,7 @@ class Setup:
         that passed are skipped."""
         password = self.svc.new_guest_password()
         account = self.cfg["account"]
-        script = rf"""$ErrorActionPreference = 'Stop'
+        script = STOP_GUEST_SETUP + rf"""$ErrorActionPreference = 'Stop'
 $cd = Get-PSDrive -PSProvider FileSystem | Where-Object {{ Test-Path "$($_.Root)windoesnot\setup.ps1" }} | Select-Object -First 1
 if (-not $cd) {{ throw 'the setup disc is missing' }}
 Remove-Item 'C:\ProgramData\WinDoesNot\stage.json', 'C:\ProgramData\WinDoesNot\ready.json' -Force -ErrorAction SilentlyContinue
@@ -1879,21 +2130,47 @@ Set-LocalUser -Name '{account}' -Password (ConvertTo-SecureString $pw -AsPlainTe
 $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$($cd.Root)windoesnot\setup.ps1`""
 Register-ScheduledTask -TaskName '{RERUN_TASK}' -Action $a -User '{account}' -Password $pw -RunLevel Highest -Force | Out-Null
 Start-ScheduledTask -TaskName '{RERUN_TASK}'
-'started'
+for ($i = 0; $i -lt 60; $i++) {{
+    $t = Get-ScheduledTask -TaskName '{RERUN_TASK}'
+    $info = $t | Get-ScheduledTaskInfo
+    if ($t.State -eq 'Running' -or (Test-Path 'C:\ProgramData\WinDoesNot\stage.json')) {{ 'started'; exit 0 }}
+    if ($t.State -eq 'Ready' -and $info.LastTaskResult -notin 0, 267009, 267011) {{
+        throw "the task ended at once with $('0x{{0:X8}}' -f $info.LastTaskResult)"
+    }}
+    Start-Sleep -Seconds 2
+}}
+throw "the task didn't start in two minutes"
 """
-        code, out, err = qga.powershell(domain, script, 120)
+        code, out, err = qga.powershell(domain, script, 240)
         if code != 0 or "started" not in out:
             raise RuntimeError(f"running setup.ps1 again: {(err or out).strip()[-300:]}")
         log("running setup.ps1 inside Windows again")
         self.save(rerun_guest=False)
 
     def _guest_json(self, path):
+        """Read setup progress without starting a PowerShell on every poll."""
+        if self.native_reads:
+            try:
+                data = qga.read_small_file(self.cfg["domain"], path)
+            except qga.ReadFailed as e:
+                log("guest agent file read failed:", e)
+                self.native_reads = False
+            else:
+                if data is not None:
+                    return parse_guest_json(data)
+                now = time.monotonic()
+                if now - self.ps_checked.get(path, -GUEST_READ_CHECK) < GUEST_READ_CHECK:
+                    return None
+                self.ps_checked[path] = now
         try:
             code, out, _ = qga.powershell(self.cfg["domain"],
                                           f"if (Test-Path '{path}') {{ Get-Content -Raw '{path}' }} else {{ exit 3 }}", 20)
-            return json.loads(out) if code == 0 and out.strip() else None
+            if code == 0 and out.strip():
+                self.native_reads = False
+                return parse_guest_json(out.encode("utf-8"))
         except (virsh.VirshError, ValueError, KeyError, TimeoutError):
-            return None
+            pass
+        return None
 
     # office
     def step_office(self):
@@ -2052,6 +2329,26 @@ def _redirect(url):
     except urllib.error.URLError:
         pass
     return None
+
+
+def _virtio_mirror():
+    """The upstream mirror's checksum manifest, or None if unavailable."""
+    if not VIRTIO_MIRROR:
+        return None
+    req = urllib.request.Request(VIRTIO_MIRROR, headers={"User-Agent": TOOL_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=READ_TIMEOUT) as response:
+            manifest = json.loads(response.read(64 * 1024))
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        log("drivers mirror manifest:", e)
+        return None
+    url = manifest.get("url") if isinstance(manifest, dict) else None
+    sha = manifest.get("sha256") if isinstance(manifest, dict) else None
+    if (not isinstance(url, str) or not url.startswith("https://dl.wildos.io/winmode/")
+            or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha)):
+        log("drivers mirror manifest is unusable")
+        return None
+    return {"url": url, "sha256": sha}
 
 
 def _sha256(path, check=None):

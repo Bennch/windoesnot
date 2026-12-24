@@ -63,6 +63,34 @@ def powershell(domain, script, timeout=60):
                ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc], timeout)
 
 
+class ReadFailed(RuntimeError):
+    pass
+
+
+def read_small_file(domain, guest_path, most=64 * 1024):
+    """Read a small file through the guest agent without starting PowerShell."""
+    try:
+        handle = virsh.agent_command(domain, {"execute": "guest-file-open",
+                                               "arguments": {"path": guest_path, "mode": "rb"}})["return"]
+    except virsh.VirshError as e:
+        if "failed to open file" in str(e):
+            return None
+        raise ReadFailed(str(e)) from None
+    except (ValueError, KeyError) as e:
+        raise ReadFailed(str(e)) from None
+    try:
+        result = virsh.agent_command(domain, {"execute": "guest-file-read",
+                                               "arguments": {"handle": handle, "count": most}})["return"]
+        return base64.b64decode(result.get("buf-b64", ""))
+    except (virsh.VirshError, ValueError, KeyError, TypeError) as e:
+        raise ReadFailed(str(e)) from None
+    finally:
+        try:
+            virsh.agent_command(domain, {"execute": "guest-file-close", "arguments": {"handle": handle}})
+        except (virsh.VirshError, ValueError):
+            pass
+
+
 def write_file(domain, guest_path, data, chunk=48 * 1024):
     h = virsh.agent_command(domain, {"execute": "guest-file-open", "arguments": {"path": guest_path, "mode": "wb"}})["return"]
     try:

@@ -20,6 +20,7 @@ run it again on its own copy.
 
 import json
 import os
+import re
 import struct
 import sys
 import xml.etree.ElementTree as ET
@@ -332,6 +333,47 @@ def check(path, version="11"):
         raise Unusable(TOO_SMALL)
     return {"ok": True, "name": image["name"] or "Windows 11 Pro", "index": image["index"], "build": image["build"],
             "bytes": size, "file": os.path.basename(path), "languages": image["languages"]}
+
+
+def languages_in(text):
+    """The UI languages listed in a Windows disc's sources/lang.ini."""
+    found, section = [], ""
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            section = line.strip("[]").strip().lower()
+        elif section == "available ui languages":
+            tag = line.partition("=")[0].strip()
+            if re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})+", tag) and tag not in found:
+                found.append(tag)
+    return found
+
+
+def setup_languages(path, version="11"):
+    """Languages Windows Setup on this disc can use."""
+    try:
+        with open(path, "rb") as f:
+            udf = Udf(f, os.fstat(f.fileno()).st_size)
+            found = udf.find("sources", "lang.ini")
+            if found:
+                length, extents, inline = found
+                raw = inline if extents is None else udf.read(extents, 0, min(length, 64 * 1024))
+                wide = raw[:2] in (b"\xff\xfe", b"\xfe\xff")
+                languages = languages_in(raw.decode("utf-16" if wide else "utf-8-sig", "replace"))
+                if languages:
+                    return languages
+            found = udf.find("sources", "install.wim") or udf.find("sources", "install.esd")
+            if found and found[1] is not None:
+                return edition_image(images(wim_xml(udf, found[1])), version)["languages"]
+    except (Unusable, OSError, struct.error, IndexError):
+        pass
+    return []
+
+
+def closest_language(wanted, languages):
+    same = [n for n in languages if n.lower() == wanted.lower()]
+    near = [n for n in languages if n.split("-")[0].lower() == wanted.split("-")[0].lower()]
+    return (same or near or languages or [wanted])[0]
 
 
 def main(argv):

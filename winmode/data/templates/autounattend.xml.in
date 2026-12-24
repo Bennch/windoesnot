@@ -9,13 +9,13 @@
   <settings pass="windowsPE">
     <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <SetupUILanguage>
-        <UILanguage>@LANG@</UILanguage>
+        <UILanguage>@SETUP_LANG@</UILanguage>
       </SetupUILanguage>
       <InputLocale>@INPUT_LOCALE@</InputLocale>
-      <SystemLocale>@LANG@</SystemLocale>
-      <UILanguage>@LANG@</UILanguage>
+      <SystemLocale>@SETUP_LANG@</SystemLocale>
+      <UILanguage>@SETUP_LANG@</UILanguage>
       <UILanguageFallback>en-US</UILanguageFallback>
-      <UserLocale>@LANG@</UserLocale>
+      <UserLocale>@SETUP_LANG@</UserLocale>
     </component>
     <!--
       Setup needs the virtio disk driver to see the disk at all. The drivers
@@ -94,7 +94,7 @@
     <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <InputLocale>@INPUT_LOCALE@</InputLocale>
       <SystemLocale>@LANG@</SystemLocale>
-      <UILanguage>@LANG@</UILanguage>
+      <UILanguage>@SETUP_LANG@</UILanguage>
       <UILanguageFallback>en-US</UILanguageFallback>
       <UserLocale>@LANG@</UserLocale>
     </component>
@@ -124,7 +124,7 @@
       <AutoLogon>
         <Password><Value>@PASSWORD@</Value><PlainText>true</PlainText></Password>
         <Enabled>true</Enabled>
-        <LogonCount>1</LogonCount>
+        <LogonCount>3</LogonCount>
         <Username>@ACCOUNT@</Username>
       </AutoLogon>
       <FirstLogonCommands>
