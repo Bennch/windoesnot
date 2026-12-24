@@ -16,7 +16,9 @@
         "Store: 50 beliebte Windows-Programme mehr auf der Seite „Für Windows“. Sie sind als „Empfohlen, noch nicht getestet“ markiert, bis wir ihre Installation geprüft haben.",
         "Store: Die winget-Liste wird jede Woche direkt bei Microsoft aktualisiert, neue Programme sind ohne WinDoesNot-Update auffindbar. Fehlende Symbole lädt der Store aus winget nach.",
         "Store: Beim Öffnen zeigen Platzhalter, wo Apps erscheinen, die Seite springt nicht mehr. Ohne laufende Aktion steht unten „Gerade läuft kein Vorgang“.",
-        "Netzwerk: Die Seitenleiste zeigt beim Start nicht mehr kurz Einträge, die gleich wieder verschwinden."
+        "Netzwerk: Die Seitenleiste zeigt beim Start nicht mehr kurz Einträge, die gleich wieder verschwinden.",
+        "Installer: „Festplatte löschen“ legt wieder Btrfs an. Seit kpmcore 26.12 wurde trotz Anzeige von btrfs still ext4 installiert, ohne Systemstände und Wiederherstellung.",
+        "Store: Auf einem frisch installierten System stehen Repo-Pakete nicht mehr als AUR in der Liste."
       ],
       "en": [
         "The start menu no longer flickers when it opens, and icons are not reloaded every time (also fixes a rare shell crash when scrolling the start menu).",
@@ -29,7 +31,9 @@
         "Store: 50 more popular Windows programs on the “For Windows” page. They are marked “Recommended, not tested yet” until we have checked their installation.",
         "Store: The winget list is refreshed weekly straight from Microsoft, so new programs show up without a WinDoesNot update. The Store fetches missing icons from winget.",
         "Store: Placeholders show where apps will appear while the page loads, so it no longer jumps. With nothing running, the bottom bar says “No activity right now”.",
-        "Network: The sidebar no longer flashes entries on start that vanish right away."
+        "Network: The sidebar no longer flashes entries on start that vanish right away.",
+        "Installer: “Erase disk” creates Btrfs again. Since kpmcore 26.12 it silently installed ext4 while showing btrfs, without system snapshots or rollback.",
+        "Store: On a fresh install, repository packages are no longer listed as AUR."
       ]
     },
     {
