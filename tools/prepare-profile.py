@@ -348,7 +348,7 @@ def main():
     partition=yaml.safe_load((modules/'partition/partition.conf').read_text())
     # Keep both kernels/initramfs on FAT. GRUB 2.16 in the tested target cannot
     # read these identical kernels reliably from Btrfs (premature end of file).
-    partition.update(efiSystemPartition='/boot',efiSystemPartitionSize='1024M',availableFileSystemTypes=['btrfs','xfs','ext4','f2fs'])
+    partition.update(efiSystemPartition='/boot',efiSystemPartitionSize='1024M',availableFileSystemTypes=['btrfs'])  # one entry = no filesystem box; BIOS gets ext4 (patch-calamares-bios-fs.py), others only via manual partitioning
     partition.pop('bootloaderOverrides',None)
     cfg('partition.conf',partition)
     # Btrfs compression runs on the installing machine's CPU for every copied file. zstd level 3 (the
