@@ -50,6 +50,7 @@ assert sequence.index('shellprocess') < sequence.index('windoesnotapps_install')
 pages=settings['sequence'][0]['show']
 assert pages.index('keyboard') < pages.index('windoesnotboot') < pages.index('partition')
 assert (a/'usr/share/windoesnot/vendor/calamares/src/modules/windoesnotapps/CMakeLists.txt').is_file()
+assert 'kpmcore 26.12 untranslated names' in (a/'usr/share/windoesnot/vendor/calamares/src/modules/partition/core/PartUtils.cpp').read_text(), 'Calamares kpmcore name patch missing (Erase disk would install ext4)'
 assert (a/'usr/share/windoesnot/vendor/calamares/src/modules/windoesnotapps_install/module.desc').is_file()
 assert (a/'usr/share/windoesnot/iso/software/catalog.json').is_file()
 assert 'software/prepare.py' in (a/'root/customize_airootfs.sh').read_text()

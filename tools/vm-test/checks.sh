@@ -11,5 +11,6 @@ echo "== hwcheck"; timeout 20 python3 /usr/lib/windoesnot/hwcheck.py 2>&1 | head
 echo "== pacnew"; timeout 20 python3 /usr/lib/windoesnot/pacnew.py 2>&1 | head -c 300; echo
 echo "== admin"; ls /home/$U/.local/share/nautilus-python/extensions/ 2>&1 | tr '\n' ' '; echo; windoesnot-run-as-admin --help 2>&1 | head -2
 echo "== startmenu apps"; H windoesnot-list-apps 2>&1 | head -c 200; echo; H windoesnot-list-apps 2>/dev/null | grep -ci "cmake"
+echo "== root fs"; findmnt -n -o FSTYPE / ; command -v snapper >/dev/null && snapper -c root list 2>&1 | tail -2
 echo "== lite flag"; ls /etc/windoesnot/lite-mode 2>&1
 echo "== idle load"; cut -d' ' -f1-3 /proc/loadavg
