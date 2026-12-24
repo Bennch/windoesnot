@@ -16,6 +16,8 @@ Item {
     // 0 = file backup, 1 = system states: chosen with the two cards at the top.
     property int section: 0
     property bool liveSession: false
+    // System states need a Btrfs root (snapper). Without it the tab is hidden, not offered as "not set up".
+    property bool rootBtrfs: true
     property bool snapshotBoot: false
     property var bootInfo: ({loader: "", configured: false})
     property bool packageSnapshots: false
@@ -175,9 +177,11 @@ Item {
     }
     Process {
         running: true
-        command: ["sh", "-c", "if [ -f /etc/windoesnot-image-build ]; then exit 10; fi; test -x /usr/lib/windoesnot/snapshots.py"]
+        command: ["sh", "-c", "if [ -f /etc/windoesnot-image-build ]; then exit 10; fi; [ \"$(findmnt -n -o FSTYPE /)\" = btrfs ] || exit 11; test -x /usr/lib/windoesnot/snapshots.py"]
         onExited: (code) => {
             liveSession = code === 10
+            rootBtrfs = code !== 11
+            if (!rootBtrfs) backupsCategory.section = 0
             backupsReady = code === 0
             if (backupsReady) refreshSnapshots()
             if (liveSession) foundReader.running = true
@@ -205,6 +209,7 @@ Item {
         spacing: 25
         // Two views of the page: file backup and system states.
         Tools.SegmentedTabs {
+            visible: backupsCategory.rootBtrfs
             width: parent.width
             settingsMenu: backupsCategory.settingsMenu
             model: [Lang.get("backups.cardFiles", _lang), Lang.get("backups.cardSystem", _lang)]
@@ -217,6 +222,12 @@ Item {
             font.pixelSize: UiI.UiScale.px(13); color: settingsMenu.darkMode ? "#aaa" : "#666"
         }
         Tools.FileBackupCard { visible: backupsCategory.section === 0; showTitle: false; settingsMenu: backupsCategory.settingsMenu }
+        Text {
+            visible: !backupsCategory.rootBtrfs
+            width: parent.width; wrapMode: Text.WordWrap
+            text: Lang.get("backups.noBtrfs", _lang)
+            font.pixelSize: UiI.UiScale.px(13); color: settingsMenu.darkMode ? "#aaa" : "#666"
+        }
     }
 
     Text {

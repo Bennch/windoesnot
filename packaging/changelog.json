@@ -18,7 +18,9 @@
         "Store: Beim Öffnen zeigen Platzhalter, wo Apps erscheinen, die Seite springt nicht mehr. Ohne laufende Aktion steht unten „Gerade läuft kein Vorgang“.",
         "Netzwerk: Die Seitenleiste zeigt beim Start nicht mehr kurz Einträge, die gleich wieder verschwinden.",
         "Installer: „Festplatte löschen“ legt wieder Btrfs an. Seit kpmcore 26.12 wurde trotz Anzeige von btrfs still ext4 installiert, ohne Systemstände und Wiederherstellung. Auf älteren BIOS-Rechnern bleibt es bei ext4, weil GRUB dort Kernel von Btrfs nicht laden kann.",
-        "Store: Auf einem frisch installierten System stehen Repo-Pakete nicht mehr als AUR in der Liste."
+        "Store: Auf einem frisch installierten System stehen Repo-Pakete nicht mehr als AUR in der Liste.",
+        "Installer: Wird nicht mit Btrfs installiert (manuelle Partitionierung, anderes Dateisystem, ältere BIOS-Rechner), warnt der Installer vorher, dass dann die Systemstände fehlen.",
+        "Einstellungen > Backups: Ohne Btrfs gibt es keinen Bereich „Systemstände“ mehr, sondern einen kurzen Hinweis. Die Dateisicherung bleibt."
       ],
       "en": [
         "The start menu no longer flickers when it opens, and icons are not reloaded every time (also fixes a rare shell crash when scrolling the start menu).",
@@ -33,7 +35,9 @@
         "Store: Placeholders show where apps will appear while the page loads, so it no longer jumps. With nothing running, the bottom bar says “No activity right now”.",
         "Network: The sidebar no longer flashes entries on start that vanish right away.",
         "Installer: “Erase disk” creates Btrfs again. Since kpmcore 26.12 it silently installed ext4 while showing btrfs, without system snapshots or rollback. Older BIOS machines keep ext4, because GRUB cannot load kernels from Btrfs there.",
-        "Store: On a fresh install, repository packages are no longer listed as AUR."
+        "Store: On a fresh install, repository packages are no longer listed as AUR.",
+        "Installer: When the system is not installed with Btrfs (manual partitioning, another file system, older BIOS machines), the installer warns beforehand that system states will be missing.",
+        "Settings > Backups: Without Btrfs the “System states” section is gone and a short note explains why. File backup stays."
       ]
     },
     {

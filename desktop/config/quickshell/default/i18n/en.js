@@ -691,6 +691,7 @@ var strings = {
     "backups.foundStart": "Start",
     "backups.foundFailed": "The restore point could not be started.",
     "backups.liveNotice": "Restore points are disabled in this live preview. They are available after installation.",
+    "backups.noBtrfs": "System states are not available on this computer: it was not installed with the Btrfs file system. You can still back up your files here.",
     "backups.unavailablePlain": "Restore points have not been set up on this system.",
     "backups.deletePointTitle": "Delete restore point?",
     "backups.deletePointText": "Permanently delete this point?\n%1\n%2\nIt will no longer be available for recovery.",

@@ -691,6 +691,7 @@ var strings = {
     "backups.foundStart": "Starten",
     "backups.foundFailed": "Der Wiederherstellungspunkt konnte nicht gestartet werden.",
     "backups.liveNotice": "Wiederherstellungspunkte sind in dieser Live-Vorschau ausgeschaltet. Sie stehen nach der Installation zur Verfügung.",
+    "backups.noBtrfs": "Systemstände gibt es auf diesem Computer nicht: Er wurde nicht mit dem Dateisystem Btrfs installiert. Deine Dateien kannst du hier trotzdem sichern.",
     "backups.unavailablePlain": "Wiederherstellungspunkte sind auf diesem System noch nicht eingerichtet.",
     "backups.deletePointTitle": "Wiederherstellungspunkt löschen?",
     "backups.deletePointText": "Diesen Punkt endgültig löschen?\n%1\n%2\nEr steht danach nicht mehr zur Wiederherstellung zur Verfügung.",
