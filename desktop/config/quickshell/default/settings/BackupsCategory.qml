@@ -221,13 +221,13 @@ Item {
             text: Lang.get(backupsCategory.section === 0 ? "backups.cardFilesDesc" : "backups.cardSystemDesc", _lang)
             font.pixelSize: UiI.UiScale.px(13); color: settingsMenu.darkMode ? "#aaa" : "#666"
         }
-        Tools.FileBackupCard { visible: backupsCategory.section === 0; showTitle: false; settingsMenu: backupsCategory.settingsMenu }
         Text {
             visible: !backupsCategory.rootBtrfs
             width: parent.width; wrapMode: Text.WordWrap
             text: Lang.get("backups.noBtrfs", _lang)
             font.pixelSize: UiI.UiScale.px(13); color: settingsMenu.darkMode ? "#aaa" : "#666"
         }
+        Tools.FileBackupCard { visible: backupsCategory.section === 0; showTitle: false; settingsMenu: backupsCategory.settingsMenu }
     }
 
     Text {
