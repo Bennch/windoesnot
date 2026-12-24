@@ -2,8 +2,8 @@
   "comment": "WinDoesNot changes per desktop package release, newest first. Shown in Settings > Updates; entries marked unreleased are never offered as an update.",
   "releases": [
     {
-      "version": "0.2.0-2",
-      "date": "2026-12-23",
+      "version": "0.2.1-1",
+      "date": "2026-12-24",
       "unreleased": true,
       "de": [
         "Startmenü flackert beim Öffnen nicht mehr kurz, und Symbole werden nicht bei jedem Öffnen neu geladen (behebt auch einen seltenen Absturz der Oberfläche beim Scrollen im Startmenü).",
@@ -12,7 +12,11 @@
         "Umzug von Linux: Eine einzelne unlesbare Datei lässt nicht mehr den ganzen Fund ausfallen, sie wird übersprungen und genannt. Laufende Programme wie Firefox werden vor dem Kopieren gemeldet.",
         "Umzug von Windows: FileZilla-Server, WinSCP-Sitzungen und SSH-Schlüssel kommen mit.",
         "Dateien: Netzlaufwerke unter Dieser PC verbinden, wie unter Windows (NAS, smb://, sftp://).",
-        "Windows-Modus: klare Meldung, wenn der Software-TPM nicht startet."
+        "Windows-Modus: klare Meldung, wenn der Software-TPM nicht startet.",
+        "Store: 50 beliebte Windows-Programme mehr auf der Seite „Für Windows“. Sie sind als „Empfohlen, noch nicht getestet“ markiert, bis wir ihre Installation geprüft haben.",
+        "Store: Die winget-Liste wird jede Woche direkt bei Microsoft aktualisiert, neue Programme sind ohne WinDoesNot-Update auffindbar. Fehlende Symbole lädt der Store aus winget nach.",
+        "Store: Beim Öffnen zeigen Platzhalter, wo Apps erscheinen, die Seite springt nicht mehr. Ohne laufende Aktion steht unten „Gerade läuft kein Vorgang“.",
+        "Netzwerk: Die Seitenleiste zeigt beim Start nicht mehr kurz Einträge, die gleich wieder verschwinden."
       ],
       "en": [
         "The start menu no longer flickers when it opens, and icons are not reloaded every time (also fixes a rare shell crash when scrolling the start menu).",
@@ -21,7 +25,11 @@
         "Moving from Linux: one unreadable file no longer fails the whole finding, it is skipped and named. Running programs such as Firefox are reported before copying.",
         "Moving from Windows: FileZilla servers, WinSCP sessions and SSH keys come along.",
         "Files: connect network drives under This PC, like on Windows (NAS, smb://, sftp://).",
-        "Windows mode: a clear message when the software TPM does not start."
+        "Windows mode: a clear message when the software TPM does not start.",
+        "Store: 50 more popular Windows programs on the “For Windows” page. They are marked “Recommended, not tested yet” until we have checked their installation.",
+        "Store: The winget list is refreshed weekly straight from Microsoft, so new programs show up without a WinDoesNot update. The Store fetches missing icons from winget.",
+        "Store: Placeholders show where apps will appear while the page loads, so it no longer jumps. With nothing running, the bottom bar says “No activity right now”.",
+        "Network: The sidebar no longer flashes entries on start that vanish right away."
       ]
     },
     {
