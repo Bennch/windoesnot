@@ -10,6 +10,7 @@ from . import install, setup
 DATA = os.environ.get("WINDOESNOT_CATALOG", "/usr/share/windoesnot/winmode/catalog.json")
 SOURCE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "catalog.json")
 INDEX_DATA = "/usr/share/windoesnot/winmode/winget-index.json"
+INDEX_REFRESHED = "/var/lib/windoesnot/winmode/winget-index.json"
 INDEX_SOURCE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "winget-index.json")
 
 
@@ -17,7 +18,8 @@ def winget_known(package_id):
     """Only exact IDs from the shipped source index may reach PowerShell."""
     if not isinstance(package_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,199}", package_id):
         return False
-    path = INDEX_DATA if os.path.isfile(INDEX_DATA) else INDEX_SOURCE
+    # The weekly refresh (winget_index.REFRESHED, root-owned) wins over the ISO snapshot.
+    path = next((p for p in (INDEX_REFRESHED, INDEX_DATA) if os.path.isfile(p)), INDEX_SOURCE)
     try:
         with open(path, encoding="utf-8") as f:
             return any(row.get("id") == package_id for row in json.load(f))

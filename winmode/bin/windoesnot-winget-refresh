@@ -1,0 +1,12 @@
+#!/usr/bin/python3
+"""Weekly refresh of the winget index used by the Store search and Windows mode installs."""
+import sys
+sys.path.insert(0, "/usr/lib/windoesnot")
+from winmode import winget_index
+
+try:
+    count = winget_index.refresh()
+except Exception as exc:  # keep the previous index; the timer retries next time
+    print(f"winget index not refreshed: {exc}", file=sys.stderr)
+    sys.exit(1)
+print(f"winget index refreshed: {count} packages")

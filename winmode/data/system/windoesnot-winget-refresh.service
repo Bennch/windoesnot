@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the winget package index for the Store
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/windoesnot-winget-refresh
+Nice=10
+IOSchedulingClass=idle
+ProtectHome=yes
+PrivateTmp=yes
