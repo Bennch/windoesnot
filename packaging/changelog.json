@@ -17,7 +17,7 @@
         "Store: Die winget-Liste wird jede Woche direkt bei Microsoft aktualisiert, neue Programme sind ohne WinDoesNot-Update auffindbar. Fehlende Symbole lädt der Store aus winget nach.",
         "Store: Beim Öffnen zeigen Platzhalter, wo Apps erscheinen, die Seite springt nicht mehr. Ohne laufende Aktion steht unten „Gerade läuft kein Vorgang“.",
         "Netzwerk: Die Seitenleiste zeigt beim Start nicht mehr kurz Einträge, die gleich wieder verschwinden.",
-        "Installer: „Festplatte löschen“ legt wieder Btrfs an. Seit kpmcore 26.12 wurde trotz Anzeige von btrfs still ext4 installiert, ohne Systemstände und Wiederherstellung.",
+        "Installer: „Festplatte löschen“ legt wieder Btrfs an. Seit kpmcore 26.12 wurde trotz Anzeige von btrfs still ext4 installiert, ohne Systemstände und Wiederherstellung. Auf älteren BIOS-Rechnern bleibt es bei ext4, weil GRUB dort Kernel von Btrfs nicht laden kann.",
         "Store: Auf einem frisch installierten System stehen Repo-Pakete nicht mehr als AUR in der Liste."
       ],
       "en": [
@@ -32,7 +32,7 @@
         "Store: The winget list is refreshed weekly straight from Microsoft, so new programs show up without a WinDoesNot update. The Store fetches missing icons from winget.",
         "Store: Placeholders show where apps will appear while the page loads, so it no longer jumps. With nothing running, the bottom bar says “No activity right now”.",
         "Network: The sidebar no longer flashes entries on start that vanish right away.",
-        "Installer: “Erase disk” creates Btrfs again. Since kpmcore 26.12 it silently installed ext4 while showing btrfs, without system snapshots or rollback.",
+        "Installer: “Erase disk” creates Btrfs again. Since kpmcore 26.12 it silently installed ext4 while showing btrfs, without system snapshots or rollback. Older BIOS machines keep ext4, because GRUB cannot load kernels from Btrfs there.",
         "Store: On a fresh install, repository packages are no longer listed as AUR."
       ]
     },

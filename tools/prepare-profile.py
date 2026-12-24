@@ -230,6 +230,7 @@ def main():
     subprocess.run([sys.executable, str(ROOT/'tools/patch-calamares-bootloader.py'), str(payload/'vendor/calamares')], check=True)
     subprocess.run([sys.executable, str(ROOT/'tools/patch-calamares-devices.py'), str(payload/'vendor/calamares')], check=True)
     subprocess.run([sys.executable, str(ROOT/'tools/patch-calamares-kpmcore.py'), str(payload/'vendor/calamares')], check=True)
+    subprocess.run([sys.executable, str(ROOT/'tools/patch-calamares-bios-fs.py'), str(payload/'vendor/calamares')], check=True)
     # Keep the upstream checkout untouched; add our modules only to the generated build copy.
     shutil.copytree(ROOT / 'iso/modules', payload / 'vendor/calamares/src/modules', dirs_exist_ok=True)
     shutil.copy2(args.source_manifest, payload / 'sources.json')
