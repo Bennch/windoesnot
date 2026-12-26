@@ -3,8 +3,7 @@
   "releases": [
     {
       "version": "0.2.1-1",
-      "date": "2026-12-24",
-      "unreleased": true,
+      "date": "2026-12-26",
       "de": [
         "Startmenü flackert beim Öffnen nicht mehr kurz, und Symbole werden nicht bei jedem Öffnen neu geladen (behebt auch einen seltenen Absturz der Oberfläche beim Scrollen im Startmenü).",
         "Umzug von Linux: Die Umzugsapp zeigt alles mit Namen (Profile mit Konten, VMs, WLANs, FTP-Server, Projekte, Laufzeitumgebungen, Spiele) und sieht aus wie die Windows-Umzugsapp. Es gibt sie auch als eigenen Download für das alte Linux.",

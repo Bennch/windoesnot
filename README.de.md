@@ -21,7 +21,7 @@ und [Quickshell](https://quickshell.org).
 </div>
 
 > [!WARNING]
-> **Version 0.1.0-33.** [ISO herunterladen](https://windoesnot.me/download/).
+> **Version 0.2.1.** [ISO herunterladen](https://windoesnot.me/download/).
 > Getestet in UEFI-VMs und auf einem Laptop von 2010 (BIOS-Start). Secure Boot und AMD-Grafik sind noch nicht getestet.
 
 ## Worum es geht
@@ -83,7 +83,7 @@ mit eigenem API-Schlüssel sprechen kann. Ohne deine Einrichtung wird nichts ges
 | Signierte Komponentenupdates | [Einmalige Einrichtung](UPDATE-CHANNEL.md#deutsch) · Update in einer UEFI-VM geprüft |
 | Echte Hardware: BIOS-Start, alte CPU und Grafik (Laptop von 2010, Leichtmodus), Rechner des Autors mit mehreren Monitoren | Getestet |
 | Secure Boot, AMD-Grafik, andere Laptops | **Noch nicht getestet** |
-| Öffentlicher ISO-Download | [Download-Seite](https://windoesnot.me/download/) · aktuelle Version 0.1.0-33 |
+| Öffentlicher ISO-Download | [Download-Seite](https://windoesnot.me/download/) · aktuelle Version 0.2.1 |
 
 ## Bauen
 

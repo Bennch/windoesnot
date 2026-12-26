@@ -21,7 +21,7 @@ built on [CachyOS](https://cachyos.org), [Hyprland](https://hypr.land) and
 </div>
 
 > [!NOTE]
-> **Version 0.2.0.** [Download the ISO](https://windoesnot.me/en/download/).
+> **Version 0.2.1.** [Download the ISO](https://windoesnot.me/en/download/).
 > Stable in daily use, but not 1.0 yet: make a backup before you install.
 > Tested in UEFI virtual machines and on a 2010 laptop (BIOS boot). Secure Boot and AMD graphics are not tested yet.
 
@@ -94,7 +94,7 @@ provides access to common applications and setup information.
 | Signed component updates | [One-time setup](UPDATE-CHANNEL.md) · upgrade checked in a UEFI VM |
 | Real hardware: BIOS boot, old CPU and graphics (2010 laptop, light mode), author's PC with several monitors | Tested |
 | Secure Boot, AMD graphics, other laptops | **Not tested yet** |
-| Public ISO download | [Download page](https://windoesnot.me/en/download/) · current version 0.1.0-33 |
+| Public ISO download | [Download page](https://windoesnot.me/en/download/) · current version 0.2.1 |
 
 ## Building
 

@@ -7,6 +7,28 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 
 
 
+## 0.2.1-1 (2026-12-26)
+
+- The start menu no longer flickers when it opens, and icons are not reloaded every time (also fixes a rare shell crash when scrolling the start menu).
+- Moving from Linux: the move app shows everything by name (profiles with accounts, VMs, Wi-Fi, FTP servers, projects, runtimes, games) and looks like the Windows move app. It is also a separate download for the old Linux.
+- Moving from Linux: the program list comes along; the installer reinstalls explicitly installed packages and Flatpak apps after the first start. Docker volumes and single VMs can be chosen one by one.
+- Moving from Linux: one unreadable file no longer fails the whole finding, it is skipped and named. Running programs such as Firefox are reported before copying.
+- Moving from Windows: FileZilla servers, WinSCP sessions and SSH keys come along.
+- Files: connect network drives under This PC, like on Windows (NAS, smb://, sftp://).
+- Windows mode: a clear message when the software TPM does not start.
+- Store: 50 more popular Windows programs on the “For Windows” page. They are marked “Recommended, not tested yet” until we have checked their installation.
+- Store: The winget list is refreshed weekly straight from Microsoft, so new programs show up without a WinDoesNot update. The Store fetches missing icons from winget.
+- Store: Placeholders show where apps will appear while the page loads, so it no longer jumps. With nothing running, the bottom bar says “No activity right now”.
+- Network: The sidebar no longer flashes entries on start that vanish right away.
+- Installer: “Erase disk” creates Btrfs again. Since kpmcore 26.12 it silently installed ext4 while showing btrfs, without system snapshots or rollback. Older BIOS machines keep ext4, because GRUB cannot load kernels from Btrfs there.
+- Store: On a fresh install, repository packages are no longer listed as AUR.
+- Installer: When the system is not installed with Btrfs (manual partitioning, another file system, older BIOS machines), the installer warns beforehand that system states will be missing.
+- Settings > Backups: Without Btrfs the “System states” section is gone and a short note explains why. File backup stays.
+- Installer: “Erase disk” and “Install alongside” no longer ask for a file system (UEFI: Btrfs, BIOS: ext4). Other file systems remain available through manual partitioning.
+- Windows mode: On Btrfs the Windows disk could collect checksum errors, so Windows crashed during setup and stayed at the password screen. The disk is now created without copy-on-write, and existing disks are attached safely.
+- New installations: the Windows disk lives in its own subvolume; system states neither copy nor roll it back.
+- Windows mode: A stuck setup is detected, explained and retried. No more stops on the Windows language page, and restarting the PC during setup no longer hangs.
+
 ## 0.2.0-1 (2026-12-22)
 
 - Monitors: variable refresh rate (VRR) per monitor with Off, Fullscreen only and On. It ships as Fullscreen only, so 144 Hz monitors no longer flicker on the desktop.
