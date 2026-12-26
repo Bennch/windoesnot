@@ -10,7 +10,7 @@ import time
 ROOT=Path(__file__).resolve().parent.parent
 parser=argparse.ArgumentParser()
 parser.add_argument('--vm-name',default='debug')
-parser.add_argument('action',choices=['status','screenshot','stop','hmp','exec','agent-info','push','pull','click','type'])
+parser.add_argument('action',choices=['status','screenshot','stop','hmp','exec','agent-info','push','pull','click','type','wheel'])
 parser.add_argument('arguments',nargs=argparse.REMAINDER)
 args=parser.parse_args()
 if not args.vm_name or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-' for c in args.vm_name):parser.error('Invalid VM name')
@@ -39,6 +39,18 @@ if args.action=='click':
     command('input-send-event',{'events':[{'type':'abs','data':{'axis':'x','value':round(x*32767/width)}},{'type':'abs','data':{'axis':'y','value':round(y*32767/height)}}]})
     command('input-send-event',{'events':[{'type':'btn','data':{'button':'left','down':True}}]})
     command('input-send-event',{'events':[{'type':'btn','data':{'button':'left','down':False}}]})
+elif args.action=='wheel':
+    # wheel N [x y]: negative scrolls down, positive up; x y (1280x800) moves the pointer there first.
+    steps=int(args.arguments[0])
+    if len(args.arguments)==3:
+        x,y=map(int,args.arguments[1:])
+        command('input-send-event',{'events':[{'type':'abs','data':{'axis':'x','value':round(x*32767/1280)}},{'type':'abs','data':{'axis':'y','value':round(y*32767/800)}}]})
+        time.sleep(.3)
+    button='wheel-down' if steps<0 else 'wheel-up'
+    for _ in range(abs(steps)):
+        for down in (True,False):
+            command('input-send-event',{'events':[{'type':'btn','data':{'button':button,'down':down}}]})
+        time.sleep(.1)
 elif args.action=='type':
     text=' '.join(args.arguments)
     for character in text:
