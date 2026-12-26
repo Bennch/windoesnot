@@ -2741,6 +2741,10 @@ FloatingWindow {
                                     text: Lang.get(labelKey, uiLanguage)
                                     font.pixelSize: UiI.UiScale.px(14)
                                     color: darkMode ? "#aaa" : "#555"
+                                    width: parent.width - 40
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
