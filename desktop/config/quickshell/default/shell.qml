@@ -2283,7 +2283,7 @@ PanelWindow {
                             onEntered: {
                                 if (model.isSeparator) return
                                 var tipText = ""
-                                if (model.iconType === "weather") tipText = Math.round(panelWindow.weatherTemp) + "°C · " + panelWindow.wmoToDesc(panelWindow.weatherCode)
+                                if (model.iconType === "weather") tipText = (panelWindow.weatherCode >= 0 ? Math.round(panelWindow.weatherTemp) : "--") + "°C · " + panelWindow.wmoToDesc(panelWindow.weatherCode)
                                 else if (model.iconType === "audio") tipText = "Audio"
                                 else if (model.iconType === "bluetooth") tipText = "Bluetooth"
                 else if (model.iconType === "network") tipText = Lang.get("shell.network", settingsMenu.uiLanguage)
@@ -8764,7 +8764,7 @@ FloatingWindow {
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
-                        text: panelWindow.weatherTemp + "°C"
+                        text: (panelWindow.weatherCode >= 0 ? panelWindow.weatherTemp : "--") + "°C"
                         font.pixelSize: UiI.UiScale.px(42); font.bold: true
                         color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
                     }

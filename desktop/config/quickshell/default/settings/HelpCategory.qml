@@ -77,6 +77,7 @@ Column {
         }
 
         Rectangle {
+            id: restartButton
             width: restartLabel.implicitWidth + 28
             height: 34
             radius: settingsMenu.borderRadius
@@ -88,8 +89,8 @@ Column {
             Behavior on color { ColorAnimation { duration: 120 } }
 
             states: State {
-                when: parent.hovered
-                PropertyChanges { target: parent; color: settingsMenu.darkMode ? Qt.rgba(1,1,1,0.07) : Qt.rgba(0,0,0,0.05) }
+                when: restartButton.hovered
+                PropertyChanges { target: restartButton; color: settingsMenu.darkMode ? Qt.rgba(1,1,1,0.07) : Qt.rgba(0,0,0,0.05) }
             }
 
             Row {

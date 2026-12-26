@@ -177,7 +177,7 @@ Column {
                     ListElement {
                         value: "floating"
                         labelKey: "appearance.floating"
-                        icon: "../img/Win11-dark/actions/symbolic/window-new-symbolic.svg"
+                        icon: "../img/Win11-dark/actions/symbolic/new-window-symbolic.svg"
                         descKey: "appearance.floatingDesc"
                     }
                 }

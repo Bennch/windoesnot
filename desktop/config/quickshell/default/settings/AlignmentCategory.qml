@@ -562,11 +562,11 @@ Column {
                     font.pixelSize: UiI.UiScale.px(12)
                     color: settingsMenu.darkMode ? "#888" : "#666"
                     text: currentPlaceText()
-                    onTextChanged: if (text !== currentPlaceText()) geocodeStatusReset.restart()
+                    onTextChanged: () => { if (text !== currentPlaceText()) geocodeStatusReset.restart() }
                     function currentPlaceText() {
                         return settingsMenu.weatherLatitude !== 0
                             ? settingsMenu.weatherCity + "  (" + settingsMenu.weatherLatitude.toFixed(2) + "°, " + settingsMenu.weatherLongitude.toFixed(2) + "°)"
-                            : "Noch kein Standort gesetzt"
+                            : (settingsMenu.uiLanguage === "de" ? "Noch kein Standort gesetzt" : "No location set yet")
                     }
                 }
                 Timer {
