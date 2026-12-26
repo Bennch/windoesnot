@@ -67,6 +67,12 @@ def find(lines, needle, exact=False):
     return max(hits, key=lambda p: p[1]) if hits else None
 
 
+def loader_label(lines, name):
+    """The radio button's own label ("OLimine"), not a description that mentions the name."""
+    return next(((x, y) for text, x, y in lines
+                 if norm(text).endswith(norm(name)) and len(norm(text)) <= len(norm(name)) + 2), None)
+
+
 def button(lines, names, below=0):
     """An exact label; below=680 limits it to the installer's bottom button row (the sidebar says the same words)."""
     lines = [line for line in lines if line[2] > below]
@@ -109,7 +115,8 @@ def main():
             screen.click(*ok)
         elif started:
             # The confirmation can appear late: click it whenever it is still there.
-            confirm = button([line for line in lines if line[2] < 600], words['install'][:1])
+            # x > 250: not the sidebar, whose "Install" reads much like the confirm button.
+            confirm = button([line for line in lines if line[2] < 600 and line[1] > 250], words['install'][:1])
             if confirm:
                 screen.click(*confirm, wait=10)
                 continue
@@ -129,8 +136,8 @@ def main():
         elif find(lines, words['partitions']) and not erased and find(lines, words['erase']):
             screen.click(*find(lines, words['erase']), wait=4)
             erased = True
-        elif args.loader and not picked and find(lines, args.loader):
-            screen.click(*find(lines, args.loader), wait=2)
+        elif args.loader and not picked and loader_label(lines, args.loader):
+            screen.click(*loader_label(lines, args.loader), wait=2)
             picked = True
         elif find(lines, words['users']) and not named:
             # Each field is found by its placeholder text.
