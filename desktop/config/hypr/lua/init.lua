@@ -140,6 +140,11 @@ if not verify and not isolated then
     hl.on("hyprland.start", function()
         for _, command in ipairs(reference.autostart) do
             if not liteMode or not command:match("^swaync$") and not command:match("^snappy%-switcher %-%-daemon$") then
+                -- swaync also has a D-Bus activated unit: started directly, an early notification launched a second
+                -- copy, and swaync.service was left as a failed unit after login. Start it through that unit.
+                if command == "swaync" then
+                    command = "sh -c 'dbus-update-activation-environment --systemd WAYLAND_DISPLAY && systemctl --user start swaync.service || exec swaync'"
+                end
                 hl.exec_cmd(command)
             end
         end
