@@ -2166,6 +2166,10 @@ class DesktopIcon(Gtk.Box):
 
         popover.connect("closed", self._on_rename_closed)
         popover.popup()
+        # Select the name without its extension, so typing over it keeps ".txt" (after popup: focusing selects all).
+        stem = os.path.splitext(self.spec['name'])[0]
+        entry.grab_focus_without_selecting()
+        entry.select_region(0, len(stem) if os.path.isfile(self._original_file_path) else -1)
 
     def _rename_on_key(self, ctrl, keyval, keycode, state):
         if keyval == Gdk.KEY_Escape:
