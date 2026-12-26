@@ -18,10 +18,10 @@ from rapidocr import RapidOCR
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = 'Test12345'
 TEXT = {
-    'de': dict(icon='installier', next=['Weiter'], install=['Jetzt installieren', 'Installieren'], erase='Festplatte löschen',
+    'de': dict(icon='installier', next=['Weiter'], install=['Jetzt installieren', 'Installieren'], erase='Festplatte löschen', alongside='Parallel dazu',
                ok=['OK'], failed=['fehlgeschlagen'], done=['Alle Schritte', 'wurde auf Ihrem', 'wurde auf deinem', 'Jetzt neu starten', 'abgeschlossen'],
                users='Vor- und Nachname', fields=['Dein vollständiger Name', 'Passwort', 'Passwort wiederholen'], summary='bersicht', partitions='Speichermedium', boot='Startmenü'),
-    'en': dict(icon='Install', next=['Next'], install=['Install now', 'Install'], erase='Erase disk',
+    'en': dict(icon='Install', next=['Next'], install=['Install now', 'Install'], erase='Erase disk', alongside='Install alongside',
                ok=['OK'], failed=['Installation Failed'], done=['All done', 'has been installed', 'Restart now'],
                users='What is your name', fields=['Your Full Name', 'Password', 'Repeat Password'], summary='This is an overview', partitions='Select storage', boot='Boot menu'),
 }
@@ -93,9 +93,12 @@ def main():
     parser.add_argument('vm')
     parser.add_argument('--lang', choices=TEXT, default='de')
     parser.add_argument('--loader', help='boot menu entry to pick, e.g. rEFInd; default keeps the preselected one')
+    parser.add_argument('--alongside', action='store_true', help='install next to the existing system instead of erasing')
     parser.add_argument('--timeout', type=int, default=1500)
     args = parser.parse_args()
     words, screen = TEXT[args.lang], Screen(args.vm)
+    if args.alongside:
+        words = {**words, 'erase': words['alongside']}
     end = time.time() + args.timeout
     subprocess.run(['timeout', '240', 'bash', '-c', f'until python3 tools/vmctl.py --vm-name {args.vm} exec /usr/bin/pgrep '
                     'Hyprland >/dev/null 2>&1; do sleep 4; done'], cwd=ROOT, check=True)
