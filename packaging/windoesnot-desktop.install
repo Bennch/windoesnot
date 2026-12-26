@@ -13,6 +13,10 @@ post_install() {
 
 post_upgrade() {
     _wdn_shim
+    # Releases up to 0.2.1 never enabled printing. Only for that step, so a later "disable" by the user stays.
+    if [ "$(vercmp "$2" 0.2.2)" -lt 0 ] && [ -e /usr/lib/systemd/system/cups.socket ]; then
+        systemctl enable --now cups.socket >/dev/null 2>&1 || true
+    fi
 }
 
 pre_remove() {

@@ -4,7 +4,8 @@ export PATH="$HOME/.local/bin:$PATH"
 export XDG_CURRENT_DESKTOP=Hyprland
 export XDG_SESSION_DESKTOP=Hyprland
 export XDG_SESSION_TYPE=wayland
-windoesnot-initialize
+# A full disk makes this fail; the desktop must still start so the user can free space.
+windoesnot-initialize || echo "windoesnot-initialize failed, starting with the existing configuration" >&2
 (windoesnot-boot-fallback-notice >/dev/null 2>&1 &)
 # Live "restore points" boot entry: the list opens by itself once the desktop is up.
 if grep -qw windoesnot.recovery=1 /proc/cmdline 2>/dev/null; then

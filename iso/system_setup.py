@@ -155,6 +155,10 @@ def mirrors_stage(root, timeout=180):
         ranked = result.returncode == 0
         if not ranked:
             print(result.stderr[-2000:], file=sys.stderr)
+        else:
+            checker = Path('/usr/lib/windoesnot/mirror_check.py')
+            if checker.is_file():
+                subprocess.run([sys.executable, str(checker)], timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
         ranked = False
     if ranked:

@@ -541,6 +541,7 @@ def maintenance_apply(action, payload):
     if action == 'mirrors-rank':
         require_online()
         command('/usr/bin/cachyos-rate-mirrors', timeout=1800)
+        command('/usr/bin/python3', '/usr/lib/windoesnot/mirror_check.py', timeout=600)
         MIRRORS_MARKER.parent.mkdir(parents=True, exist_ok=True)
         MIRRORS_MARKER.touch()
         update_setup(mirrors_ranked=True)

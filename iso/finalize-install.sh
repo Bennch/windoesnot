@@ -63,6 +63,7 @@ elif [[ -f /etc/ufw/ufw.conf ]]; then
   sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
   timeout --kill-after=2 30 systemctl enable ufw.service 2>/dev/null || echo 'ufw.service could not be enabled' >&2
 fi
-# Network printer discovery (cups dnssd backend, nss-mdns) needs avahi. cups stays on demand.
+# Network printer discovery (cups dnssd backend, nss-mdns) needs avahi. cups stays on demand (socket).
+timeout --kill-after=2 30 systemctl enable cups.socket 2>/dev/null || echo 'cups.socket could not be enabled' >&2
 timeout --kill-after=2 30 systemctl enable avahi-daemon.service 2>/dev/null || echo 'avahi-daemon.service could not be enabled' >&2
 timeout --kill-after=2 30 systemctl set-default graphical.target
