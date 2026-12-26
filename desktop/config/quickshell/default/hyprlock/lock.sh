@@ -31,4 +31,12 @@ else
     exit 1
 fi
 
-exec hyprlock
+# A personal hyprlock.conf wins; without one (every fresh install) use the one shipped next to this script.
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprlock.conf"
+[ -f "$conf" ] || conf="$(dirname -- "$0")/hyprlock.conf"
+case ${LC_MESSAGES:-${LANG:-}} in
+    de*) export WDN_LOCK_HINT="Passwort eingeben, um zu entsperren" WDN_LOCK_PLACEHOLDER="Passwort" ;;
+    *) export WDN_LOCK_HINT="Type your password to unlock" WDN_LOCK_PLACEHOLDER="Password" ;;
+esac
+export WDN_LOCK_BG="$tmp_png"
+exec hyprlock -c "$conf"
