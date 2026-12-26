@@ -789,7 +789,8 @@ def status_report():
     available = False
     base = None
     try:
-        base, _ = resolve_target(config['target'], mount=False)
+        # Mounts a plugged-in drive: nothing else does after a reboot, and "Back up now" needs it to be available.
+        base, _ = resolve_target(config['target'])
         available = True
     except BackupError:
         pass
