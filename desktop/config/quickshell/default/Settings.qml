@@ -2351,14 +2351,11 @@ FloatingWindow {
     function updateSystemLocale() {
         localeChangeBusy = true
         localeChangeFailed = false
-        localeProc.command = ["localectl", "set-locale", "LANG=" + pendingSystemLocale, "LC_MESSAGES=" + pendingSystemLocale, "LC_TIME=" + pendingSystemLocale]
-        for (var i = 0; i < systemLocalesModel.count; i++) {
-            var entry = systemLocalesModel.get(i)
-            if (entry.value === pendingSystemLocale && entry.installed === false) {
-                localeProc.command = ["windoesnot-language-setup", pendingSystemLocale.startsWith("de_") ? "de" : "en"]
-                break
-            }
-        }
+        // Not localectl for the two shipped languages: localed gives the password prompt only 25 seconds, then
+        // fails the change and faillock counts it as a wrong password. pkexec waits for the user.
+        const shipped = {"de_DE.UTF-8": "de", "en_US.UTF-8": "en"}[pendingSystemLocale]
+        localeProc.command = shipped ? ["windoesnot-language-setup", shipped]
+            : ["localectl", "set-locale", "LANG=" + pendingSystemLocale, "LC_MESSAGES=" + pendingSystemLocale, "LC_TIME=" + pendingSystemLocale]
         localeProc.running = true
     }
 
