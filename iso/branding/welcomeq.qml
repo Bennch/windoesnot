@@ -86,8 +86,8 @@ Page {
             font.pixelSize: 13
             wrapMode: Text.WordWrap
             text: welcome.german
-                ? "Wir sind kurz vor der ersten Version. Sichere vorher deine Daten, die Installation verändert den gewählten Datenträger."
-                : "We are close to the first release. Back up your data first: the installation changes the disk you select."
+                ? "Sichere vorher deine Daten, die Installation verändert den gewählten Datenträger."
+                : "Back up your data first: the installation changes the disk you select."
         }
 
         Item { Layout.fillHeight: true }

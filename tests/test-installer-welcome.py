@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 qml = (ROOT / 'iso/branding/welcomeq.qml').read_text()
 texts = re.findall(r'"([^"\n]{12,})"', qml)
 assert not [t for t in texts if '—' in t or '–' in t], 'no em/en dashes in UI text (project rule)'
-for needle in ('Du bist auf der richtigen Seite.', "You're on the right side.", 'kurz vor der ersten Version', 'close to the first release',
+for needle in ('Du bist auf der richtigen Seite.', "You're on the right side.", 'Sichere vorher deine Daten', 'Back up your data first',
                'config.languagesModel', 'config.localeIndex', 'qrc:/Requirements.qml'):
     assert needle in qml, needle
 assert 'early preview' not in qml.lower() and 'frühe vorschau' not in qml.lower()
