@@ -44,6 +44,8 @@ with mock.patch.dict(sys.modules, {"gi": None, "gi.repository": None}):
 # The power menus go through it.
 root = pathlib.Path(__file__).resolve().parents[1] / "desktop/config/quickshell/default"
 shell = (root / "shell.qml").read_text()
-assert shell.count('"windoesnot-leave", "shutdown"') == 2 and shell.count('"windoesnot-leave", "signout"') == 2, "power menus"
+assert shell.count('"windoesnot-leave", "shutdown"') == 2 and shell.count('"windoesnot-leave", "signout"') == 1, "power menus"
+# The start menu's padlock locks; it used to sign out and close every program.
+assert 'hyprlock/lock.sh' in shell.split("id: lockProc", 1)[1].split("running:", 1)[0], "lock button"
 assert "loginctl terminate-user" not in shell and '"systemctl", "poweroff"' not in shell
 print("PASS: windoesnot-leave asks first, signs out through Hyprland, power menus use it")
