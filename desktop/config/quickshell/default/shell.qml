@@ -6146,7 +6146,7 @@ FloatingWindow {
 
                             Process {
                                 id: lockProc
-                                command: ["windoesnot-leave", "signout"]
+                                command: ["sh", "-c", "exec \"$HOME/.config/quickshell/default/hyprlock/lock.sh\""]
                                 running: false
                             }
 
