@@ -1063,24 +1063,14 @@ FloatingWindow {
 
     Process {
         id: timezoneProc
-        command: ["bash", "-c", ""]
         running: false
-        onRunningChanged: {
-            if (!running) {
-                console.log("Timezone updated")
-            }
-        }
+        stdout: StdioCollector { onStreamFinished: settingsMenu.acceptTimeZone(this.text.trim()) }
     }
 
     Process {
         id: ntpProc
-        command: ["bash", "-c", ""]
         running: false
-        onRunningChanged: {
-            if (!running) {
-                console.log("NTP settings updated")
-            }
-        }
+        stdout: StdioCollector { onStreamFinished: settingsMenu.acceptNtp(this.text.trim()) }
     }
 
     function updateWindowPositions() {
@@ -2355,7 +2345,7 @@ FloatingWindow {
         // fails the change and faillock counts it as a wrong password. pkexec waits for the user.
         const shipped = {"de_DE.UTF-8": "de", "en_US.UTF-8": "en"}[pendingSystemLocale]
         localeProc.command = shipped ? ["windoesnot-language-setup", shipped]
-            : ["localectl", "set-locale", "LANG=" + pendingSystemLocale, "LC_MESSAGES=" + pendingSystemLocale, "LC_TIME=" + pendingSystemLocale]
+            : ["pkexec", "--disable-internal-agent", "localectl", "set-locale", "LANG=" + pendingSystemLocale, "LC_MESSAGES=" + pendingSystemLocale, "LC_TIME=" + pendingSystemLocale]
         localeProc.running = true
     }
 
@@ -2383,20 +2373,35 @@ FloatingWindow {
         } else uiLanguage = previousUiLanguage
     }
 
-    function updateTimeZone() {
-        console.log("Updating timezone to:", timeZone)
+    // Through pkexec: timedated itself gives the password prompt only 25 seconds. The system's real value is read
+    // back, so a cancelled prompt does not leave the setting showing something else.
+    function setSystemTime(process, verb, value, property) {
+        process.command = ["sh", "-c", "pkexec --disable-internal-agent timedatectl \"$1\" \"$2\" >&2; timedatectl show -p \"$3\" --value", "sh", verb, value, property]
+        process.running = true
+    }
 
-        var cmd = "timedatectl set-timezone " + timeZone
-        timezoneProc.command = ["bash", "-c", cmd]
-        timezoneProc.running = true
+    function updateTimeZone() {
+        setSystemTime(timezoneProc, "set-timezone", timeZone, "Timezone")
     }
 
     function updateNtpSettings() {
-        console.log("Updating NTP to:", ntpEnabled)
+        setSystemTime(ntpProc, "set-ntp", ntpEnabled ? "true" : "false", "NTP")
+    }
 
-        var cmd = "timedatectl set-ntp " + (ntpEnabled ? "true" : "false")
-        ntpProc.command = ["bash", "-c", cmd]
-        ntpProc.running = true
+    function acceptTimeZone(value) {
+        if (!value || value === timeZone) return
+        isLoadingSettings = true
+        timeZone = value
+        isLoadingSettings = false
+        saveSettings()
+    }
+
+    function acceptNtp(value) {
+        if (!value || (value === "yes") === ntpEnabled) return
+        isLoadingSettings = true
+        ntpEnabled = value === "yes"
+        isLoadingSettings = false
+        saveSettings()
     }
 
     function updateHyprbars() {
