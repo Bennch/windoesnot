@@ -126,7 +126,7 @@ def base_options(esp, cmdline=''):
 def render_entry(number, date, linux, initrd, options):
     return (f'title WinDoesNot restore point {date}\n'
             f'sort-key windoesnot-restore\n'
-            f'version snapshot {number}\n'
+            f'version snapshot-{number}\n'
             f'linux /{linux}\n'
             f'initrd /{initrd}\n'
             f'options {options}\n')
