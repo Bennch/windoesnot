@@ -65,7 +65,11 @@ Item {
     }
     function errorMessage(code) {
         const text = String(code || "")
-        return text === "unavailable" ? tr("offline") : text
+        if (text === "unavailable") return tr("offline")
+        if (text === "drive-disconnected") return tr("driveDisconnected")
+        if (text === "incomplete") return tr("incomplete")
+        if (text === "restore-incomplete") return tr("restoreIncomplete")
+        return text
     }
     function targetLabel() {
         const target = config.target
@@ -77,8 +81,8 @@ Item {
         if (running && status.message === "system") return tr("systemRunning")
         if (running) return tr("running").replace("%1", Math.round(Number(status.percent || 0)))
         if (!config.target) return tr("targetNone")
-        if (!available) return tr("offline")
         if (status.state === "error" && status.error) return tr("failed") + " " + errorMessage(status.error)
+        if (!available) return tr("offline")
         const last = Number(status.last_success || 0)
         const when = last > 0 ? tr("last").replace("%1", relativeTime(last)).replace("%2", absoluteTime(last)) : tr("never")
         return when + " - " + tr("points").replace("%1", Number(info.points || 0))
@@ -598,7 +602,7 @@ Item {
         }
 
         // Honest notes
-        Note { objectName: "fileBackupHints"; text: card.tr("hintEncrypt") + "\n" + card.tr("hintFat") + "\n" + card.tr("hintSystem")
+        Note { objectName: "fileBackupHints"; text: (card.config.engine === "restic" ? "" : card.tr("hintEncrypt") + "\n") + card.tr("hintFat") + "\n" + card.tr("hintSystem")
             + (card.info.systemAvailable === true ? "\n" + card.tr("systemRestoreHint") + "\n" + card.systemRestoreCommand : "") }
     }
 }

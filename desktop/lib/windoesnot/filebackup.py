@@ -25,6 +25,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from urllib.parse import quote, unquote
 
 CONFIG_DIR = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'windoesnot'
 CACHE_DIR = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache')) / 'windoesnot'
@@ -72,6 +73,11 @@ def load_config():
 
 
 def save_config(config):
+    target = config.get('target')
+    if target and target.get('kind') == 'folder' and Path(target['path']).is_dir():
+        mounted = folder_mountpoint(Path(target['path']))
+        if mounted and mounted != '/':
+            config = {**config, 'target': {**target, 'mountpoint': mounted}}
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG_FILE.with_suffix('.tmp')
     tmp.write_text(json.dumps(config, indent=1, ensure_ascii=False))
@@ -148,8 +154,7 @@ def resolve_target(target, mount=True):
     kind = target.get('kind')
     if kind == 'folder':
         path = Path(target['path'])
-        if not path.is_dir():
-            raise BackupError('unavailable')
+        check_folder_mount(target)
         return path, filesystem_of(path)
     if kind == 'drive':
         for drive in list_drives():
@@ -182,6 +187,30 @@ def filesystem_of(path):
         return run('findmnt', '-no', 'FSTYPE', '-T', str(path)).stdout.strip() or 'unknown'
     except (OSError, subprocess.SubprocessError):
         return 'unknown'
+
+
+def check_folder_mount(target):
+    """Reject a stale directory left under a removable-drive mount location."""
+    if not target or target.get('kind') != 'folder':
+        return
+    path = Path(target['path'])
+    under_removable = path.parts[:2] in (('/', 'media'), ('/', 'mnt')) or path.parts[:3] == ('/', 'run', 'media')
+    if not path.is_dir():
+        raise BackupError('drive-disconnected' if target.get('mountpoint') or under_removable else 'unavailable')
+    mounted = folder_mountpoint(path)
+    expected = target.get('mountpoint')
+    if (not mounted or
+            (expected and mounted != expected) or
+            (not expected and mounted == '/' and under_removable)):
+        raise BackupError('drive-disconnected')
+
+
+def folder_mountpoint(path):
+    try:
+        result = run('findmnt', '-no', 'TARGET', '-T', str(path))
+        return result.stdout.strip() if result.returncode == 0 else ''
+    except (OSError, subprocess.SubprocessError):
+        return ''
 
 
 def supports_hardlinks(root, filesystem):
@@ -249,8 +278,12 @@ def safe_relative(path):
 def browse(base, snapshot_id, rel=''):
     folder = snapshot_path(base, snapshot_id)
     folder = folder / safe_relative(rel) if rel else folder
+    if not folder.is_dir():
+        raise BackupError('Not found in this backup point')
     entries = []
     for entry in sorted(folder.iterdir(), key=lambda e: (not e.is_dir(), e.name.lower())):
+        if entry.name == '.incomplete':
+            continue
         try:
             st = entry.lstat()
         except OSError:
@@ -304,35 +337,60 @@ def run_backup(config=None, progress=None, force=False):
         base, filesystem = resolve_target(config['target'])
         if not os.access(base, os.W_OK):
             raise BackupError('The target is not writable')
+        check_folder_mount(config['target'])
         root = set_root(base)
         snaps = root / 'snapshots'
+        check_folder_mount(config['target'])
         snaps.mkdir(parents=True, exist_ok=True)
+        check_folder_mount(config['target'])
         (root / 'backup.json').write_text(json.dumps({'host': host_name(), 'user': os.environ.get('USER', ''), 'created': now().isoformat(timespec='seconds')}))
+        check_folder_mount(config['target'])
         hardlinks = supports_hardlinks(root, filesystem)
         stamp = now().strftime(STAMP)
         write_status(state='running', started=int(time.time()), percent=0, message='', error='', target=target_label(config['target']))
         for stale in snaps.glob('.*.partial'):
             shutil.rmtree(stale, ignore_errors=True)
         sources = [expand(s) for s in config['sources']]
+        incomplete = False
         if hardlinks:
-            previous = [s for s in sorted(snaps.iterdir()) if STAMP_RE.fullmatch(s.name)]
+            previous = [s for s in sorted(snaps.iterdir()) if STAMP_RE.fullmatch(s.name) and not (s / '.incomplete').exists()]
             partial = snaps / ('.%s.partial' % stamp)
+            check_folder_mount(config['target'])
             partial.mkdir()
             for source in sources:
                 sub = partial / source_name(source)
+                check_folder_mount(config['target'])
                 sub.mkdir(parents=True, exist_ok=True)
                 link = previous[-1] / source_name(source) if previous and (previous[-1] / source_name(source)).is_dir() else None
-                run_rsync(rsync_args(config, sub, link_dest=link) + [str(source) + '/', str(sub) + '/'], progress)
+                check_folder_mount(config['target'])
+                incomplete |= run_rsync(rsync_args(config, sub, link_dest=link) + [str(source) + '/', str(sub) + '/'], progress) == 23
+            if incomplete:
+                check_folder_mount(config['target'])
+                (partial / '.incomplete').touch()
+            check_folder_mount(config['target'])
             os.replace(partial, snaps / stamp)
         else:
             current = root / 'current'
             versions = root / 'versions' / stamp
             for source in sources:
                 sub = current / source_name(source)
+                check_folder_mount(config['target'])
                 sub.mkdir(parents=True, exist_ok=True)
-                run_rsync(rsync_args(config, sub, backup_dir=versions / source_name(source)) + ['--no-perms', '--no-owner', '--no-group', '-O']
-                          + [str(source) + '/', str(sub) + '/'], progress, mirror=True)
+                check_folder_mount(config['target'])
+                incomplete |= run_rsync(rsync_args(config, sub, backup_dir=versions / source_name(source)) + ['--no-perms', '--no-owner', '--no-group', '-O']
+                                        + [str(source) + '/', str(sub) + '/'], progress, mirror=True) == 23
+            check_folder_mount(config['target'])
             current.touch()
+            marker = current / '.incomplete'
+            if incomplete:
+                check_folder_mount(config['target'])
+                marker.touch()
+            else:
+                check_folder_mount(config['target'])
+                marker.unlink(missing_ok=True)
+        if incomplete:
+            raise BackupError('incomplete')
+        check_folder_mount(config['target'])
         prune(base, config['keep'])
         write_status(state='idle', last_success=int(time.time()), percent=100, message='', error='', mode='snapshots' if hardlinks else 'mirror')
         return {'ok': True, 'stamp': stamp, 'mode': 'snapshots' if hardlinks else 'mirror'}
@@ -347,7 +405,15 @@ def run_backup(config=None, progress=None, force=False):
 
 
 def source_name(source):
-    return 'home' if source == Path.home() else 'abs+' + str(source).strip('/').replace('/', '+')
+    return 'home' if source == Path.home() else 'abs2+' + quote(str(source).strip('/'), safe='')
+
+
+def legacy_source_origin(name):
+    matches = [expand(source) for source in load_config()['sources']
+               if name == 'abs+' + str(expand(source)).strip('/').replace('/', '+')]
+    if len(matches) > 1:
+        raise BackupError('Ambiguous old backup source; choose a restore destination')
+    return matches[0] if matches else Path('/') / name[4:].replace('+', '/')
 
 
 def run_rsync(args, progress=None, mirror=False):
@@ -373,10 +439,9 @@ def run_rsync(args, progress=None, mirror=False):
     process.wait()
     drainer.join(timeout=5)
     errors = ''.join(error_lines)
-    if process.returncode not in (0, 23, 24):   # 23/24: some files vanished or could not be read: still a usable point
+    if process.returncode not in (0, 23, 24):
         raise BackupError(errors.strip().splitlines()[-1] if errors.strip() else 'rsync failed (%d)' % process.returncode)
-    if process.returncode in (23, 24):
-        write_status(message='Some files could not be read and were skipped')
+    return process.returncode
 
 
 def target_label(target):
@@ -406,7 +471,7 @@ def prune(base, keep):
     snaps = root / 'snapshots'
     removed = []
     if snaps.is_dir():
-        names = [s.name for s in snaps.iterdir() if STAMP_RE.fullmatch(s.name)]
+        names = [s.name for s in snaps.iterdir() if STAMP_RE.fullmatch(s.name) and not (s / '.incomplete').exists()]
         wanted = keep_set(names, keep)
         for name in names:
             if name not in wanted:
@@ -446,7 +511,14 @@ def restore(base, snapshot_id, rel, destination=None, overwrite=True):
         # snapshots/<stamp>/<source name>/<path>: source name 'home' stands for the home folder
         if not parts:
             raise BackupError('Choose a file or folder')
-        origin = Path.home() if parts[0] == 'home' else Path('/') / parts[0][4:].replace('+', '/')
+        if parts[0] == 'home':
+            origin = Path.home()
+        elif parts[0].startswith('abs2+'):
+            origin = Path('/') / unquote(parts[0][5:])
+        elif parts[0].startswith('abs+'):
+            origin = legacy_source_origin(parts[0])
+        else:
+            raise BackupError('Invalid source')
         target = origin.joinpath(*parts[1:]) if parts[1:] else origin
     return place(source, target, overwrite)
 
@@ -466,7 +538,9 @@ def place(source, target, overwrite=True):
         result = run('rsync', '-aHAX', str(source) + '/', str(target) + '/', timeout=3600)
     else:
         result = run('rsync', '-aHAX', str(source), str(target), timeout=3600)
-    if result.returncode not in (0, 23, 24):
+    if result.returncode == 23:
+        raise BackupError('restore-incomplete')
+    if result.returncode not in (0, 24):
         raise BackupError(result.stderr.strip().splitlines()[-1] if result.stderr.strip() else 'restore failed')
     return str(target)
 
@@ -570,7 +644,7 @@ def restic_backup_args(config, base):
 
 
 def restic_forget_args(keep):
-    args = ['forget', '--prune', '--group-by', 'host', '--keep-last', '3']   # newest three always stay, like the rsync engine
+    args = ['forget', '--prune', '--host', host_name(), '--group-by', 'host', '--keep-last', '3']
     for period in ('hourly', 'daily', 'weekly', 'monthly'):
         if keep.get(period):
             args += ['--keep-' + period, str(int(keep[period]))]
@@ -588,6 +662,7 @@ def run_restic_backup(config, progress=None, interactive=False):
         base, _ = resolve_target(config['target'])
         if not os.access(base, os.W_OK):
             raise BackupError('The target is not writable')
+        check_folder_mount(config['target'])
         recovery_key = None
         if not PASSWORD_FILE.is_file():
             if not interactive:   # a silent background run must not create a key nobody has seen
@@ -596,8 +671,11 @@ def run_restic_backup(config, progress=None, interactive=False):
                 raise BackupError('This target already holds an encrypted backup: enter its recovery key first')
             recovery_key = create_password()
         write_status(state='running', started=int(time.time()), percent=0, message='', error='', target=target_label(config['target']))
+        check_folder_mount(config['target'])
         restic_init(base)
+        check_folder_mount(config['target'])
         run_restic(base, restic_backup_args(config, base), progress)
+        check_folder_mount(config['target'])
         restic_run(base, *restic_forget_args(config['keep']), timeout=6 * 3600)
         points = restic_points(base)
         write_status(state='idle', last_success=int(time.time()), percent=100, message='', error='', mode='restic',
