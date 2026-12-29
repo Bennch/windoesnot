@@ -16,6 +16,10 @@ und [Quickshell](https://quickshell.org).
 [Website](https://windoesnot.me/) · [Hilfe](https://windoesnot.me/hilfe/) ·
 [App-Store](https://github.com/Bennch/windoesnot-store) · [English](README.md)
 
+[![WinDoesNot-Desktop: Startmenü, Auswahlrechteck, Kalender und heller Modus](docs/screenshots/desktop-demo.de.gif)](https://windoesnot.me/)
+
+[![ISO herunterladen](https://img.shields.io/badge/ISO%20herunterladen-FE6F2D?style=for-the-badge)](https://windoesnot.me/download/)
+
 ![WinDoesNot-Desktop mit geöffneten Einstellungen](docs/screenshots/desktop-settings.jpg)
 
 </div>

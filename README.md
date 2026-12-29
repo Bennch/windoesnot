@@ -16,6 +16,10 @@ built on [CachyOS](https://cachyos.org), [Hyprland](https://hypr.land) and
 [Website](https://windoesnot.me/en/) · [Help & docs](https://windoesnot.me/en/help/) ·
 [App store](https://github.com/Bennch/windoesnot-store) · [Deutsch](README.de.md)
 
+[![WinDoesNot desktop: start menu, selection and light mode](docs/screenshots/desktop-demo.gif)](https://windoesnot.me/en/)
+
+[![Download the ISO](https://img.shields.io/badge/Download%20the%20ISO-FE6F2D?style=for-the-badge)](https://windoesnot.me/en/download/)
+
 ![WinDoesNot desktop with the settings app open](docs/screenshots/desktop-settings.jpg)
 
 </div>
