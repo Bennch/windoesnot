@@ -1,5 +1,6 @@
 // Port from Wild OS 36397e8 (GPLv3); product names adapted.
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -22,21 +23,22 @@ namespace WinDoesNot.Guest
             "accessibility|system tools|database compare|spreadsheet compare|telemetry|language preferences|office tools",
             RegexOptions.IgnoreCase);
 
-        static readonly HashSet<string> win10Tools = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "notepad.exe", "mspaint.exe", "explorer.exe", "SnippingTool.exe", "cmd.exe", "wt.exe"
-        };
-
+        // Only API listed in guest/api.txt, which has been seen to exist in Windows.
         static bool AllowedWindowsTool(string target, string windir)
         {
             // Windows 11 supplies these as packaged apps. Windows 10 still
             // points its Start shortcuts at classic Windows executables.
+            if (!target.StartsWith(windir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                return false;
+            string currentBuild = null;
+            using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                if (key != null) currentBuild = key.GetValue("CurrentBuildNumber") as string;
             int build;
-            string currentBuild = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion",
-                "CurrentBuildNumber", "") as string;
-            return int.TryParse(currentBuild, out build) && build < 22000 &&
-                win10Tools.Contains(Path.GetFileName(target)) &&
-                target.StartsWith(windir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            if (!int.TryParse(currentBuild, NumberStyles.Integer, CultureInfo.InvariantCulture, out build) || build >= 22000)
+                return false;
+            string name = Path.GetFileName(target).ToLowerInvariant();
+            return name == "notepad.exe" || name == "mspaint.exe" || name == "explorer.exe" ||
+                name == "snippingtool.exe" || name == "cmd.exe" || name == "wt.exe";
         }
 
         public static List<object> List(string account, bool icons)
