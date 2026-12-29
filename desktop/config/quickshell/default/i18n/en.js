@@ -598,6 +598,7 @@ var strings = {
     "filebackup.offline": "The backup target is not connected. Plug in the drive or connect the network share.",
     "filebackup.driveDisconnected": "The backup drive is not connected.",
     "filebackup.incomplete": "Backup incomplete: some files could not be read.",
+    "filebackup.ambiguousSource": "This old backup point cannot be assigned to one folder. Please choose a newer backup.",
     "filebackup.restoreIncomplete": "Restore incomplete. The previous version is in the trash.",
     "filebackup.targetNone": "No target chosen yet. Pick a drive or a network share below.",
     "filebackup.engine": "Backup type",

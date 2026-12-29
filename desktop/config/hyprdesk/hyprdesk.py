@@ -387,7 +387,8 @@ scrollbar slider:hover {{ background: {scroll_h}; }}
 .notification-group-headers {{ font-weight: bold; color: {txt}; margin-bottom: 5px; }}
 .low {{ border-left: 3px solid {accent}; }}
 .normal {{ border-left: 3px solid {accent}; }}
-.critical {{ border-left: 3px solid #ff4444; background: rgba(255, 68, 68, 0.1); }}
+/* Tint on top of the normal background; replacing it left black text on the bare wallpaper in light mode. */
+.critical {{ border-left: 3px solid #ff4444; background-image: linear-gradient(rgba(255, 68, 68, 0.1), rgba(255, 68, 68, 0.1)); }}
 """
 
 

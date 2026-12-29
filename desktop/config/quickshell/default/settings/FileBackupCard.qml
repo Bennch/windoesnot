@@ -69,13 +69,14 @@ Item {
         if (text === "drive-disconnected") return tr("driveDisconnected")
         if (text === "incomplete") return tr("incomplete")
         if (text === "restore-incomplete") return tr("restoreIncomplete")
+        if (text.startsWith("Ambiguous old backup source")) return tr("ambiguousSource")
         return text
     }
     function targetLabel() {
         const target = config.target
         if (!target) return tr("targetNone")
         if (target.kind === "smb") return target.address
-        return target.label || target.uuid
+        return target.label || target.uuid || target.path || ""
     }
     readonly property string statusLine: {
         if (running && status.message === "system") return tr("systemRunning")

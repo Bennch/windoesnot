@@ -598,6 +598,7 @@ var strings = {
     "filebackup.offline": "Das Sicherungsziel ist nicht verbunden. Schließe die Festplatte an oder verbinde die Netzwerkfreigabe.",
     "filebackup.driveDisconnected": "Der Sicherungsdatenträger ist nicht angeschlossen.",
     "filebackup.incomplete": "Sicherung unvollständig: Einige Dateien konnten nicht gelesen werden.",
+    "filebackup.ambiguousSource": "Dieser alte Sicherungsstand lässt sich nicht eindeutig zuordnen. Bitte wähle eine neuere Sicherung.",
     "filebackup.restoreIncomplete": "Wiederherstellung unvollständig. Die vorherige Fassung liegt im Papierkorb.",
     "filebackup.targetNone": "Noch kein Ziel gewählt. Wähle unten eine Festplatte oder eine Netzwerkfreigabe.",
     "filebackup.engine": "Art der Sicherung",

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop
+Name[de]=Desktop
+Comment=Dialogs of the desktop icons; gives their windows an icon
+Exec=true
+Icon=user-trash
+NoDisplay=true

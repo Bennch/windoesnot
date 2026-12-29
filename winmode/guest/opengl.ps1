@@ -42,9 +42,20 @@ try {
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
     $got = (Get-FileHash -Algorithm SHA256 $archive).Hash
     if ($got -ne $sha256) { throw "the Mesa download does not match (got $got)" }
-    # Windows' own tar.exe (libarchive) reads 7z.
-    & "$env:windir\System32\tar.exe" -x -f $archive -C $work @($targets.Values)
-    if ($LASTEXITCODE -ne 0) { throw "tar.exe could not unpack the Mesa download ($LASTEXITCODE)" }
+    # Windows 11's tar.exe (libarchive) reads 7z. Windows 10's cannot unpack
+    # this archive, so there 7-Zip's own small extractor does it (pinned).
+    $ErrorActionPreference = 'Continue'
+    & "$env:windir\System32\tar.exe" -x -f $archive -C $work @($targets.Values) 2>$null
+    $unpacked = $LASTEXITCODE -eq 0
+    $ErrorActionPreference = 'Stop'
+    if (-not $unpacked) {
+        $sevenZip = "$work\7zr.exe"
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe' -OutFile $sevenZip
+        $got = (Get-FileHash -Algorithm SHA256 $sevenZip).Hash
+        if ($got -ne 'E80DB2DAD715A6C5ADABE292D31ED54E11F4E9B99CA349827B50573B175891BC') { throw "the 7-Zip download does not match (got $got)" }
+        & $sevenZip x $archive "-o$work" -y @($targets.Values) | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "the Mesa download could not be unpacked ($LASTEXITCODE)" }
+    }
 
     foreach ($target in $targets.Keys) {
         $source = Join-Path $work ($targets[$target] -replace '/', '\')

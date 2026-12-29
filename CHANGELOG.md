@@ -23,6 +23,7 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 - Windows mode: Windows 10 gets the winget source and its tools, memory can be changed without shutting down, starting and saving are more robust, missing CPU features and unsuitable ISOs are reported.
 - Store: queued AUR actions run in the order you confirmed.
 - Small things: renaming selects the name without its extension, long Settings entries wrap, the weather icon is visible in light mode and the duplicate Screenshots bookmark is gone.
+- Critical notifications are readable in light mode, the VPN page is translated and Windows 10 in Windows mode gets OpenGL.
 
 ## 0.2.1-1 (2026-12-26)
 
