@@ -25,6 +25,7 @@ gnome-system-monitor
 polkit-gnome
 gtk4-layer-shell
 python-gobject
+python-pycups
 python-cairo
 python-evdev
 python-requests
