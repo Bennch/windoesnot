@@ -2260,7 +2260,7 @@ Item {
                     width: parent.width; height: 28; radius: 4
                     color: ma1.containsMouse ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.18) : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.cut"); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
+                           text: Lang.get("common.cut", copilotPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
                     MouseArea { id: ma1; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             ctxMenu.visible = false
@@ -2277,7 +2277,7 @@ Item {
                     width: parent.width; height: 28; radius: 4
                     color: ma2.containsMouse ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.18) : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.copy"); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
+                           text: Lang.get("common.copy", copilotPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
                     MouseArea { id: ma2; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             ctxMenu.visible = false
@@ -2291,7 +2291,7 @@ Item {
                     width: parent.width; height: 28; radius: 4
                     color: ma3.containsMouse ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.18) : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.paste"); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
+                           text: Lang.get("common.paste", copilotPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
                     MouseArea { id: ma3; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             ctxMenu.visible = false
@@ -2303,7 +2303,7 @@ Item {
                     width: parent.width; height: 28; radius: 4
                     color: ma4.containsMouse ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.18) : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.selectAll"); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
+                           text: Lang.get("common.selectAll", copilotPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
                     MouseArea { id: ma4; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: { ctxMenu.visible = false; var target = ctxMenu.targetInput || inputEdit; target.selectAll() } }
                 }
@@ -2337,7 +2337,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Lang.get("copilot.title", uiLanguage)
                             font.pixelSize: UiI.UiScale.px(15); font.weight: Font.DemiBold
-                            color: "#fff"
+                            color: copilotPanel.textColor
                         }
                     }
                     Rectangle {
@@ -2357,7 +2357,7 @@ Item {
                 // Section label
                 Text {
                     leftPadding: 14; topPadding: 10; bottomPadding: 4
-                    text: Lang.get("copilot.chats")
+                    text: Lang.get("copilot.chats", copilotPanel.uiLanguage)
                     font.pixelSize: UiI.UiScale.px(10); font.weight: Font.Medium; font.letterSpacing: 0.8
                     color: copilotPanel.subtextColor
                     renderType: Text.NativeRendering
@@ -2435,7 +2435,7 @@ Item {
                         }
                         Text {
                             visible: copilotPanel.renamingId !== modelData.id
-                            text: modelData.title !== "" ? modelData.title : Lang.get("copilot.newChat")
+                            text: modelData.title !== "" ? modelData.title : Lang.get("copilot.newChat", copilotPanel.uiLanguage)
                             font.pixelSize: UiI.UiScale.px(13); font.weight: isActive ? Font.Medium : Font.Normal
                             color: isActive ? copilotPanel.accentColor : copilotPanel.textColor
                             elide: Text.ElideRight; width: parent.width
@@ -2478,7 +2478,7 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     visible: copilotPanel.filteredSessions.length === 0
-                    text: Lang.get("copilot.noChats")
+                    text: Lang.get("copilot.noChats", copilotPanel.uiLanguage)
                     font.pixelSize: UiI.UiScale.px(12); color: copilotPanel.subtextColor
                     horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; width: 200
                 }
@@ -2902,7 +2902,7 @@ Item {
                                 ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.18)
                                 : "transparent"
                             Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                                   text: Lang.get("common.copy"); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
+                                   text: Lang.get("common.copy", copilotPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
                             MouseArea {
                                 id: bubbleCtxCopyMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: {
@@ -2921,7 +2921,7 @@ Item {
                                 ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.18)
                                 : "transparent"
                             Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                                   text: Lang.get("chat.copyMessage"); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
+                                   text: Lang.get("chat.copyMessage", copilotPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: copilotPanel.textColor }
                             MouseArea {
                                 id: bubbleCtxFullMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: {
@@ -2941,7 +2941,7 @@ Item {
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: Lang.get("copilot.emptyHint")
+                        text: Lang.get("copilot.emptyHint", copilotPanel.uiLanguage)
                         font.pixelSize: UiI.UiScale.px(14); color: copilotPanel.subtextColor
                         horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; width: 340
                     }
@@ -3714,9 +3714,8 @@ Item {
                                 anchors.fill: parent; radius: 8
                                 color: attachMouse.containsMouse ? Qt.rgba(copilotPanel.accentColor.r, copilotPanel.accentColor.g, copilotPanel.accentColor.b, 0.2) : "transparent"
                             }
-                            Image {
-                                anchors.centerIn: parent; width: 16; height: 16
-                                source: "../img/Win11-dark/actions/16/mail-attachment.svg"; sourceSize: Qt.size(16, 16)
+                            SvgIcon {
+                                anchors.centerIn: parent; name: "mail-attachment-symbolic"; size: 16; tint: copilotPanel.textColor
                                 opacity: attachMouse.containsMouse ? 1.0 : 0.6
                             }
                             MouseArea {
@@ -3751,7 +3750,7 @@ Item {
                             // Placeholder
                             Text {
                                 anchors.fill: parent; verticalAlignment: Text.AlignVCenter
-                                text: Lang.get("copilot.inputHint") + " …"
+                                text: Lang.get("copilot.inputHint", copilotPanel.uiLanguage) + " …"
                                 font.pixelSize: UiI.UiScale.px(15); color: copilotPanel.darkMode ? "#444" : "#707070"
                                 visible: inputEdit.text === ""
                                 renderType: Text.NativeRendering
@@ -3903,7 +3902,7 @@ Item {
                                 Text {
                                     text: copilotPanel.activeModel !== ""
                                         ? copilotPanel.activeModel.split(":")[0]
-                                        : copilotPanel.providerLabel(copilotPanel.activeProvider) + " – wählen"
+                                        : copilotPanel.providerLabel(copilotPanel.activeProvider) + " – " + Lang.get("copilot.choose", copilotPanel.uiLanguage)
                                     color: copilotPanel.activeModel !== "" ? copilotPanel.textColor : copilotPanel.subtextColor
                                     font.pixelSize: UiI.UiScale.px(12)
                                 }
@@ -4080,7 +4079,7 @@ Item {
                                     id: ollamaTitle
                                     anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: Lang.get("copilot.ollamaSection")
+                                    text: Lang.get("copilot.ollamaSection", copilotPanel.uiLanguage)
                                     color: copilotPanel.accentColor
                                     font.pixelSize: UiI.UiScale.px(13)
                                     font.weight: Font.Bold
@@ -4130,7 +4129,7 @@ Item {
                                             }
 
                                             Text {
-                                                text: copilotPanel.scanningOllama ? Lang.get("copilot.scanning") : Lang.get("copilot.scanNetwork")
+                                                text: copilotPanel.scanningOllama ? Lang.get("copilot.scanning", copilotPanel.uiLanguage) : Lang.get("copilot.scanNetwork", copilotPanel.uiLanguage)
                                                 color: "#4a9eff"
                                                 font.pixelSize: UiI.UiScale.px(11)
                                                 font.weight: Font.DemiBold
@@ -4157,7 +4156,7 @@ Item {
                                         Text {
                                             id: ollamaCheckText
                                             anchors.centerIn: parent
-                                            text: Lang.get("copilot.checkAll")
+                                            text: Lang.get("copilot.checkAll", copilotPanel.uiLanguage)
                                             color: copilotPanel.accentColor
                                             font.pixelSize: UiI.UiScale.px(12)
                                         }
@@ -4180,7 +4179,7 @@ Item {
                                 visible: copilotPanel.foundOllamaInstances.length > 0
 
                                 Text {
-                                    text: Lang.get("copilot.foundInstances")
+                                    text: Lang.get("copilot.foundInstances", copilotPanel.uiLanguage)
                                     color: copilotPanel.subtextColor
                                     font.pixelSize: UiI.UiScale.px(11)
                                     font.weight: Font.DemiBold
@@ -4224,7 +4223,7 @@ Item {
                                                 color: copilotPanel.accentColor
                                                 Text {
                                                     anchors.centerIn: parent
-                                                    text: Lang.get("copilot.addInstance")
+                                                    text: Lang.get("copilot.addInstance", copilotPanel.uiLanguage)
                                                     color: "#ffffff"
                                                     font.pixelSize: UiI.UiScale.px(12)
                                                     font.weight: Font.DemiBold
@@ -4351,7 +4350,7 @@ Item {
                                         }
                                         text: {
                                             var s = ollamaUrlDelegate._panel.ollamaUrlStatuses[ollamaUrlDelegate.index]
-                                            return s ? (s.count || 0) + " " + Lang.get("copilot.modelsAvailable") : ""
+                                            return s ? (s.count || 0) + " " + Lang.get("copilot.modelsAvailable", copilotPanel.uiLanguage) : ""
                                         }
                                         color: "#4ade80"; font.pixelSize: UiI.UiScale.px(11)
                                     }
@@ -4361,7 +4360,7 @@ Item {
                                             var s = ollamaUrlDelegate._panel.ollamaUrlStatuses[ollamaUrlDelegate.index]
                                             return !!(s && s.status === "error")
                                         }
-                                        text: Lang.get("copilot.notReachable")
+                                        text: Lang.get("copilot.notReachable", copilotPanel.uiLanguage)
                                         color: "#f87171"; font.pixelSize: UiI.UiScale.px(11)
                                     }
                                     }
@@ -4374,7 +4373,7 @@ Item {
                                          copilotPanel.foundOllamaInstances.length === 0 &&
                                          copilotPanel.ollamaUrls.length === 1  // Only show if just localhost
                                 width: parent.width
-                                text: Lang.get("copilot.noInstancesFound")
+                                text: Lang.get("copilot.noInstancesFound", copilotPanel.uiLanguage)
                                 color: copilotPanel.subtextColor
                                 font.pixelSize: UiI.UiScale.px(11)
                                 wrapMode: Text.Wrap
@@ -4390,7 +4389,7 @@ Item {
                                 Row {
                                     anchors.centerIn: parent; spacing: 6
                                     Text { text: "+"; color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(16); font.weight: Font.Bold }
-                                    Text { text: Lang.get("copilot.addEndpoint"); color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(13) }
+                                    Text { text: Lang.get("copilot.addEndpoint", copilotPanel.uiLanguage); color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(13) }
                                 }
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: {
                                     var urls = copilotPanel.ollamaUrls.slice()
@@ -4408,7 +4407,7 @@ Item {
                                     width: parent.width
                                     spacing: 6
                                     Text {
-                                        text: copilotPanel.ollamaModelDetails.length + " " + Lang.get("copilot.modelsFound")
+                                        text: copilotPanel.ollamaModelDetails.length + " " + Lang.get("copilot.modelsFound", copilotPanel.uiLanguage)
                                         color: copilotPanel.subtextColor; font.pixelSize: UiI.UiScale.px(12)
                                         bottomPadding: 4
                                     }
@@ -4487,7 +4486,7 @@ Item {
                                     id: openclawTitle
                                     anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: Lang.get("copilot.openclawSection")
+                                    text: Lang.get("copilot.openclawSection", copilotPanel.uiLanguage)
                                     color: copilotPanel.accentColor
                                     font.pixelSize: UiI.UiScale.px(13)
                                     font.weight: Font.Bold
@@ -4536,7 +4535,7 @@ Item {
                                             }
 
                                             Text {
-                                                text: copilotPanel.scanningOpenclaw ? Lang.get("copilot.scanning") : Lang.get("copilot.scanNetwork")
+                                                text: copilotPanel.scanningOpenclaw ? Lang.get("copilot.scanning", copilotPanel.uiLanguage) : Lang.get("copilot.scanNetwork", copilotPanel.uiLanguage)
                                                 color: "#4a9eff"
                                                 font.pixelSize: UiI.UiScale.px(11)
                                                 font.weight: Font.DemiBold
@@ -4564,7 +4563,7 @@ Item {
                                         Text {
                                             id: openclawCheckText
                                             anchors.centerIn: parent
-                                            text: Lang.get("copilot.checkAll")
+                                            text: Lang.get("copilot.checkAll", copilotPanel.uiLanguage)
                                             color: copilotPanel.accentColor
                                             font.pixelSize: UiI.UiScale.px(12)
                                         }
@@ -4590,7 +4589,7 @@ Item {
                                 visible: copilotPanel.foundOpenclawInstances.length > 0
 
                                 Text {
-                                    text: Lang.get("copilot.foundInstances")
+                                    text: Lang.get("copilot.foundInstances", copilotPanel.uiLanguage)
                                     color: copilotPanel.subtextColor
                                     font.pixelSize: UiI.UiScale.px(11)
                                     font.weight: Font.DemiBold
@@ -4638,7 +4637,7 @@ Item {
 
                                                 Text {
                                                     anchors.centerIn: parent
-                                                    text: Lang.get("copilot.addInstance")
+                                                    text: Lang.get("copilot.addInstance", copilotPanel.uiLanguage)
                                                     color: "#ffffff"
                                                     font.pixelSize: UiI.UiScale.px(11)
                                                     font.weight: Font.DemiBold
@@ -4736,7 +4735,7 @@ Item {
                                          copilotPanel.foundOpenclawInstances.length === 0 &&
                                          copilotPanel.openclawUrls.length === 0
                                 width: parent.width
-                                text: Lang.get("copilot.noInstancesFound")
+                                text: Lang.get("copilot.noInstancesFound", copilotPanel.uiLanguage)
                                 color: copilotPanel.subtextColor
                                 font.pixelSize: UiI.UiScale.px(11)
                                 wrapMode: Text.Wrap
@@ -4907,7 +4906,7 @@ Item {
                                         }
                                         text: {
                                             var s = openclawUrlDelegate._panel.openclawUrlStatuses[openclawUrlDelegate.index]
-                                            return s ? (s.count || 0) + " " + Lang.get("copilot.modelsAvailable") : ""
+                                            return s ? (s.count || 0) + " " + Lang.get("copilot.modelsAvailable", copilotPanel.uiLanguage) : ""
                                         }
                                         color: "#4ade80"; font.pixelSize: UiI.UiScale.px(11)
                                     }
@@ -4922,7 +4921,7 @@ Item {
                                 Row {
                                     anchors.centerIn: parent; spacing: 6
                                     Text { text: "+"; color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(16); font.weight: Font.Bold }
-                                    Text { text: Lang.get("copilot.addEndpoint"); color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(13) }
+                                    Text { text: Lang.get("copilot.addEndpoint", copilotPanel.uiLanguage); color: copilotPanel.accentColor; font.pixelSize: UiI.UiScale.px(13) }
                                 }
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: {
                                     var urls = copilotPanel.openclawUrls.slice()
@@ -4937,7 +4936,7 @@ Item {
                                 visible: copilotPanel.openclawModelDetails.length > 0
 
                                 Text {
-                                    text: copilotPanel.openclawModelDetails.length + " " + Lang.get("copilot.modelsFound")
+                                    text: copilotPanel.openclawModelDetails.length + " " + Lang.get("copilot.modelsFound", copilotPanel.uiLanguage)
                                     color: copilotPanel.subtextColor; font.pixelSize: UiI.UiScale.px(12)
                                     bottomPadding: 4
                                 }

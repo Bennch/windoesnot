@@ -14,6 +14,7 @@ Item {
     property int borderRadius: 12
     property bool darkMode: true
     property bool windowVisible: false
+    property string uiLanguage: "de"
 
     property var modelsData: []        // JS-Array: atomisches Update, kein staggering
     property int loadedCount: 0
@@ -394,9 +395,9 @@ Item {
                 Text {
                     id: badgeText
                     anchors.centerIn: parent
-                    text: !ollamaPanel.ollamaReachable ? Lang.get("ollama.statusOffline")
-                          : ollamaPanel.loadedCount > 0 ? ollamaPanel.loadedCount + " " + Lang.get("ollama.statusLoaded")
-                          : Lang.get("ollama.statusIdle")
+                    text: !ollamaPanel.ollamaReachable ? Lang.get("ollama.statusOffline", ollamaPanel.uiLanguage)
+                          : ollamaPanel.loadedCount > 0 ? ollamaPanel.loadedCount + " " + Lang.get("ollama.statusLoaded", ollamaPanel.uiLanguage)
+                          : Lang.get("ollama.statusIdle", ollamaPanel.uiLanguage)
                     font.pixelSize: UiI.UiScale.px(11)
                     color: !ollamaPanel.ollamaReachable ? "#ef5350"
                            : ollamaPanel.loadedCount > 0 ? ollamaPanel.accentColor
@@ -563,7 +564,7 @@ Item {
                     anchors.top: parent.verticalCenter
                     anchors.topMargin: 26
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Lang.get("ollama.loading")
+                    text: Lang.get("ollama.loading", ollamaPanel.uiLanguage)
                     font.pixelSize: UiI.UiScale.px(11)
                     color: ollamaPanel.darkMode ? "#666" : "#6e6e6e"
                 }
@@ -576,7 +577,7 @@ Item {
                 ProjectIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "bolt"; font.pixelSize: UiI.UiScale.px(28); color: "#ef5350" }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: ollamaPanel.currentSource === "docker" ? Lang.get("ollama.offlineDocker") : Lang.get("ollama.offlineNative")
+                    text: ollamaPanel.currentSource === "docker" ? Lang.get("ollama.offlineDocker", ollamaPanel.uiLanguage) : Lang.get("ollama.offlineNative", ollamaPanel.uiLanguage)
                     font.pixelSize: UiI.UiScale.px(13); color: ollamaPanel.darkMode ? "#888" : "#666"
                 }
                 Text {
@@ -592,7 +593,7 @@ Item {
                 ProjectIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "assistant"; font.pixelSize: UiI.UiScale.px(28) }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Lang.get("ollama.noModels")
+                    text: Lang.get("ollama.noModels", ollamaPanel.uiLanguage)
                     font.pixelSize: UiI.UiScale.px(13); color: ollamaPanel.darkMode ? "#888" : "#666"
                 }
             }
@@ -674,7 +675,7 @@ Item {
                             }
                             Text {
                                 visible: !modelData.loaded
-                                text: Lang.get("ollama.onDisk")
+                                text: Lang.get("ollama.onDisk", ollamaPanel.uiLanguage)
                                 font.pixelSize: UiI.UiScale.px(10)
                                 color: ollamaPanel.darkMode ? "#555" : "#6e6e6e"
                             }
@@ -791,7 +792,7 @@ Item {
                         spacing: 8
 
                         Text {
-                            text: Lang.get("ollama.contextLength")
+                            text: Lang.get("ollama.contextLength", ollamaPanel.uiLanguage)
                             font.pixelSize: UiI.UiScale.px(12); font.weight: Font.Medium
                             color: ollamaPanel.darkMode ? "#ccc" : "#333"
                             anchors.verticalCenter: parent.verticalCenter
@@ -972,7 +973,7 @@ Item {
 
                         Text {
                             anchors.centerIn: parent
-                            text: Lang.get("ollama.saveRestart")
+                            text: Lang.get("ollama.saveRestart", ollamaPanel.uiLanguage)
                             font.pixelSize: UiI.UiScale.px(11)
                             color: ollamaPanel.accentColor
                         }
@@ -1023,7 +1024,7 @@ Item {
                     width: parent.width; spacing: 6
 
                     Text {
-                        text: Lang.get("ollama.modelLocation")
+                        text: Lang.get("ollama.modelLocation", ollamaPanel.uiLanguage)
                         font.pixelSize: UiI.UiScale.px(12); font.weight: Font.Medium
                         color: ollamaPanel.darkMode ? "#ccc" : "#333"
                     }
@@ -1054,7 +1055,7 @@ Item {
                         Text {
                             property string url: ollamaPanel.currentSource === "docker"
                                 ? ollamaPanel.dockerUrl : ollamaPanel.nativeUrl
-                            text: url !== "" ? url : Lang.get("ollama.notDetected")
+                            text: url !== "" ? url : Lang.get("ollama.notDetected", ollamaPanel.uiLanguage)
                             font.pixelSize: UiI.UiScale.px(11)
                             color: ollamaPanel.darkMode ? "#555" : "#6e6e6e"
                         }
@@ -1085,7 +1086,7 @@ Item {
                                 visible: index === 0 ? !srcOnline : srcOnline
                                 width: visible ? (srcOnline ? (parent.width - 6) / 2 : parent.width) : 0
                                 height: 32; radius: 6
-                                property string btnLabel: index === 0 ? "▶ " + Lang.get("ollama.btnStart") : index === 1 ? "⏹ " + Lang.get("ollama.btnStop") : "↺ " + Lang.get("ollama.btnRestart")
+                                property string btnLabel: index === 0 ? "▶ " + Lang.get("ollama.btnStart", ollamaPanel.uiLanguage) : index === 1 ? "⏹ " + Lang.get("ollama.btnStop", ollamaPanel.uiLanguage) : "↺ " + Lang.get("ollama.btnRestart", ollamaPanel.uiLanguage)
                                 property string btnColor: index === 0 ? "#66bb6a" : index === 1 ? "#ef5350" : "#ffa726"
                                 property string btnCmd: {
                                     var base = ollamaPanel.currentSource === "docker"

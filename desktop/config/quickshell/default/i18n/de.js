@@ -1775,6 +1775,7 @@ var strings = {
     "copilot.requestError": "Die Antwort konnte nicht geladen werden. Prüfe Ollama und das gewählte Modell.",
     "copilot.emptyReply": "Das Modell hat keine Antwort zurückgegeben.",
     "copilot.timeNow": "jetzt",
+    "copilot.choose": "wählen",
     "copilot.chats": "Chats",
     "copilot.noChats": "Keine Chats vorhanden",
     "copilot.emptyHint": "Schreib etwas, um loszulegen…",

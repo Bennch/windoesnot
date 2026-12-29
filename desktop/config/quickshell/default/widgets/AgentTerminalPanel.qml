@@ -1672,7 +1672,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                         ? Qt.rgba(terminalPanel.accentColor.r, terminalPanel.accentColor.g, terminalPanel.accentColor.b, 0.18)
                         : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.copy"); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
+                           text: Lang.get("common.copy", terminalPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
                     MouseArea {
                         id: agentBubbleCopyMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
@@ -1703,7 +1703,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                     width: parent.width; height: 28; radius: 4
                     color: ama1.containsMouse ? Qt.rgba(terminalPanel.accentColor.r, terminalPanel.accentColor.g, terminalPanel.accentColor.b, 0.18) : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.cut"); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
+                           text: Lang.get("common.cut", terminalPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
                     MouseArea { id: ama1; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             agentCtxMenu.visible = false
@@ -1722,7 +1722,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                     width: parent.width; height: 28; radius: 4
                     color: ama2.containsMouse ? Qt.rgba(terminalPanel.accentColor.r, terminalPanel.accentColor.g, terminalPanel.accentColor.b, 0.18) : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.copy"); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
+                           text: Lang.get("common.copy", terminalPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
                     MouseArea { id: ama2; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             agentCtxMenu.visible = false
@@ -1735,7 +1735,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                     width: parent.width; height: 28; radius: 4
                     color: ama3.containsMouse ? Qt.rgba(terminalPanel.accentColor.r, terminalPanel.accentColor.g, terminalPanel.accentColor.b, 0.18) : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.paste"); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
+                           text: Lang.get("common.paste", terminalPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
                     MouseArea { id: ama3; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: { agentCtxMenu.visible = false; inputPasteProc.running = true } }
                 }
@@ -1743,7 +1743,7 @@ print(json.dumps({"messages": msgs, "model": model}, ensure_ascii=False))`
                     width: parent.width; height: 28; radius: 4
                     color: ama4.containsMouse ? Qt.rgba(terminalPanel.accentColor.r, terminalPanel.accentColor.g, terminalPanel.accentColor.b, 0.18) : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                           text: Lang.get("common.selectAll"); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
+                           text: Lang.get("common.selectAll", terminalPanel.uiLanguage); font.pixelSize: UiI.UiScale.px(13); color: terminalPanel.textColor }
                     MouseArea { id: ama4; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             agentCtxMenu.visible = false

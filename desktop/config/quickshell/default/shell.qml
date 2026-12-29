@@ -8795,7 +8795,7 @@ FloatingWindow {
 
                 Rectangle {
                     width: 80; height: 80; radius: 8
-                    color: settingsMenu.darkMode ? "transparent" : Qt.rgba(0.65, 0.65, 0.65, 0.7)
+                    color: "transparent"
                     anchors.verticalCenter: parent.verticalCenter
                     Image {
                         anchors.fill: parent
@@ -8949,7 +8949,7 @@ FloatingWindow {
                             Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 width: 24; height: 24; radius: 6
-                                color: settingsMenu.darkMode ? "transparent" : Qt.rgba(0.65, 0.65, 0.65, 0.7)
+                                color: "transparent"
                                 Image {
                                     anchors.centerIn: parent
                                     width: 24; height: 24
@@ -9011,7 +9011,7 @@ FloatingWindow {
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: 32; height: 32; radius: 6
-                            color: settingsMenu.darkMode ? "transparent" : Qt.rgba(0.65, 0.65, 0.65, 0.7)
+                            color: "transparent"
                             Image {
                                 anchors.centerIn: parent
                                 width: 32; height: 32
@@ -9153,6 +9153,7 @@ FloatingWindow {
             item.borderRadius = Qt.binding(function() { return settingsMenu.borderRadius })
             item.darkMode = Qt.binding(function() { return settingsMenu.darkMode })
             item.windowVisible = Qt.binding(function() { return ollamaWindow.visible })
+            item.uiLanguage = Qt.binding(function() { return settingsMenu.uiLanguage })
             item.defaultTerminal = Qt.binding(function() { return settingsMenu.defaultTerminal })
         }
     }

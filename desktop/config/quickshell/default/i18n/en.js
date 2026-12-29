@@ -1775,6 +1775,7 @@ var strings = {
     "copilot.requestError": "The reply could not be loaded. Check Ollama and the selected model.",
     "copilot.emptyReply": "The model returned an empty reply.",
     "copilot.timeNow": "now",
+    "copilot.choose": "choose",
     "copilot.chats": "Chats",
     "copilot.noChats": "No chats yet",
     "copilot.emptyHint": "Write something to get started…",

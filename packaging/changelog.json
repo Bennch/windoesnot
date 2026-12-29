@@ -20,7 +20,8 @@
         "Windows-Modus: Windows 10 bekommt die Store-Quelle winget und seine Werkzeuge, Speicher ändern ohne Herunterfahren, Start und Speichern sind robuster, fehlende CPU-Voraussetzungen und ungeeignete ISOs werden genannt.",
         "Store: Vorgemerkte AUR-Aktionen laufen in der bestätigten Reihenfolge.",
         "Kleines: Umbenennen markiert den Namen ohne Endung, lange Einträge in den Einstellungen werden umbrochen, das Wettersymbol ist im hellen Modus sichtbar, kein doppeltes Screenshots-Lesezeichen.",
-        "Kritische Meldungen sind im hellen Modus lesbar, die VPN-Seite ist übersetzt, und Windows 10 im Windows-Modus bekommt OpenGL."
+        "Kritische Meldungen sind im hellen Modus lesbar, die VPN-Seite ist übersetzt, und Windows 10 im Windows-Modus bekommt OpenGL.",
+        "Does und Wetter: Überschrift und Büroklammer sind im hellen Modus sichtbar, Texte wechseln sofort die Sprache, und die Wettersymbole stehen ohne graue Kästen."
       ],
       "en": [
         "The lock button in the start menu locks instead of signing out. Super+L works again on installed systems.",
@@ -37,7 +38,8 @@
         "Windows mode: Windows 10 gets the winget source and its tools, memory can be changed without shutting down, starting and saving are more robust, missing CPU features and unsuitable ISOs are reported.",
         "Store: queued AUR actions run in the order you confirmed.",
         "Small things: renaming selects the name without its extension, long Settings entries wrap, the weather icon is visible in light mode and the duplicate Screenshots bookmark is gone.",
-        "Critical notifications are readable in light mode, the VPN page is translated and Windows 10 in Windows mode gets OpenGL."
+        "Critical notifications are readable in light mode, the VPN page is translated and Windows 10 in Windows mode gets OpenGL.",
+        "Does and weather: the heading and paperclip are visible in light mode, texts follow the language at once and the weather icons no longer sit in grey boxes."
       ]
     },
     {
