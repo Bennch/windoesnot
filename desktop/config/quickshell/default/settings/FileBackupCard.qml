@@ -173,8 +173,8 @@ Item {
         restorePrompt.open()
     }
     function pointTitle(point) {
-        if (point.kind === "mirror") return tr("pointLatest")
-        return absoluteTime(new Date(point.time).getTime() / 1000)
+        const title = point.kind === "mirror" ? tr("pointLatest") : absoluteTime(new Date(point.time).getTime() / 1000)
+        return point.incomplete ? title + " · " + tr("pointIncomplete") : title
     }
 
     Component.onCompleted: if (autoLoad) refresh()

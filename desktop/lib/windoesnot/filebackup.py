@@ -245,11 +245,11 @@ def list_snapshots(base):
     if snaps.is_dir():
         for entry in sorted(snaps.iterdir(), reverse=True):
             if STAMP_RE.fullmatch(entry.name) and entry.is_dir():
-                result.append({'id': entry.name, 'time': stamp_iso(entry.name), 'kind': 'full', 'path': str(entry)})
+                result.append({'id': entry.name, 'time': stamp_iso(entry.name), 'kind': 'full', 'path': str(entry), 'incomplete': (entry / '.incomplete').exists()})
     versions = root / 'versions'
     if (root / 'current').is_dir():
         result.insert(0, {'id': 'current', 'time': datetime.datetime.fromtimestamp((root / 'current').stat().st_mtime).isoformat(timespec='seconds'),
-                          'kind': 'mirror', 'path': str(root / 'current')})
+                          'kind': 'mirror', 'path': str(root / 'current'), 'incomplete': (root / 'current' / '.incomplete').exists()})
     if versions.is_dir():
         for entry in sorted(versions.iterdir(), reverse=True):
             if STAMP_RE.fullmatch(entry.name) and entry.is_dir():

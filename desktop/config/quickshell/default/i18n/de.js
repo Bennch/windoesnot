@@ -652,6 +652,7 @@ var strings = {
     "filebackup.up": "Zurück",
     "filebackup.noPoints": "Keine Sicherungspunkte vorhanden.",
     "filebackup.emptyFolder": "Dieser Ordner ist leer.",
+    "filebackup.pointIncomplete": "unvollständig",
     "filebackup.pointLatest": "Aktueller Stand",
     "filebackup.restore": "Wiederherstellen",
     "filebackup.restoreConfirm": "Aus der Sicherung wiederherstellen?",

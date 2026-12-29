@@ -220,7 +220,12 @@ def printer_name(queue, uri):
         return None
     if parts.hostname.endswith(".local"):
         return parts.hostname
-    return saved_names().get(queue)
+    # Only if the queue still points at that printer (its name under another domain);
+    # a queue moved to another device must never be sent back.
+    saved = saved_names().get(queue)
+    if saved and saved.split(".")[0].lower() == parts.hostname.split(".")[0].lower():
+        return saved
+    return None
 
 
 def recover(cups, queue, uri):

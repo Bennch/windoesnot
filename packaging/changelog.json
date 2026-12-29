@@ -21,7 +21,8 @@
         "Store: Vorgemerkte AUR-Aktionen laufen in der bestätigten Reihenfolge.",
         "Kleines: Umbenennen markiert den Namen ohne Endung, lange Einträge in den Einstellungen werden umbrochen, das Wettersymbol ist im hellen Modus sichtbar, kein doppeltes Screenshots-Lesezeichen.",
         "Kritische Meldungen sind im hellen Modus lesbar, die VPN-Seite ist übersetzt, und Windows 10 im Windows-Modus bekommt OpenGL.",
-        "Does und Wetter: Überschrift und Büroklammer sind im hellen Modus sichtbar, Texte wechseln sofort die Sprache, und die Wettersymbole stehen ohne graue Kästen."
+        "Does und Wetter: Überschrift und Büroklammer sind im hellen Modus sichtbar, Texte wechseln sofort die Sprache, und die Wettersymbole stehen ohne graue Kästen.",
+        "Drucken: Ein auf ein anderes Gerät umgestellter Drucker wird nie auf das alte zurückgesetzt. Sicherungen: Unvollständige Stände sind beim Wiederherstellen als solche gekennzeichnet."
       ],
       "en": [
         "The lock button in the start menu locks instead of signing out. Super+L works again on installed systems.",
@@ -39,7 +40,8 @@
         "Store: queued AUR actions run in the order you confirmed.",
         "Small things: renaming selects the name without its extension, long Settings entries wrap, the weather icon is visible in light mode and the duplicate Screenshots bookmark is gone.",
         "Critical notifications are readable in light mode, the VPN page is translated and Windows 10 in Windows mode gets OpenGL.",
-        "Does and weather: the heading and paperclip are visible in light mode, texts follow the language at once and the weather icons no longer sit in grey boxes."
+        "Does and weather: the heading and paperclip are visible in light mode, texts follow the language at once and the weather icons no longer sit in grey boxes.",
+        "Printing: a queue moved to another device is never sent back to the old one. Backups: incomplete backup points are marked as such when restoring."
       ]
     },
     {

@@ -25,6 +25,7 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 - Small things: renaming selects the name without its extension, long Settings entries wrap, the weather icon is visible in light mode and the duplicate Screenshots bookmark is gone.
 - Critical notifications are readable in light mode, the VPN page is translated and Windows 10 in Windows mode gets OpenGL.
 - Does and weather: the heading and paperclip are visible in light mode, texts follow the language at once and the weather icons no longer sit in grey boxes.
+- Printing: a queue moved to another device is never sent back to the old one. Backups: incomplete backup points are marked as such when restoring.
 
 ## 0.2.1-1 (2026-12-26)
 

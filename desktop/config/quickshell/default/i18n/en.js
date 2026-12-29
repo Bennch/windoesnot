@@ -652,6 +652,7 @@ var strings = {
     "filebackup.up": "Back",
     "filebackup.noPoints": "No backup points yet.",
     "filebackup.emptyFolder": "This folder is empty.",
+    "filebackup.pointIncomplete": "incomplete",
     "filebackup.pointLatest": "Latest state",
     "filebackup.restore": "Restore",
     "filebackup.restoreConfirm": "Restore from the backup?",

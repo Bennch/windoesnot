@@ -45,7 +45,10 @@ ps.device_is_free = lambda uri: True
 assert ps.recover(Cups(), "p", URI)
 assert calls == [["lpadmin", "-p", "p", "-v", "ipp://EPSON1.lan:631/ipp/print"]], calls
 assert ps.saved_names() == {"p": "epson1.local"}, ps.saved_names()
-assert ps.printer_name("p", "ipp://192.0.2.7/ipp/print") == "epson1.local"
+assert ps.printer_name("p", "ipp://EPSON1.lan/ipp/print") == "epson1.local"
+# A queue moved to another device is never sent back to the old printer.
+assert ps.printer_name("p", "ipp://192.0.2.7/ipp/print") is None
+assert ps.printer_name("p", "ipp://office-laser.lan/ipp/print") is None
 assert ps.printer_name("q", "ipp://192.0.2.7/ipp/print") is None
 assert ps.printer_name("p", "usb://EPSON/XP") is None
 
