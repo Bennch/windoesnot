@@ -10,7 +10,7 @@ import time
 ROOT=Path(__file__).resolve().parent.parent
 parser=argparse.ArgumentParser()
 parser.add_argument('--vm-name',default='debug')
-parser.add_argument('action',choices=['status','screenshot','stop','hmp','exec','agent-info','push','pull','click','type','wheel'])
+parser.add_argument('action',choices=['status','screenshot','stop','hmp','exec','agent-info','push','pull','click','rclick','type','wheel'])
 parser.add_argument('arguments',nargs=argparse.REMAINDER)
 args=parser.parse_args()
 if not args.vm_name or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-' for c in args.vm_name):parser.error('Invalid VM name')
@@ -33,12 +33,12 @@ def command(name,arguments=None):
 
 if not agent:
     json.loads(stream.readline());command('qmp_capabilities')
-if args.action=='click':
+if args.action in ['click','rclick']:
     if len(args.arguments) not in [2,4]:parser.error('click x y [screen-width screen-height]')
     values=list(map(int,args.arguments));x,y=values[:2];width,height=values[2:] if len(values)==4 else [1280,800]
     command('input-send-event',{'events':[{'type':'abs','data':{'axis':'x','value':round(x*32767/width)}},{'type':'abs','data':{'axis':'y','value':round(y*32767/height)}}]})
-    command('input-send-event',{'events':[{'type':'btn','data':{'button':'left','down':True}}]})
-    command('input-send-event',{'events':[{'type':'btn','data':{'button':'left','down':False}}]})
+    button='right' if args.action=='rclick' else 'left'
+    for down in [True,False]:command('input-send-event',{'events':[{'type':'btn','data':{'button':button,'down':down}}]})
 elif args.action=='wheel':
     # wheel N [x y]: negative scrolls down, positive up; x y (1280x800) moves the pointer there first.
     steps=int(args.arguments[0])
