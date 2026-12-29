@@ -7,6 +7,23 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 
 
 
+## 0.2.2-1 (not released yet)
+
+- The lock button in the start menu locks instead of signing out. Super+L works again on installed systems.
+- The screen is locked before the computer goes to sleep.
+- Shutting down asks first. When the disk is full, the system tells you.
+- Emptying the trash asks first and never follows links inside it.
+- After five wrong passwords the account is locked for two minutes only.
+- Desktop updates are applied completely or not at all.
+- Printing is enabled. Waiting jobs are printed even when the printer's network name no longer resolves.
+- Network: the app shows the real result of a connection, Ethernet can be switched on again, WireGuard profiles survive editing and the Ethernet page is translated.
+- Backups: folders with similar names are no longer mixed up, incomplete runs do not count as success, and nothing is written to the system disk when the target is not mounted. The backup drive is mounted when you open the page.
+- Moving: a failed mailbox is named, data behind links comes along and imported profiles stay private.
+- Settings: system language, time zone and time sync no longer give up while the password prompt is open.
+- Windows mode: Windows 10 gets the winget source and its tools, memory can be changed without shutting down, starting and saving are more robust, missing CPU features and unsuitable ISOs are reported.
+- Store: queued AUR actions run in the order you confirmed.
+- Small things: renaming selects the name without its extension, long Settings entries wrap, the weather icon is visible in light mode and the duplicate Screenshots bookmark is gone.
+
 ## 0.2.1-1 (2026-12-26)
 
 - The start menu no longer flickers when it opens, and icons are not reloaded every time (also fixes a rare shell crash when scrolling the start menu).

@@ -20,7 +20,7 @@
   "windoesnot-store": {
     "url": "https://github.com/Bennch/windoesnot-store",
     "path": "store",
-    "commit": "e56d61e9efb594a1f719578eeca39aff406b4ff1"
+    "commit": "ddecd6e3fdfd48265b7cc665e884d77765e336a3"
   },
   "windoesnot-device-manager": {
     "url": "https://github.com/Bennch/windoesnot-device-manager",
@@ -39,7 +39,7 @@
   "windoesnot-network": {
     "url": "https://github.com/Bennch/windoesnot-network",
     "path": "network",
-    "commit": "047980b857c4c30c4a5a8fef6fc1addb3c5e395c",
+    "commit": "d6de0c5f19da7a72c6f084aa37598bb374357862",
     "upstream": "https://github.com/PlayRood32/adw-network",
     "upstream_commit": "59df66eafba8a010f3302dad1923a2f6dad5abe5"
   },

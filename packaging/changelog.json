@@ -2,6 +2,43 @@
   "comment": "WinDoesNot changes per desktop package release, newest first. Shown in Settings > Updates; entries marked unreleased are never offered as an update.",
   "releases": [
     {
+      "version": "0.2.2-1",
+      "date": "2026-12-29",
+      "unreleased": true,
+      "de": [
+        "Sperren-Knopf im Startmenü sperrt, statt abzumelden. Super+L tut auf installierten Systemen wieder etwas.",
+        "Der Bildschirm wird vor dem Ruhezustand gesperrt.",
+        "Ausschalten fragt nach. Ist die Festplatte voll, sagt das System es.",
+        "Papierkorb leeren fragt nach und folgt nie Verknüpfungen darin.",
+        "Nach fünf falschen Passwörtern ist das Konto nur noch zwei Minuten gesperrt.",
+        "Desktop-Updates werden ganz oder gar nicht eingespielt.",
+        "Drucken ist eingeschaltet. Wartende Aufträge laufen los, auch wenn der Druckername im Netz nicht mehr aufgelöst wird.",
+        "Netzwerk: Die App zeigt das echte Ergebnis einer Verbindung, Ethernet lässt sich wieder einschalten, WireGuard-Profile bleiben beim Bearbeiten erhalten, die Ethernet-Seite ist auf Deutsch.",
+        "Sicherungen: Ordner mit ähnlichen Namen werden nicht mehr vermischt, unvollständige Läufe gelten nicht als Erfolg, und ohne eingehängtes Ziel wird nichts auf die Systemplatte geschrieben. Das Sicherungslaufwerk wird beim Öffnen der Seite eingehängt.",
+        "Umzug: Ein fehlgeschlagenes Postfach wird genannt, Daten hinter Verknüpfungen kommen mit, importierte Profile bleiben privat.",
+        "Einstellungen: Systemsprache, Zeitzone und Uhrzeitabgleich brechen nicht mehr ab, während die Passwortabfrage offen ist.",
+        "Windows-Modus: Windows 10 bekommt die Store-Quelle winget und seine Werkzeuge, Speicher ändern ohne Herunterfahren, Start und Speichern sind robuster, fehlende CPU-Voraussetzungen und ungeeignete ISOs werden genannt.",
+        "Store: Vorgemerkte AUR-Aktionen laufen in der bestätigten Reihenfolge.",
+        "Kleines: Umbenennen markiert den Namen ohne Endung, lange Einträge in den Einstellungen werden umbrochen, das Wettersymbol ist im hellen Modus sichtbar, kein doppeltes Screenshots-Lesezeichen."
+      ],
+      "en": [
+        "The lock button in the start menu locks instead of signing out. Super+L works again on installed systems.",
+        "The screen is locked before the computer goes to sleep.",
+        "Shutting down asks first. When the disk is full, the system tells you.",
+        "Emptying the trash asks first and never follows links inside it.",
+        "After five wrong passwords the account is locked for two minutes only.",
+        "Desktop updates are applied completely or not at all.",
+        "Printing is enabled. Waiting jobs are printed even when the printer's network name no longer resolves.",
+        "Network: the app shows the real result of a connection, Ethernet can be switched on again, WireGuard profiles survive editing and the Ethernet page is translated.",
+        "Backups: folders with similar names are no longer mixed up, incomplete runs do not count as success, and nothing is written to the system disk when the target is not mounted. The backup drive is mounted when you open the page.",
+        "Moving: a failed mailbox is named, data behind links comes along and imported profiles stay private.",
+        "Settings: system language, time zone and time sync no longer give up while the password prompt is open.",
+        "Windows mode: Windows 10 gets the winget source and its tools, memory can be changed without shutting down, starting and saving are more robust, missing CPU features and unsuitable ISOs are reported.",
+        "Store: queued AUR actions run in the order you confirmed.",
+        "Small things: renaming selects the name without its extension, long Settings entries wrap, the weather icon is visible in light mode and the duplicate Screenshots bookmark is gone."
+      ]
+    },
+    {
       "version": "0.2.1-1",
       "date": "2026-12-26",
       "de": [
