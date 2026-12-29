@@ -6,6 +6,7 @@ import os
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 import xml.etree.ElementTree as ET
@@ -103,6 +104,7 @@ class AppInternet(unittest.TestCase):
         from winmode import system, virsh
         svc = system.Service.__new__(system.Service)
         svc.domain = "test"
+        svc.wake_lock = threading.Lock()
         svc.state = {"app_internet": {"app": {"target": r"C:\app.exe", "internet": False}}}
         svc.cfg = {"file_sharing": False}
         svc.match_cpus = lambda: None
@@ -118,6 +120,48 @@ class AppInternet(unittest.TestCase):
             self.assertTrue(svc.wake()["ok"])
         self.assertEqual(powershell.call_count, 1)
         self.assertIn("New-NetFirewallRule", powershell.call_args.args[1])
+
+    def test_concurrent_wakes_share_one_start(self):
+        from winmode import system
+        svc = system.Service.__new__(system.Service)
+        svc.wake_lock = threading.Lock()
+        first_inside, release = threading.Event(), threading.Event()
+        active, highest = 0, 0
+
+        def start(background=False):
+            nonlocal active, highest
+            active += 1
+            highest = max(highest, active)
+            first_inside.set()
+            release.wait(1)
+            active -= 1
+
+        svc._wake_locked = start
+        workers = [threading.Thread(target=svc.wake) for _ in range(2)]
+        workers[0].start()
+        self.assertTrue(first_inside.wait(1))
+        workers[1].start()
+        release.set()
+        for worker in workers:
+            worker.join(1)
+            self.assertFalse(worker.is_alive())
+        self.assertEqual(highest, 1)
+
+    def test_memory_change_keeps_paused_or_saved_windows(self):
+        from winmode import system
+        for vm_state in ("paused", "saved"):
+            with self.subTest(vm_state=vm_state):
+                svc = system.Service.__new__(system.Service)
+                svc.domain, svc.state = "test", {"setup": {}}
+                svc.busy_action = None
+                svc.save_state, svc.changed = mock.Mock(), mock.Mock()
+                svc.restart_for_memory = mock.Mock()
+                with (mock.patch.object(system.virsh, "state", return_value=vm_state),
+                      mock.patch.object(system.virsh, "run"),
+                      mock.patch.object(system.virsh, "defined_memory", return_value=6 * 1024 ** 3)):
+                    self.assertEqual(svc.set_memory("6"), "")
+                self.assertTrue(svc.state["memory_pending"])
+                svc.restart_for_memory.assert_not_called()
 
     def test_permission_is_saved_while_windows_is_off(self):
         from winmode import system, virsh
@@ -710,8 +754,33 @@ class Reliability(unittest.TestCase):
         # A launcher handed over to a program of another name, whose window
         # came: no longer watched.
         a.windows.append({"hwnd": 2})
+        a.remote_windows = {2: (time.monotonic(), "New window")}
         self.assertFalse(polls[0]())
         self.assertEqual(a.watched, [])
+
+    def test_guest_only_window_does_not_leave_loader_open_forever(self):
+        from unittest import mock
+        from winmode import agent
+        a = self.bare_agent()
+        a.watched, a.ended_launches, a.windows, a.remote_windows = [], [], [], {}
+        updates, polls = [], []
+        a.remote = type("Remote", (), {"update": lambda self, token, stage: updates.append((token, stage))})()
+        a.call_json = lambda *args, **kwargs: None
+        with mock.patch.object(agent.GLib, "timeout_add", lambda ms, fn: polls.append(fn)):
+            a.watch_launch({"token": 7, "closed": False}, "C:/nowindow.exe", [], "NoWindow", "nowindow")
+        a.windows.append({"hwnd": 2})
+        for _ in range(agent.LAUNCH_WATCH_POLLS + 1):
+            polls[0]()
+        self.assertEqual(updates, [(7, "ended")])
+        self.assertEqual(a.watched, [])
+
+    def test_only_mapped_visible_app_windows_count(self):
+        from winmode import agent
+        a = self.bare_agent()
+        a.windows = [{"hwnd": 1}, {"hwnd": 2}, {"hwnd": 3, "visible": False},
+                     {"hwnd": 4, "tool": True}, {"hwnd": 5, "owner": 1}]
+        a.remote_windows = {2: (1, "App"), 3: (1, "Hidden"), 4: (1, "Tool"), 5: (1, "Dialog")}
+        self.assertEqual(agent.Agent.shown_windows(a), [{"hwnd": 2}])
 
     def bare_agent(self):
         from winmode import agent
@@ -1147,7 +1216,19 @@ class Desktop(unittest.TestCase):
             a.m_remove(None, d)
         remove_all.assert_not_called()
         self.assertEqual(d.out, ["It needs an administrator's password."])
+        self.assertEqual(a.desktop.closed, 0)
         self.assertFalse(a.removing)
+
+    def test_removal_waits_for_a_setup_worker_to_stop(self):
+        from winmode import system
+        svc = system.Service.__new__(system.Service)
+        svc.domain = "test"
+        svc.busy_action = svc.saving = svc.upkeep_running = False
+        svc.setup = SimpleNamespace(cancel=lambda removing=False: "The last setup is still stopping.")
+        with (mock.patch.object(system.virsh, "disk_files", return_value=[]),
+              mock.patch.object(system.virsh, "run") as run):
+            self.assertEqual(svc.remove_windows(), "The last setup is still stopping.")
+        run.assert_not_called()
 
     def test_nothing_opens_while_windows_is_being_removed(self):
         from winmode import agent

@@ -946,9 +946,15 @@ class Agent:
             if w not in self.watched:
                 return False
             w["polls"] += 1
-            new_window = any(x.get("hwnd") not in w["windows"] for x in self.windows)
-            if window["closed"] or new_window or w["polls"] > LAUNCH_WATCH_POLLS:
+            new_window = any(x.get("hwnd") not in w["windows"] and
+                             x.get("hwnd") in getattr(self, "remote_windows", {}) for x in self.windows)
+            if window["closed"] or new_window:
                 self.watched.remove(w)
+                return False
+            if w["polls"] > LAUNCH_WATCH_POLLS:
+                self.watched.remove(w)
+                self.ended_launches = self.ended_launches[-4:] + [w]
+                self.remote.update(window["token"], "ended")
                 return False
 
             def answered(reply):
@@ -1615,11 +1621,6 @@ class Agent:
             return REMOVING
         self.removing = True
         self.changed()
-        self.queue = []
-        self.conn.close()
-        self.desktop.close()
-        self.end_preparing()
-        self.hide_starting()
 
         def removed(reply):
             if reply is None or isinstance(reply, GLib.Error):
@@ -1632,6 +1633,11 @@ class Agent:
                 self.refresh_host()
                 defer.done(reply)
                 return
+            self.queue = []
+            self.conn.close()
+            self.desktop.close()
+            self.end_preparing()
+            self.hide_starting()
             self.forget_windows()
             self.removing = False
             self.refresh_host(lambda: defer.done(""))
@@ -1709,6 +1715,11 @@ class Agent:
             GLib.timeout_add_seconds(30, lambda: (self.m_refresh(None), False)[1])
 
     # D-Bus methods.
+    def shown_windows(self):
+        """Guest windows that RAIL actually mapped to the desktop."""
+        return [w for w in self.windows if isinstance(w, dict) and w.get("hwnd") in self.remote_windows
+                and w.get("visible", True) and not w.get("tool") and not w.get("owner")]
+
     def status(self):
         h = self.host
         setup = h.get("setup") or {}
@@ -1720,7 +1731,8 @@ class Agent:
             # was stopped part way): not ready, and the wizard offers to
             # start over.
             state = "failed"
-        open_ids = {self.app_for(w) for w in self.windows}
+        shown_windows = self.shown_windows()
+        open_ids = {self.app_for(w) for w in shown_windows}
         options = dict(setup.get("options") or {})
         # In Settings' words (board 9.8).
         options["whenIdle"] = {"keep": "memory", "save": "disk"}.get(h.get("when_idle"), h.get("when_idle"))
@@ -1748,14 +1760,14 @@ class Agent:
             "vm": h.get("vm"),
             "connection": self.conn.open,
             # Windows of apps only: Windows' own shell and helper windows are not something the person has open.
-            "windows": sum(1 for w in self.windows if self.app_for(w) != ""),
+            "windows": sum(1 for w in shown_windows if self.app_for(w) != ""),
             "openFiles": bool(self.options.get("open_files")),
             "idleIn": h.get("idle_in"),
             "lastLaunch": self.last_launch,
             "lastHostAction": h.get("last"),
             # For the taskbar's Windows mode panel.
             "starting": self.waking or self.starting is not None,
-            "openApps": launchers.open_windows(self.windows, self.registry),
+            "openApps": launchers.open_windows(shown_windows, self.registry),
             "lastApp": self.app_summary(launchers.last_app(self.registry, self.last_app, self.history)),
             "progressRequests": self.progress_requests,
             "removing": self.removing,

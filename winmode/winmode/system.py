@@ -153,9 +153,6 @@ WTS_DISCONNECTED = 4
 LAUNCH_HOLD = "launch"
 # A product key going in: Windows has to stay running until it is done.
 LICENCE_HOLD = "licence"
-# How long to wait before trying again to restart Windows for a new memory
-# limit when the last try didn't finish.
-MEMORY_RETRY = 600
 PRESTART_HOLD = "prestart"
 # A silent install keeps Windows awake: with no app window open, the idle
 # timer paused Windows in the middle of 7-Zip's MSI (17.12.2026).
@@ -175,9 +172,8 @@ POWER_ACTIONS = ("resume", "start", "restart", "shutdown", "keep")
 # How long a clean Windows shutdown may take before Windows is switched
 # off instead, which is reported.
 SHUTDOWN_WAIT = 90
-# The share of logind's InhibitDelayMaxSec (60 s, data/logind) that saving
-# or shutting Windows down may use when the PC itself shuts down.
-PC_SHUTDOWN_BUDGET = 50
+# Leave 30 seconds for logind and the rest of shutdown after a save.
+PC_SHUTDOWN_BUDGET = 330
 # Windows is saved rather than shut down as the PC shuts down, so it only
 # restarts when restart_windows does it: on mains, with no app open, once
 # an update waits for a restart or a week after the last one. Asked at
@@ -366,7 +362,6 @@ class Service:
         # way down.
         self.inhibitor = None
         self.pc_shutting_down = False
-        self.memory_tried = -MEMORY_RETRY
         self.update_checked = -UPDATE_CHECK_EVERY
         self.guest_update_tried = -3600.0
         self.idle_timer = None
@@ -375,6 +370,7 @@ class Service:
         self.auth_cache = {}
         # Taken from the main loop (claim) and from wake's worker thread.
         self.bind_lock = threading.Lock()
+        self.wake_lock = threading.Lock()
         self.link = guestlink.GuestLink(self.guest_event, self.guest_state)
         self.export = dbusutil.Exported(bus, config.OBJECT_PATH, XML, config.HOST_INTERFACE, {
             "Status": (self.m_status, "s", False),
@@ -445,7 +441,7 @@ class Service:
 
     def hold_shutdown(self, on):
         """logind's delay lock while Windows runs: the PC's shutdown waits
-        for Windows to be saved or shut down (up to InhibitDelayMaxSec, 60 s
+        for Windows to be saved or shut down (up to InhibitDelayMaxSec, 360 s
         with WinDoesNot's logind drop-in) instead of libvirt-guests switching
         it off part way through a save."""
         if on and self.inhibitor is None and not self.pc_shutting_down:
@@ -690,10 +686,8 @@ class Service:
                 self.state["restart_pending"] = False
                 self.save_state()
                 self.changed()
-            elif st in ("paused", "saved") and time.monotonic() - self.memory_tried > MEMORY_RETRY:
-                # A shutdown that timed out (Windows busy updating, say) is
-                # tried again, as nothing else would bring it round.
-                self.restart_for_memory()
+            # A paused or saved guest may still contain open work. Its new
+            # definition takes effect after a fresh start chosen by the user.
         if st == "running":
             self.trim_memory()
             self.resume_activation_cleanup()
@@ -1016,15 +1010,13 @@ class Service:
         self.idle_timer = GLib.timeout_add(int(wait * 1000) + 50, self.idle_fired)
 
     def restart_wanted(self):
-        """A new memory limit, or Windows' sign-in needing to start afresh
-        (opengl), both waiting for a clean shutdown while no app is open."""
+        """A new memory limit or sign-in waiting for a fresh start."""
         return bool(self.state.get("memory_pending") or self.state.get("restart_pending"))
 
     def restart_for_memory(self):
         """Shuts Windows down cleanly so the next app starts it with the new
         memory limit, or a fresh sign-in. Only when no Windows app is open."""
         self.busy_action = "shutdown"
-        self.memory_tried = time.monotonic()
 
         def work():
             st = virsh.state(self.domain)
@@ -1059,8 +1051,9 @@ class Service:
 
     def idle_fired(self):
         self.idle_timer = None
-        if self.life.due(time.monotonic()) and not self.busy_action and self.restart_wanted():
-            log(f"no Windows app open for {self.cfg['idle_seconds']} s: shutting down for the new memory limit or a fresh sign-in")
+        if (self.life.due(time.monotonic()) and not self.busy_action and self.state.get("restart_pending")
+                and virsh.state(self.domain) == "running" and not self.all_windows()):
+            log(f"no Windows app open for {self.cfg['idle_seconds']} s: shutting down for a fresh sign-in")
             self.restart_for_memory()
             return False
         if (self.life.due(time.monotonic()) and not self.busy_action and not self.upkeep_running
@@ -1259,6 +1252,12 @@ class Service:
         virsh.run("schedinfo", self.domain, "--live", f"cpu_shares={weight}", check=False, timeout=10)
 
     def wake(self, background=False):
+        # Wake is also called by launch, Power and the sign-in prestart worker.
+        # Their D-Bus calls run in separate threads and must share one start.
+        with self.wake_lock:
+            return self._wake_locked(background)
+
+    def _wake_locked(self, background=False):
         """Gets the guest running and ready for a RemoteApp connection:
         resume, restore or boot, then the clock, the guest agent and
         Remote Desktop (brief 5.6, Resume). In the background (started ahead
@@ -1768,9 +1767,8 @@ class Service:
 
     def set_memory(self, value):
         """Settings' memory limit. The virtual PC's definition changes now,
-        and Windows only gets it by starting from off: a paused Windows (no
-        app open) is shut down now, a running one when it next goes idle,
-        instead of being paused."""
+        and Windows gets it at its next fresh start. A paused or saved guest
+        may contain open work, so changing the limit does not stop it."""
         try:
             gb = int(value)
         except ValueError:
@@ -1793,8 +1791,6 @@ class Service:
             # restart as a running one.
             if st in ("running", "paused", "saved"):
                 self.state["memory_pending"] = True
-                if st in ("paused", "saved") and not self.busy_action:
-                    self.restart_for_memory()
         rec = self.state.get("setup") or {}
         self.state["setup"] = dict(rec, options=dict(rec.get("options") or {}, memoryGb=gb))
         self.save_state()
@@ -2326,7 +2322,9 @@ class Service:
             disks = []
         # Stops a setup under way and deletes the virtual PC with its saved
         # memory and firmware settings, its disk and setup's secrets.
-        self.setup.cancel(removing=True)
+        stopping = self.setup.cancel(removing=True)
+        if stopping:
+            return stopping
         if virsh.state(self.domain) != "":
             # A definition with snapshots refuses a plain undefine.
             virsh.run("destroy", self.domain, check=False)
@@ -2484,9 +2482,9 @@ def main():
     GLib.unix_signal_add(GLib.PRIORITY_HIGH, 15, loop.quit)
     loop.run()
     # Stopped as the PC shuts down while Windows is being saved: half a save
-    # would not load back, so it is let finish (systemd allows 120 s and,
+    # would not load back, so it is let finish (systemd allows 360 s and,
     # with KillMode=mixed, leaves virsh running meanwhile).
-    deadline = time.monotonic() + 110
+    deadline = time.monotonic() + 350
     while service.saving and time.monotonic() < deadline:
         time.sleep(0.2)
     # Held until here, so it lives as long as the loop.

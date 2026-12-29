@@ -11,7 +11,7 @@ Type=dbus
 BusName=org.windoesnot.WindowsMode1
 ExecStart=/usr/libexec/windoesnot/winmoded
 # Pausing or saving Windows can take a while with several GB in memory.
-TimeoutStopSec=120
+TimeoutStopSec=360
 # A save to disk under way at shutdown is let finish (main() waits for
 # it): only winmoded itself is asked to stop, not the virsh doing the save.
 KillMode=mixed

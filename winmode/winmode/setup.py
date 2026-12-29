@@ -757,6 +757,26 @@ class Setup:
             for k in ("office", "openFiles"):
                 if k in o:
                     options[k] = bool(o[k])
+            lic_request = request.get("licence") if isinstance(request.get("licence"), dict) else {}
+            licence = dict(self.rec.get("licence") or {})
+            if lic_request:
+                source = lic_request.get("source")
+                if source not in ("firmware", "key", "none"):
+                    return "That licence choice isn't one Windows mode knows."
+                key = (lic_request.get("key") or "").strip().upper()
+                if source == "key" and not key_shape_ok(key):
+                    return "That doesn't look like a Windows product key. Check it and try again."
+                if source != licence.get("source") or key:
+                    licence = {"source": source, "edition": lic_request.get("edition") or ""}
+                    os.makedirs(SECRETS, mode=0o700, exist_ok=True)
+                    _remove(os.path.join(SECRETS, "msdm.bin"))
+                    _remove(os.path.join(SECRETS, ACTIVATION_KEY))
+                    if source == "key":
+                        with open(os.path.join(SECRETS, ACTIVATION_KEY), "w") as f:
+                            f.write(key + "\n")
+                        os.chmod(os.path.join(SECRETS, ACTIVATION_KEY), 0o600)
+                    self.save(licence=licence, done=[d for d in self.rec.get("done") or []
+                                                     if d not in ("licence", "activate")])
             # A file chosen again after the last one couldn't be copied.
             if request.get("iso") and request.get("iso") != (self.rec.get("iso") or {}).get("path"):
                 own, why = check_own_iso(request.get("iso"), self.rec.get("owner", owner_uid))
@@ -903,6 +923,8 @@ class Setup:
         self.resume_event.set()
         if self.thread and self.thread.is_alive():
             self.thread.join(30)
+            if self.thread.is_alive():
+                return "The last setup is still stopping. Try again in a minute."
         domain = self.cfg["domain"]
         if virsh.state(domain) != "":
             virsh.run("destroy", domain, check=False)
@@ -1296,6 +1318,23 @@ class Setup:
             # Windows has copied itself to its disk: the installer isn't
             # read again, so a missing one isn't fetched again.
             return
+        version = "11" if self.version() in ("11", "11t", "11c") else self.version()
+        meta = _read_json(meta_path) or {}
+        if not self.rec.get("iso") and meta.get("version") != version:
+            # Old cache records have no version. Check a complete image once;
+            # an interrupted download cannot be identified safely.
+            if is_iso(iso):
+                try:
+                    isocheck.check(iso, self.version())
+                except isocheck.Unusable:
+                    _remove(iso)
+            if not os.path.exists(iso):
+                _remove(iso + ".part")
+                _remove(meta_path)
+            else:
+                meta["version"] = version
+                with open(meta_path, "w") as f:
+                    json.dump(meta, f)
         if self.done("windows-iso") and is_iso(iso):
             return
         if self.rec.get("iso"):
@@ -1327,6 +1366,7 @@ class Setup:
                     if meta and meta.get("file") != fresh["file"]:
                         _remove(iso + ".part")
                     meta = fresh
+                    meta["version"] = version
                     with open(meta_path, "w") as f:
                         json.dump(meta, f)
                 try:

@@ -9,7 +9,9 @@
        and inactive sessions need the administrator. -->
   <action id="org.windoesnot.winmode.use">
     <description>Use Windows mode</description>
+    <description xml:lang="de">Windows-Modus verwenden</description>
     <message>Opening Windows apps from here needs the administrator password.</message>
+    <message xml:lang="de">Zum Öffnen von Windows-Apps wird das Administratorpasswort benötigt.</message>
     <icon_name>windoesnot-windows-app</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -21,7 +23,9 @@
        installed in it, so it takes an administrator every time. -->
   <action id="org.windoesnot.winmode.remove">
     <description>Remove Windows mode</description>
+    <description xml:lang="de">Windows-Modus entfernen</description>
     <message>Remove Windows mode? Windows and the programs in it are deleted.</message>
+    <message xml:lang="de">Windows-Modus entfernen? Windows und die darin installierten Programme werden gelöscht.</message>
     <icon_name>windoesnot-windows-app</icon_name>
     <defaults>
       <allow_any>no</allow_any>

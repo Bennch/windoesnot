@@ -35,6 +35,51 @@ class Service:
 
 
 class Stability(unittest.TestCase):
+    def test_interrupted_iso_from_other_version_is_discarded(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            (cache / "windows-iso.json").write_text(json.dumps({"version": "11", "url": "old", "fetched": 100}))
+            (cache / "windows.iso.part").write_bytes(b"old partial image")
+            worker = setup.Setup(Service({"running": True, "options": {"version": "10"}, "done": []}))
+            worker.set_stage = mock.Mock()
+            worker.download = mock.Mock(side_effect=setup.Problem("download", "stop before download"))
+            with (mock.patch.object(setup, "CACHE", directory),
+                  mock.patch.object(setup, "host_locale", return_value=("en-US", "", "")),
+                  mock.patch.object(setup.msdl, "fetch", return_value={"url": "new", "file": "win10.iso", "fetched": 100}) as fetch):
+                with self.assertRaises(setup.Problem):
+                    worker.windows_iso()
+            fetch.assert_called_once_with("en-US", "10")
+            self.assertFalse((cache / "windows.iso.part").exists())
+            self.assertEqual(json.loads((cache / "windows-iso.json").read_text())["version"], "10")
+
+    def test_cancel_keeps_files_while_worker_is_still_alive(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            disk = Path(directory) / "windows.qcow2"
+            disk.write_bytes(b"unfinished")
+            worker = setup.Setup(Service())
+            worker.thread = mock.Mock()
+            worker.thread.is_alive.return_value = True
+            with (mock.patch.object(setup, "DISK", str(disk)),
+                  mock.patch.object(setup.virsh, "run") as virsh_run):
+                self.assertIn("still stopping", worker.cancel())
+            self.assertTrue(disk.exists())
+            virsh_run.assert_not_called()
+
+    def test_retry_uses_changed_licence_source(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            svc = Service({"running": True, "licence": {"source": "firmware"},
+                           "done": ["licence", "activate"], "options": {"version": "11"}})
+            worker = setup.Setup(svc)
+            worker.launch = mock.Mock()
+            with (mock.patch.object(setup, "SECRETS", directory), mock.patch.object(setup.tpm, "check")):
+                self.assertEqual(worker.start({"licence": {"source": "none"}}, 1000), "")
+            self.assertEqual(worker.rec["licence"]["source"], "none")
+            self.assertNotIn("licence", worker.rec["done"])
+            self.assertNotIn("activate", worker.rec["done"])
+
     def test_only_windows_10_setup_repairs_missing_winget(self):
         for version in ("10", "11"):
             with self.subTest(version=version):

@@ -59,6 +59,8 @@ class TranslationTable(unittest.TestCase):
             self.assertEqual(i18n.localize("Windows mode needs 64 GB free and this PC has 20 GB."),
                              "Der Windows-Modus braucht 64 GB freien Speicherplatz. Auf diesem PC sind 20 GB frei.")
             self.assertEqual(i18n.localize("The download stopped. (503)"), "Der Download wurde unterbrochen. (503)")
+            self.assertEqual(i18n.localize("Drivers: 312 MB of 877 MB"), "Treiber: 312 MB von 877 MB")
+            self.assertEqual(i18n.localize("Windows 11: 1.1 GB of 9.1 GB"), "Windows 11: 1,1 GB von 9,1 GB")
             self.assertEqual(i18n.localize_fields({"problem": {"text": "Waiting for the internet. Setup carries on by itself as soon as you're back online.",
                                                                "detail": "AUTH_FAILED"}, "state": "Running"})["problem"],
                              {"text": "Warte auf Internet. Die Einrichtung läuft automatisch weiter, sobald du wieder online bist.",

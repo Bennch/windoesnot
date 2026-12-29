@@ -25,6 +25,7 @@ _RUNTIME_TEMPLATES = frozenset((
     "That file couldn't be checked. ({error})",
     "The software TPM is not installed ({tool}). Install the swtpm package, then try again.",
     "The software TPM cannot start ({tool}): {reason}. Windows mode needs it. Update the system in Settings > Updates, then try again.",
+    "{label}: {received} of {total}",
     "Windows doesn't list an uninstaller for {name}. Open the Windows desktop from Windows mode in Settings and remove it in Windows' own Settings.",
     "{name} couldn't be uninstalled. Try again.",
 ))
@@ -54,6 +55,8 @@ def lang():
 
 
 DE = {
+    "Drivers": "Treiber",
+    "{label}: {received} of {total}": "{label}: {received} von {total}",
     "Windows stopped partway through installing. Try again, and if it happens again, send it with Report a problem so we can put it right.": "Windows hat die Installation nicht abgeschlossen. Versuche es erneut. Wenn es wieder passiert, sende einen Problembericht.",
     "Windows Setup loaded, then stopped before it installed anything. Try again, and if it happens again, report the problem. Check windows-screen.png in Windows mode's state folder for where it stopped.": "Die Windows-Einrichtung wurde geladen, hat aber nichts installiert. Versuche es erneut und melde das Problem, falls es wieder passiert. Prüfe windows-screen.png im Zustandsordner des Windows-Modus, um zu sehen, wo es stehen blieb.",
     "Windows Setup loaded from your file, then stopped before it installed anything. Start over and let Windows mode download Windows from Microsoft instead.": "Die Windows-Einrichtung aus deiner Datei wurde geladen, hat aber nichts installiert. Beginne von vorn und lasse den Windows-Modus Windows von Microsoft herunterladen.",
@@ -273,6 +276,8 @@ def localize(text, language=None):
         if match:
             # German sizes take a decimal comma: 43,0 GB
             values = {k: re.sub(r"^(\d+)\.(\d+) (GB|MB)$", r"\1,\2 \3", v) for k, v in match.groupdict().items()}
+            if "label" in values:
+                values["label"] = DE.get(values["label"], values["label"])
             return target.format(**values)
     return text
 

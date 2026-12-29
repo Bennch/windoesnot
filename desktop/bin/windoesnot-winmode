@@ -41,7 +41,7 @@ SETUP_SECONDS = 24  # demo: how long the fake installation takes
 
 VERSIONS = [
     {'id': '11', 'label': 'Windows 11 Pro', 'group': 'official', 'experimental': False, 'recommended': True,
-     'download_gb': 6.5, 'disk_gb': 64, 'ram_gb': 4,
+     'download_gb': 9.1, 'disk_gb': 64, 'ram_gb': 4,
      'note_de': 'Aktuell, beste Programmkompatibilität. Original von Microsoft, wird automatisch schlank gemacht. Eigene Lizenz nötig.',
      'note_en': 'Current, best program compatibility. Original from Microsoft, slimmed down automatically. Your own licence needed.'},
     {'id': '10', 'label': 'Windows 10 Pro', 'group': 'official', 'experimental': True, 'recommended': False,
@@ -49,11 +49,11 @@ VERSIONS = [
      'note_de': 'Keine Sicherheitsupdates mehr von Microsoft (Supportende). Nur für alte Programme.',
      'note_en': 'No more Microsoft security updates (end of support). Only for older programs.'},
     {'id': '11t', 'label': 'Windows 11 Tiny', 'group': 'official', 'experimental': False, 'recommended': False,
-     'download_gb': 6.5, 'disk_gb': 40, 'ram_gb': 4,
+     'download_gb': 9.1, 'disk_gb': 40, 'ram_gb': 4,
      'note_de': 'Originales Microsoft-ISO mit zusätzlicher Verschlankung. Updates und Virenschutz bleiben aktiv.',
      'note_en': 'Official Microsoft ISO with additional trimming. Updates and antivirus stay active.'},
     {'id': '11c', 'label': 'Windows 11 Tiny Core', 'group': 'test', 'experimental': True, 'recommended': False,
-     'download_gb': 6.5, 'disk_gb': 32, 'ram_gb': 4,
+     'download_gb': 9.1, 'disk_gb': 32, 'ram_gb': 4,
      'note_de': 'Ohne Sicherheitsupdates und ohne Virenschutz. Nur zum Ausprobieren.',
      'note_en': 'Without security updates or antivirus. For experiments only.'},
     {'id': '11l', 'label': 'Windows 11 Enterprise LTSC (Testversion)', 'group': 'test', 'experimental': False, 'recommended': False,
