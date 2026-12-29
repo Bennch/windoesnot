@@ -51,6 +51,11 @@ POWERPOINT = ["application/vnd.openxmlformats-officedocument.presentationml.pres
               "application/vnd.ms-powerpoint.presentation.macroEnabled.12", "application/vnd.oasis.opendocument.presentation"]
 KNOWN = {
     "notepad": ("notepad", ["text/plain"], "Utility;TextEditor;"),
+    "mspaint": ("paint", [], "Graphics;"),
+    "explorer": ("file-explorer", [], "FileManager;"),
+    "snippingtool": ("snipping-tool", [], "Graphics;"),
+    "cmd": ("command-prompt", [], "System;TerminalEmulator;"),
+    "wt": ("terminal", [], "System;TerminalEmulator;"),
     "winword": ("word", WORD, "Office;WordProcessor;"),
     "excel": ("excel", EXCEL, "Office;Spreadsheet;"),
     "powerpnt": ("powerpoint", POWERPOINT, "Office;Presentation;"),

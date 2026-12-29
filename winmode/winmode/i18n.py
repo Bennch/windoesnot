@@ -108,6 +108,8 @@ DE = {
     "That file isn't there any more.": "Die Datei ist nicht mehr vorhanden.",
     "The installer couldn't be copied. Check there's space on this PC.": "Das Installationsprogramm konnte nicht kopiert werden. Prüfe den freien Speicherplatz auf diesem PC.",
     "Windows didn't allow the installation.": "Windows hat die Installation nicht zugelassen.",
+    "Installation failed. Check your internet connection and try again.": "Die Installation ist fehlgeschlagen. Prüfe die Internetverbindung und versuche es noch einmal.",
+    "Windows is already set up. To delete it, use “Remove Windows mode”.": "Windows ist bereits eingerichtet. Zum Löschen nutze „Windows-Modus entfernen“.",
     "Windows mode couldn't list its apps. Try again when Windows mode is running.": "Der Windows-Modus konnte seine Apps nicht auflisten. Versuche es erneut, sobald er läuft.",
     "That request couldn't be read.": "Die Anfrage konnte nicht gelesen werden.",
     "A web browser couldn't be opened.": "Der Webbrowser konnte nicht geöffnet werden.",

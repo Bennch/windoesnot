@@ -21,6 +21,12 @@ class Service:
     def notify(self):
         pass
 
+    def refresh(self):
+        pass
+
+    def guest_exe_digest(self):
+        return None
+
     def save_ok(self):
         return True
 
@@ -29,6 +35,48 @@ class Service:
 
 
 class Stability(unittest.TestCase):
+    def test_only_windows_10_setup_repairs_missing_winget(self):
+        for version in ("10", "11"):
+            with self.subTest(version=version):
+                worker = setup.Setup(Service({"running": True, "options": {"version": version}}))
+                worker.weigh = mock.Mock()
+                with (mock.patch.object(setup.qga, "powershell", return_value=(0, "", "")) as powershell,
+                      mock.patch.object(setup.virsh, "run"),
+                      mock.patch.object(setup, "_remove")):
+                    worker.finish()
+                scripts = [call.args[1] for call in powershell.call_args_list]
+                self.assertEqual(any("Repair-WinGetPackageManager" in script for script in scripts), version == "10")
+
+    def test_finished_setup_cannot_be_cancelled_but_removal_can(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            disk = Path(directory) / "windows.qcow2"
+            disk.write_bytes(b"disk")
+            svc = Service({"running": False, "finished": 123})
+            worker = setup.Setup(svc)
+            with (mock.patch.object(setup, "DISK", str(disk)),
+                  mock.patch.object(setup, "CACHE", directory),
+                  mock.patch.object(setup, "SECRETS", directory),
+                  mock.patch.object(setup, "MARKER", str(Path(directory) / "setting-up")),
+                  mock.patch.object(setup.virsh, "state", return_value="")):
+                self.assertEqual(worker.cancel(),
+                                 "Windows is already set up. To delete it, use “Remove Windows mode”.")
+                self.assertTrue(disk.exists())
+                self.assertIn("setup", svc.state)
+                self.assertEqual(worker.cancel(removing=True), None)
+                self.assertFalse(disk.exists())
+
+            disk.write_bytes(b"partial disk")
+            running = setup.Setup(Service({"running": True, "paused": True}))
+            with (mock.patch.object(setup, "DISK", str(disk)),
+                  mock.patch.object(setup, "CACHE", directory),
+                  mock.patch.object(setup, "SECRETS", directory),
+                  mock.patch.object(setup, "MARKER", str(Path(directory) / "setting-up")),
+                  mock.patch.object(setup.virsh, "state", return_value="")):
+                self.assertIsNone(running.cancel())
+                self.assertFalse(disk.exists())
+
     def test_answer_file_uses_disc_language_for_setup_and_three_signins(self):
         path = Path(__file__).parents[1] / "data/templates/autounattend.xml.in"
         answer = path.read_text(encoding="utf-8")

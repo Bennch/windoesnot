@@ -152,7 +152,7 @@ def run(argv, versions, enabled, host_facts):
                 _call("agent", "RefreshApps", timeout=180)
             except BackendError:
                 pass
-        return result
+        return i18n.localize_fields(result)
     if command in ("install-catalog", "uninstall-catalog") and args:
         if command == "uninstall-catalog" and len(args) != 1:
             raise BackendError("invalid_catalog_source")
@@ -179,7 +179,7 @@ def run(argv, versions, enabled, host_facts):
                 _call("agent", "RefreshApps", timeout=180)
             except BackendError:
                 pass
-        return result
+        return i18n.localize_fields(result)
     if command == "status" and not args:
         return status(enabled, host_facts)
     if command == "problems" and not args:

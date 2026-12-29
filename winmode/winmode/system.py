@@ -2263,10 +2263,18 @@ class Service:
                         any(s in (out + err).lower() for s in ("no applicable installer", "scope is not supported",
                                                              "scope not supported", "kein zutreffendes install", "bereich wird nicht unterstützt"))):
                     code, out, err = qga.powershell(self.domain, catalog.winget_script(row["wingetId"], action, False), 3600)
-            return install.result(code, err or out)
+            result = install.result(code, err or out)
+            if action == "install" and not result["ok"]:
+                log("catalog install failed:", item_id, "code", code, "stdout", out, "stderr", err)
+                result["error"] = "Installation failed. Check your internet connection and try again."
+            return result
 
         def finished(result):
-            answer = dict(result if not isinstance(result, Exception) else {"ok": False, "error": str(result)},
+            if isinstance(result, Exception):
+                log("catalog action failed:", item_id, repr(result))
+            answer = dict(result if not isinstance(result, Exception) else {"ok": False, "error": (
+                "Installation failed. Check your internet connection and try again."
+                if action == "install" else str(result))},
                           id=item_id, action=action,
                           state="done" if not isinstance(result, Exception) and result.get("ok") else "failed")
             self.export.emit("CatalogProgress", "(s)", json.dumps(answer))
@@ -2318,7 +2326,7 @@ class Service:
             disks = []
         # Stops a setup under way and deletes the virtual PC with its saved
         # memory and firmware settings, its disk and setup's secrets.
-        self.setup.cancel()
+        self.setup.cancel(removing=True)
         if virsh.state(self.domain) != "":
             # A definition with snapshots refuses a plain undefine.
             virsh.run("destroy", self.domain, check=False)

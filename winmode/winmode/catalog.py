@@ -80,14 +80,29 @@ def winget_script(package_id, action, machine=True):
     if not any(x.get("wingetId") == package_id for x in load()) and not winget_known(package_id):
         raise ValueError("unknown package")
     command = (f"@('{action}','--id',{install.ps_quote(package_id)},'-e','--silent'"
+               + ",'--source','winget'"
                + (",'--scope','machine'" if machine and action == "install" else "")
                + ",'--accept-source-agreements','--disable-interactivity'"
                + (",'--accept-package-agreements'" if action == "install" else "") + ")")
-    return ("$ErrorActionPreference='Stop'; "
-            "$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1; "
-            "if (-not $app) { throw 'App Installer is missing' }; "
-            "$exe=Join-Path $app.InstallLocation 'winget.exe'; "
+    return ("$ErrorActionPreference='Stop'; " + ensure_winget_script() +
             f"$wingetArgs={command}; & $exe @wingetArgs 2>&1 | Out-String; exit $LASTEXITCODE")
+
+
+def ensure_winget_script():
+    """Repair an old Windows 10 App Installer only when winget.exe is absent."""
+    return ("$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | "
+            "Where-Object { Test-Path (Join-Path $_.InstallLocation 'winget.exe') } | "
+            "Sort-Object Version -Descending | Select-Object -First 1; "
+            "if (-not $app) { "
+            "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; "
+            "Install-PackageProvider NuGet -Force -Scope CurrentUser | Out-Null; "
+            "Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser -Repository PSGallery | Out-Null; "
+            "Import-Module Microsoft.WinGet.Client; Repair-WinGetPackageManager -Force -Latest | Out-Null; "
+            "$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | "
+            "Where-Object { Test-Path (Join-Path $_.InstallLocation 'winget.exe') } | "
+            "Sort-Object Version -Descending | Select-Object -First 1 }; "
+            "if (-not $app) { throw 'winget is missing after App Installer repair' }; "
+            "$exe=Join-Path $app.InstallLocation 'winget.exe'; ")
 
 
 def download_script(item_id):
@@ -131,7 +146,7 @@ def download_uninstall_script(item_id):
             "$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1; "
             "if (-not $app) { throw 'App Installer is missing' }; "
             "$exe=Join-Path $app.InstallLocation 'winget.exe'; "
-            f"& $exe uninstall --name {name} --exact --silent --disable-interactivity 2>&1 | Out-String; exit $LASTEXITCODE")
+            f"& $exe uninstall --name {name} --exact --source winget --silent --disable-interactivity 2>&1 | Out-String; exit $LASTEXITCODE")
 
 
 def office_script(remove=False):
@@ -196,5 +211,5 @@ def status_script():
             "$direct=@(); " + direct +
             "$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1; "
             "$list=''; if ($app) { $exe=Join-Path $app.InstallLocation 'winget.exe'; "
-            "$list=(& $exe list --accept-source-agreements 2>&1 | Out-String) }; "
+            "if (Test-Path $exe) { $list=(& $exe list --source winget --accept-source-agreements 2>&1 | Out-String) } }; "
             "@{office=$ids;winget=$list;direct=$direct} | ConvertTo-Json -Compress")

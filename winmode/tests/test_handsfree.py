@@ -98,6 +98,14 @@ class Commands(unittest.TestCase):
 
 
 class Catalog(unittest.TestCase):
+    def test_classic_windows_10_programs_have_stable_host_ids(self):
+        from winmode import launchers
+        for exe, app_id in (("notepad", "notepad"), ("mspaint", "paint"),
+                            ("explorer", "file-explorer"), ("SnippingTool", "snipping-tool"),
+                            ("cmd", "command-prompt"), ("wt", "terminal")):
+            with self.subTest(exe=exe):
+                self.assertEqual(launchers.describe({"name": exe, "target": rf"C:\Windows\System32\{exe}.exe"})["id"], app_id)
+
     def test_entries_and_office_products(self):
         rows = catalog.load(catalog.SOURCE)
         self.assertGreater(len(rows), 0)
@@ -123,6 +131,12 @@ class Catalog(unittest.TestCase):
         self.assertIn("<Remove>", catalog.office_xml("Word2024Retail", "de-DE", True))
         self.assertIn("--scope", catalog.winget_script("ShareX.ShareX", "install"))
         self.assertNotIn("--scope", catalog.winget_script("ShareX.ShareX", "install", False))
+        for action in ("install", "uninstall"):
+            script = catalog.winget_script("ShareX.ShareX", action)
+            self.assertIn("'--source','winget'", script)
+            self.assertIn("Repair-WinGetPackageManager -Force -Latest", script)
+            self.assertLess(script.index("Test-Path (Join-Path $_.InstallLocation 'winget.exe')"),
+                            script.index("Repair-WinGetPackageManager"))
 
 
 if __name__ == "__main__":

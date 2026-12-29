@@ -1195,7 +1195,7 @@ class Desktop(unittest.TestCase):
                          "notepad_session": "restore", "notepad_session_applied": "restore"}
             svc.save_state = lambda: None
             cancelled = []
-            svc.setup = type("S", (), {"cancel": lambda self: cancelled.append(True)})()
+            svc.setup = type("S", (), {"cancel": lambda self, removing=False: cancelled.append(removing)})()
             svc.usb = type("U", (), {"remembered": {"a": 1}, "save": lambda self: None})()
             try:
                 with mock.patch.object(config, "STATE_DIR", tmp), mock.patch.object(setup, "CACHE", os.path.join(tmp, "cache")), \

@@ -51,6 +51,10 @@ class TranslationTable(unittest.TestCase):
 
     def test_runtime_values_and_status_fields(self):
         with mock.patch.object(i18n, "lang", return_value="de"):
+            self.assertEqual(i18n.localize("Installation failed. Check your internet connection and try again."),
+                             "Die Installation ist fehlgeschlagen. Prüfe die Internetverbindung und versuche es noch einmal.")
+            self.assertEqual(i18n.localize("Windows is already set up. To delete it, use “Remove Windows mode”."),
+                             "Windows ist bereits eingerichtet. Zum Löschen nutze „Windows-Modus entfernen“.")
             self.assertEqual(i18n.localize("About 12 minutes left"), "Noch etwa 12 Minuten")
             self.assertEqual(i18n.localize("Windows mode needs 64 GB free and this PC has 20 GB."),
                              "Der Windows-Modus braucht 64 GB freien Speicherplatz. Auf diesem PC sind 20 GB frei.")

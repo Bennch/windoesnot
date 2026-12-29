@@ -894,9 +894,11 @@ class Setup:
         if self.rec.get("running") and not (self.thread and self.thread.is_alive()):
             self.launch()
 
-    def cancel(self):
+    def cancel(self, removing=False):
         """Stops setup and removes what it made, apart from the downloads,
         so trying again doesn't fetch them twice."""
+        if self.rec.get("finished") and not removing:
+            return "Windows is already set up. To delete it, use “Remove Windows mode”."
         self.stop.set()
         self.resume_event.set()
         if self.thread and self.thread.is_alive():
@@ -2214,6 +2216,16 @@ $p = Start-Process "$d\setup.exe" -ArgumentList '/configure', "$d\office.xml" -W
 
     def finish(self):
         domain = self.cfg["domain"]
+        if (self.rec.get("options") or {}).get("version") == "10":
+            # Older Windows 10 images ship App Installer without winget.exe.
+            # Setup still completes offline; the first install tries again.
+            from . import catalog
+            try:
+                code, out, err = qga.powershell(domain, "$ErrorActionPreference='Stop'; " + catalog.ensure_winget_script(), 600)
+                if code:
+                    log("App Installer repair during setup:", err or out)
+            except (virsh.VirshError, TimeoutError) as e:
+                log("App Installer repair during setup:", e)
         # The installer, the drivers disc and the payload (which holds the
         # first password) are only for setup (brief section 4).
         for dev in ("sda", "sdb", "sdc"):

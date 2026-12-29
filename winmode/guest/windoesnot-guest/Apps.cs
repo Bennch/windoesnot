@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace WinDoesNot.Guest
 {
@@ -20,6 +21,23 @@ namespace WinDoesNot.Guest
             "uninstall|^setup$|\\ssetup$|readme|help|documentation|license|licence|website|support|release notes|administrative tools|windows tools|" +
             "accessibility|system tools|database compare|spreadsheet compare|telemetry|language preferences|office tools",
             RegexOptions.IgnoreCase);
+
+        static readonly HashSet<string> win10Tools = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "notepad.exe", "mspaint.exe", "explorer.exe", "SnippingTool.exe", "cmd.exe", "wt.exe"
+        };
+
+        static bool AllowedWindowsTool(string target, string windir)
+        {
+            // Windows 11 supplies these as packaged apps. Windows 10 still
+            // points its Start shortcuts at classic Windows executables.
+            int build;
+            string currentBuild = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+                "CurrentBuildNumber", "") as string;
+            return int.TryParse(currentBuild, out build) && build < 22000 &&
+                win10Tools.Contains(Path.GetFileName(target)) &&
+                target.StartsWith(windir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
 
         public static List<object> List(string account, bool icons)
         {
@@ -75,7 +93,8 @@ namespace WinDoesNot.Guest
                     // server just to look at it.
                     target = Paths.ForService(target, account);
                     if (target == null || !target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(target)) continue;
-                    if (target.StartsWith(windir, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (target.StartsWith(windir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                        !AllowedWindowsTool(target, windir)) continue;
                     seen[name] = true;
                     var app = new Dictionary<string, object>();
                     app["name"] = name;

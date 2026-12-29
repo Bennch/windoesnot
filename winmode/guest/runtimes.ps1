@@ -64,7 +64,7 @@ function Winget($id) {
     $app = Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Where-Object { Test-Path (Join-Path $_.InstallLocation 'winget.exe') } |
         Sort-Object Version -Descending | Select-Object -First 1
     if (-not $app) { throw 'winget is missing' }
-    & (Join-Path $app.InstallLocation 'winget.exe') install --id $id --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
+    & (Join-Path $app.InstallLocation 'winget.exe') install --id $id --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
     if ($LASTEXITCODE -notin 0, -1978335189) { throw "winget $id exit code $LASTEXITCODE" }
 }
 

@@ -9,6 +9,34 @@ from winmode import backend, catalog
 
 
 class OfficeSources(unittest.TestCase):
+    def test_failed_winget_install_hides_guest_output(self):
+        from winmode import system
+        service = system.Service.__new__(system.Service)
+        service.domain = "test-domain"
+        service.export = mock.Mock()
+        service.installing = lambda deferred: deferred
+        deferred = mock.Mock()
+        with (mock.patch.object(system.qga, "powershell", return_value=(1, "#< CLIXML secret", "msstore certificate error")),
+              mock.patch.object(system.dbusutil, "in_thread", side_effect=lambda work, done: done(work())),
+              mock.patch.object(system, "log") as log):
+            service.m_catalog_action(None, "sharex", "install", "de", "winget", deferred)
+        result = json.loads(deferred.done.call_args.args[0])
+        self.assertEqual(result["error"], "Installation failed. Check your internet connection and try again.")
+        self.assertNotIn("CLIXML", json.dumps(result))
+        self.assertIn("CLIXML", str(log.call_args))
+
+    def test_cli_localizes_failed_winget_install(self):
+        def answer(which, method, *args, **kwargs):
+            if method == "Wake":
+                return '{"ok":true}'
+            return '{"ok":false,"error":"Installation failed. Check your internet connection and try again."}'
+        with (mock.patch.object(backend.catalog, "winget_known", return_value=True),
+              mock.patch.object(backend, "_call", side_effect=answer),
+              mock.patch.object(backend.i18n, "lang", return_value="de")):
+            result = backend.run(["install-winget", "7zip.7zip"], [], lambda: True, lambda: {})
+        self.assertEqual(result["error"],
+                         "Die Installation ist fehlgeschlagen. Prüfe die Internetverbindung und versuche es noch einmal.")
+
     def test_catalog_sources_and_images(self):
         rows = catalog.load(catalog.SOURCE)
         for row in rows:
