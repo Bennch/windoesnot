@@ -6229,7 +6229,7 @@ FloatingWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                onClicked: function(mouse) { if (mouse.button === Qt.LeftButton) poweroffProc.running = true }
+                                onClicked: function(mouse) { if (mouse.button === Qt.LeftButton) powerConfirm.visible = true }
                             }
                         }
                     }
@@ -6237,6 +6237,55 @@ FloatingWindow {
             }
         }  // Ende Column (Main)
     }  // Ende Item (Clip Container)
+
+    // The power button sits right beside the other footer icons: ask first.
+    Rectangle {
+        id: powerConfirm
+        visible: false
+        anchors.fill: parent
+        z: 100
+        radius: settingsMenu.borderRadius
+        color: "#99000000"
+        focus: visible
+        Keys.onEscapePressed: visible = false
+        Connections { target: startMenu; function onVisibleChanged() { powerConfirm.visible = false } }
+        MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onClicked: powerConfirm.visible = false }
+        Rectangle {
+            anchors.centerIn: parent
+            width: 340; height: 140; radius: settingsMenu.borderRadius
+            color: settingsMenu.darkMode ? "#2b2b2b" : "#f3f3f3"
+            MouseArea { anchors.fill: parent }
+            Text {
+                anchors { top: parent.top; topMargin: 26; horizontalCenter: parent.horizontalCenter }
+                text: Lang.get("power.confirmShutdown", settingsMenu.uiLanguage)
+                color: settingsMenu.darkMode ? "#ffffff" : "#000000"
+                font.pixelSize: 17
+            }
+            Row {
+                anchors { bottom: parent.bottom; bottomMargin: 20; horizontalCenter: parent.horizontalCenter }
+                spacing: 12
+                Repeater {
+                    model: ["power.cancel", "power.shutdown"]
+                    Rectangle {
+                        width: 140; height: 38; radius: 6
+                        color: index === 1 ? settingsMenu.accentColor : (settingsMenu.darkMode ? "#404040" : "#dddddd")
+                        opacity: answer.containsMouse ? 0.85 : 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: Lang.get(modelData, settingsMenu.uiLanguage)
+                            color: index === 1 || settingsMenu.darkMode ? "#ffffff" : "#000000"
+                        }
+                        MouseArea {
+                            id: answer
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: { powerConfirm.visible = false; if (index === 1) poweroffProc.running = true }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // Start menu app actions. The menu stays anchored to the clicked tile while

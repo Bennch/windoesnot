@@ -114,7 +114,13 @@ if home != Path('/etc/skel'):
         shots.mkdir(parents=True, exist_ok=True)
         current = bookmarks_path.read_text() if bookmarks_path.exists() else ''
         uri = f'file://{quote(str(shots))}'
-        if uri not in current and 'Screenshots' not in current:
+        own_row = any(Path('/var/lib/pacman/local').glob('windoesnot-nautilus-*'))
+        line = f'{uri} Screenshots\n'
+        if own_row:
+            # Our Files app shows Screenshots itself; a bookmark would list it twice.
+            if line in current:
+                bookmarks_path.write_text(current.replace(line, ''))
+        elif uri not in current and 'Screenshots' not in current:
             bookmarks_path.parent.mkdir(parents=True, exist_ok=True)
             with bookmarks_path.open('a') as handle:
                 if current and not current.endswith('\n'):

@@ -2,17 +2,32 @@
 # without owning it. The package keeps the wrapper in /usr/lib and installs the
 # shim from this script, so an update never fails with a file conflict.
 _wdn_shim() {
-    if [ -f /usr/lib/windoesnot/ghostty-wrapper ]; then
+    # A ghostty of the user's own at that place stays; only our earlier shim is replaced.
+    if [ -f /usr/lib/windoesnot/ghostty-wrapper ] && { [ ! -e /usr/local/bin/ghostty ] ||
+            grep -q /etc/windoesnot/lite-mode /usr/local/bin/ghostty 2>/dev/null; }; then
         install -Dm755 /usr/lib/windoesnot/ghostty-wrapper /usr/local/bin/ghostty
+    fi
+}
+
+# Three cancelled password prompts locked the account for ten minutes: five tries, two minutes.
+# Only where nobody has set their own values.
+_wdn_faillock() {
+    conf=/etc/security/faillock.conf
+    if [ -f "$conf" ] && ! grep -Eq '^[[:space:]]*(deny|unlock_time)[[:space:]]*=' "$conf"; then
+        printf '\n# WinDoesNot\ndeny = 5\nunlock_time = 120\n' >> "$conf"
     fi
 }
 
 post_install() {
     _wdn_shim
+    _wdn_faillock
 }
 
 post_upgrade() {
     _wdn_shim
+    if [ "$(vercmp "$2" 0.2.2)" -lt 0 ]; then
+        _wdn_faillock
+    fi
     # Releases up to 0.2.1 never enabled printing. Only for that step, so a later "disable" by the user stays.
     if [ "$(vercmp "$2" 0.2.2)" -lt 0 ] && [ -e /usr/lib/systemd/system/cups.socket ]; then
         systemctl enable --now cups.socket >/dev/null 2>&1 || true

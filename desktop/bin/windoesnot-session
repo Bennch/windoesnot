@@ -7,6 +7,16 @@ export XDG_SESSION_TYPE=wayland
 # A full disk makes this fail; the desktop must still start so the user can free space.
 windoesnot-initialize || echo "windoesnot-initialize failed, starting with the existing configuration" >&2
 (windoesnot-boot-fallback-notice >/dev/null 2>&1 &)
+# Say why things fail when the home drive is (nearly) full, once the desktop can show it.
+(
+    free=$(df -Pk "$HOME" 2>/dev/null | awk 'NR==2 {print $4}')
+    [ "${free:-999999}" -lt 204800 ] || exit 0
+    case ${LC_MESSAGES:-${LANG:-}} in
+        de*) text="Die Festplatte ist voll. Lösche Dateien oder alte Systemstände." ;;
+        *) text="The disk is full. Delete files or old restore points." ;;
+    esac
+    for _ in $(seq 30); do sleep 4; notify-send -u critical -a WinDoesNot "WinDoesNot" "$text" && break; done
+) >/dev/null 2>&1 &
 # Live "restore points" boot entry: the list opens by itself once the desktop is up.
 if grep -qw windoesnot.recovery=1 /proc/cmdline 2>/dev/null; then
     (windoesnot-recovery-boot >/dev/null 2>&1 &)

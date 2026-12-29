@@ -32,7 +32,8 @@ def digest(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
-def atomic(path, data, mode=0o600):
+def stage(path, data, mode=0o600):
+    """The new content beside its target, complete on disk; os.replace then needs no space."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         temp = Path(stream.name)
@@ -44,7 +45,10 @@ def atomic(path, data, mode=0o600):
             temp.unlink(missing_ok=True)
             raise
     temp.chmod(mode)
-    os.replace(temp, path)
+    return temp
+
+def atomic(path, data, mode=0o600):
+    os.replace(stage(path, data, mode), path)
 
 @contextmanager
 def locked():
@@ -151,12 +155,21 @@ def main():
         # Keep the previous ledger with the backup for a reviewable recovery.
         if backup and backup.exists():
             atomic(backup / 'desktop-files.json', json.dumps(previous, indent=2).encode())
+        # Stage every file first: on a full disk the old desktop stays whole.
+        staged = {}
+        try:
+            for action, name, source in actions:
+                if action != 'remove':
+                    staged[name] = stage(config / name, source.read_bytes(), source.stat().st_mode & 0o777)
+        except BaseException:
+            for temp in staged.values():
+                temp.unlink(missing_ok=True)
+            raise
         for action, name, source in actions:
-            target = config / name
             if action == 'remove':
-                target.unlink()
+                (config / name).unlink()
             else:
-                atomic(target, source.read_bytes(), source.stat().st_mode & 0o777)
+                os.replace(staged[name], config / name)
         revision = args.source / 'VERSION'
         ledger = {'schema': 1, 'version': revision.read_text().strip() if revision.exists() else 'legacy', 'files': managed}
         atomic(manifest_path, (json.dumps(ledger, indent=2, sort_keys=True) + '\n').encode())
