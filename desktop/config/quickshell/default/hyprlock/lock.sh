@@ -4,6 +4,13 @@ set -euo pipefail
 # Takes a screenshot of the focused monitor, blurs it, and launches Hyprlock.
 # Tools needed (install yourself via sudo): hyprlock, grim, imagemagick, jq.
 
+# One lock screen is enough.
+pidof -q hyprlock && exit 0
+
+if [ "${1:-}" = --sleep ]; then
+    # Going to sleep there are only seconds: hyprlock takes and blurs the picture itself.
+    tmp_png=screenshot
+else
 tmp_png="${XDG_RUNTIME_DIR:-/tmp}/hyprlock-bg.png"
 output=""
 
@@ -29,6 +36,7 @@ elif command -v convert >/dev/null 2>&1; then
 else
     echo "ImageMagick (magick/convert) is required to blur the screenshot." >&2
     exit 1
+fi
 fi
 
 # A personal hyprlock.conf wins; without one (every fresh install) use the one shipped next to this script.

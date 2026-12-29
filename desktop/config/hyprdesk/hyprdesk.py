@@ -111,6 +111,10 @@ _TR = {
         "transfer_failed":  "„{name}“ konnte nicht übernommen werden: {error}",
         "transfer_self":    "„{name}“ kann nicht in sich selbst eingefügt werden.",
         "transfer_missing": "„{name}“ existiert nicht mehr.",
+        "trash_confirm": "Papierkorb endgültig leeren?",
+        "trash_empty": "Leeren",
+        "trash_cancel": "Abbrechen",
+        "trash_failed": "Der Papierkorb konnte nicht vollständig geleert werden.",
         "dropped_image":    "Bild",
         "download_failed":  "Der Download von {url} ist fehlgeschlagen: {error}",
     },
@@ -150,10 +154,37 @@ _TR = {
         "transfer_failed":  "Could not transfer \u201c{name}\u201d: {error}",
         "transfer_self":    "\u201c{name}\u201d cannot be pasted into itself.",
         "transfer_missing": "\u201c{name}\u201d no longer exists.",
+        "trash_confirm": "Permanently empty the trash?",
+        "trash_empty": "Empty",
+        "trash_cancel": "Cancel",
+        "trash_failed": "The trash could not be emptied completely.",
         "dropped_image":    "Image",
         "download_failed":  "Downloading {url} failed: {error}",
     },
 }
+
+def empty_trash(trash):
+    """Deletes what lies in the trash. A link is removed, never what it points to.
+    False when something could not be deleted; that entry keeps its record."""
+    complete = True
+    files, info = Path(trash) / "files", Path(trash) / "info"
+    for item in list(files.iterdir()) if files.is_dir() else []:
+        try:
+            if item.is_dir() and not item.is_symlink():
+                shutil.rmtree(item)
+            else:
+                item.unlink()
+        except OSError as error:
+            complete = False
+            print(f"trash: {item}: {error}", file=sys.stderr)
+    for record in list(info.iterdir()) if info.is_dir() else []:
+        if not os.path.lexists(files / record.name.removesuffix(".trashinfo")):
+            try:
+                record.unlink()
+            except OSError as error:
+                complete = False
+                print(f"trash: {record}: {error}", file=sys.stderr)
+    return complete
 
 def tr(key, lang="de", **kwargs):
     strings = _TR.get(lang, _TR["de"])
@@ -1993,27 +2024,23 @@ class DesktopIcon(Gtk.Box):
         GLib.timeout_add(500, self.manager.reload_icons)
 
     def on_empty_trash(self, action, param):
-        """Leert den Papierkorb."""
-        try:
-            trash_dir = Path.home() / ".local/share/Trash/files"
-            info_dir = Path.home() / ".local/share/Trash/info"
+        """Leert den Papierkorb, nach Rückfrage: das ist nicht rückgängig zu machen."""
+        lang = getattr(self.manager.app, 'current_language', 'de')
+        dialog = Gtk.AlertDialog(message=tr("trash_confirm", lang), modal=True,
+                                 buttons=[tr("trash_cancel", lang), tr("trash_empty", lang)],
+                                 cancel_button=0, default_button=0)
 
-            if trash_dir.exists():
-                for item in trash_dir.iterdir():
-                    if item.is_dir():
-                        shutil.rmtree(item)
-                    else:
-                        item.unlink()
+        def answered(source, result):
+            try:
+                choice = source.choose_finish(result)
+            except GLib.Error:
+                return
+            if choice == 1:
+                if not empty_trash(Path.home() / ".local/share/Trash"):
+                    Gtk.AlertDialog(message=tr("trash_failed", lang), modal=True).show(None)
+                self.manager.reload_icons()
 
-            if info_dir.exists():
-                for item in info_dir.iterdir():
-                    item.unlink()
-
-            debug("trash emptied")
-            # Icon aktualisieren
-            self.manager.reload_icons()
-        except Exception as e:
-            debug(f"failed to empty trash: {e}", file=sys.stderr)
+        dialog.choose(None, None, answered)
 
     # ---- Bewegung (kein echtes Drag-Objekt) ----
     def _make_motion_controller(self):

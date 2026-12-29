@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Locks the session before the PC sleeps (Sleep in the start menu, closing the lid, power key).
+
+Holds a logind delay lock, so sleep waits until the lock screen is up."""
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from gi.repository import Gio, GLib
+
+LOCK_SCRIPT = Path.home() / ".config/quickshell/default/hyprlock/lock.sh"
+WAIT = 4.0       # logind lets sleep wait 5 s by default
+DRAWN = 0.7      # from a running hyprlock to its first frame
+
+
+def locked():
+    return subprocess.run(["pidof", "-q", "hyprlock"]).returncode == 0
+
+
+def lock_and_wait(script=LOCK_SCRIPT, running=locked, start=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
+    """True once the lock screen runs."""
+    if running():
+        return True
+    start(["bash", str(script), "--sleep"], start_new_session=True)
+    deadline = clock() + WAIT
+    while clock() < deadline:
+        if running():
+            sleep(DRAWN)
+            return True
+        sleep(0.1)
+    print("sleep lock: the lock screen did not come up", file=sys.stderr, flush=True)
+    return False
+
+
+class Sleeper:
+    def __init__(self, bus):
+        self.bus = bus
+        self.fd = None
+        bus.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
+                             "/org/freedesktop/login1", None, Gio.DBusSignalFlags.NONE, self.signal)
+        self.hold()
+
+    def hold(self):
+        if self.fd is not None:
+            return
+        reply, fds = self.bus.call_with_unix_fd_list_sync(
+            "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "Inhibit",
+            GLib.Variant("(ssss)", ("sleep", "WinDoesNot", "Lock the screen before sleep", "delay")),
+            GLib.VariantType("(h)"), Gio.DBusCallFlags.NONE, -1, None, None)
+        self.fd = fds.get(reply.unpack()[0])
+
+    def release(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def signal(self, *args):
+        going_to_sleep = args[5].unpack()[0]
+        if going_to_sleep:
+            try:
+                lock_and_wait()
+            finally:
+                self.release()
+        else:
+            self.hold()
+
+
+def main():
+    Sleeper(Gio.bus_get_sync(Gio.BusType.SYSTEM))
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    main()
