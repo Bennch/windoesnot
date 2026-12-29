@@ -176,6 +176,10 @@ def run():
         if result.get('warnings'):
             mail_notice = ('Mail-Umzug: Bitte Hinweise prüfen. ' if german else 'Mail migration: please check the notices. ') + '; '.join(w['error'] for w in result['warnings'])
             notice = (notice + '\n' if notice else '') + mail_notice
+        if any(w.get('code') == 'pst_failed' for w in result.get('warnings', [])):
+            pst_notice = ('Das Outlook-Postfach konnte nicht übernommen werden.' if german
+                          else 'The Outlook mailbox could not be imported.')
+            notice = (notice + '\n' if notice else '') + pst_notice
         if result['errors']:
             count = len(result['errors'])
             warn(f"Windows data migration incomplete: {count} item(s) could not be copied. First: {result['errors'][0]['path']}: {result['errors'][0]['error']}",

@@ -63,7 +63,7 @@ def unlock_bitlocker(device, secret, mapper):
     return '/dev/mapper/' + mapper
 
 
-LEGACY_JUNCTIONS = {'My Music', 'My Pictures', 'My Videos'}
+LEGACY_JUNCTIONS = {'My Music': 'Music', 'My Pictures': 'Pictures', 'My Videos': 'Videos'}
 
 
 def mount_readonly(device, mountpoint):
@@ -91,14 +91,37 @@ def ntfs_needs_recovery(device):
 def is_legacy_junction(path):
     """Windows 7's 'My Pictures' junctions (localised: 'Eigene Bilder') inside Documents. They point at one of the
     profile's standard folders, which are copied on their own, so skipping them loses nothing and needs no warning."""
-    if path.name in LEGACY_JUNCTIONS:
-        return True
+    expected = LEGACY_JUNCTIONS.get(path.name)
+    if expected is None:
+        return False
     try:
         target = os.readlink(path)
     except OSError:
         return False
+    profile = path.parent.parent
+    if not Path(target).is_absolute() and not re.match(r'^[A-Za-z]:[\\/]', target):
+        try:
+            if (path.parent / target).resolve(strict=True) == (profile / expected).resolve(strict=True):
+                return True
+        except (OSError, RuntimeError):
+            pass
     parts = [part for part in re.split(r'[\\/]', target) if part not in ('', '.', '..')]
-    return len(parts) >= 3 and parts[-3].lower() == 'users' and parts[-1] in FOLDERS
+    return (len(parts) >= 3 and parts[-3].lower() == 'users'
+            and parts[-2].casefold() == profile.name.casefold() and parts[-1].casefold() == expected.casefold())
+
+
+def safe_link_target(path, root):
+    """Follow only a directory link to ordinary data inside this Windows tree."""
+    try:
+        target = path.resolve(strict=True)
+        root = Path(root).resolve(strict=True)
+        if (not target.is_relative_to(root) or not target.is_dir()
+                or path.parent.resolve(strict=True).is_relative_to(target)
+                or not plain_path(root, target.relative_to(root))):
+            return None
+        return target
+    except (OSError, ValueError, RuntimeError):
+        return None
 
 
 def warning_flags(path):
@@ -114,17 +137,31 @@ def warning_flags(path):
     return sorted(set(flags))
 
 
-def measure(path):
+def measure(path, root=None, visited=None):
     total, warnings = 0, set()
+    root = Path(root) if root is not None else path.parent
     if warning_flags(path):
         return 0, warning_flags(path)
+    visited = set() if visited is None else visited
+    resolved = path.resolve()
+    if resolved in visited:
+        return 0, ['reparse_or_link']
+    visited.add(resolved)
     for base, dirs, files in os.walk(path, followlinks=False, onerror=lambda _: warnings.add('unreadable')):
         for name in list(dirs):
             flags = warning_flags(Path(base) / name)
             if flags:
                 dirs.remove(name)
                 # Windows' legacy junctions point at folders measured and copied separately.
-                if not is_legacy_junction(Path(base) / name):
+                entry = Path(base) / name
+                if is_legacy_junction(entry):
+                    continue
+                linked = safe_link_target(entry, root) if 'reparse_or_link' in flags else None
+                if linked:
+                    size, linked_warnings = measure(linked, root, visited)
+                    total += size
+                    warnings.update(linked_warnings)
+                else:
                     warnings.update(flags)
         for name in files:
             item = Path(base) / name
@@ -138,6 +175,7 @@ def measure(path):
                     total += info.st_size
             except OSError:
                 warnings.add('unreadable')
+    visited.remove(resolved)
     return total, sorted(warnings)
 
 
@@ -191,12 +229,12 @@ def scan_tree(root, device='fixture', filesystem='ntfs', locale='en', ntfs_uncle
             for folder in FOLDERS:
                 path = profile / folder
                 if not warning_flags(path) and path.is_dir():
-                    size, warnings = measure(path)
+                    size, warnings = measure(path, root)
                     selected = folder in handoff['profiles'].get(profile.name, []) if handoff else True
                     items.append({'kind': folder, 'source': str(path.relative_to(root)), 'bytes': size, 'selected': selected, 'warnings': warnings})
             firefox = profile / 'AppData/Roaming/Mozilla/Firefox'
             if plain_path(profile, 'AppData/Roaming/Mozilla/Firefox') and firefox.is_dir():
-                size, warnings = measure(firefox)
+                size, warnings = measure(firefox, root)
                 try:
                     firefox_profiles(firefox)
                 except ValueError as error:
@@ -205,7 +243,7 @@ def scan_tree(root, device='fixture', filesystem='ntfs', locale='en', ntfs_uncle
                 items.append({'kind': 'Firefox', 'source': str(firefox.relative_to(root)), 'bytes': size, 'selected': selected, 'warnings': warnings})
             thunderbird = profile / MAIL_PATHS['Thunderbird']
             if plain_path(profile, MAIL_PATHS['Thunderbird']) and thunderbird.is_dir():
-                size, warnings = measure(thunderbird)
+                size, warnings = measure(thunderbird, root)
                 try:
                     firefox_profiles(thunderbird)
                 except ValueError:
@@ -215,13 +253,13 @@ def scan_tree(root, device='fixture', filesystem='ntfs', locale='en', ntfs_uncle
                 relative = MAIL_PATHS[kind]
                 path = profile / relative
                 if plain_path(profile, relative) and path.is_dir():
-                    size, warnings = measure(path)
+                    size, warnings = measure(path, root)
                     items.append({'kind': kind, 'source': str(path.relative_to(root)), 'bytes': size, 'selected': True, 'warnings': warnings})
             for kind, relative in REMOTE_PATHS.items():
                 path = profile / relative
                 if not plain_path(profile, relative) or not (path.is_file() if kind == 'WinSCP' else path.is_dir()):
                     continue
-                size, warnings = (path.stat().st_size, []) if kind == 'WinSCP' else measure(path)
+                size, warnings = (path.stat().st_size, []) if kind == 'WinSCP' else measure(path, root)
                 items.append({'kind': kind, 'source': str(path.relative_to(root)), 'bytes': size,
                               'selected': kind in handoff['profiles'].get(profile.name, []) if handoff else True,
                               'warnings': warnings, 'contents': remote_contents(kind, path)})
@@ -246,7 +284,7 @@ def scan_tree(root, device='fixture', filesystem='ntfs', locale='en', ntfs_uncle
                 onedrive = profile / 'OneDrive'
                 if onedrive.exists():
                     warnings.append('onedrive_files_may_be_online_only')
-                    _, flags = measure(onedrive)
+                    _, flags = measure(onedrive, root)
                     warnings.extend(flags)
                 if browsers:
                     warnings.append('chromium_passwords_windows_export_only')
@@ -590,7 +628,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                 current = current / component
                 if current.is_symlink() or (current.exists() and not current.is_dir()):
                     raise ValueError('Target folder is redirected')
-        def make_target(directory):
+        def make_target(directory, private=False):
             safe_target(directory)
             current = home
             owner = home.stat()
@@ -599,12 +637,14 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                 if not current.exists():
                     current.mkdir()
                     os.chown(current, owner.st_uid, owner.st_gid)
+                if private:
+                    os.chmod(current, 0o700)
         seen_kinds = set()
         for profile in manifest.get('profiles', []):
             for item in profile.get('items', []):
                 if item.get('selected'):
                     source = _valid_item(root, profile.get('name', ''), item)
-                    size, flags = (source.stat().st_size, []) if item['kind'] in ('Outlook PST', 'Outlook OST', 'WinSCP') else measure(source)
+                    size, flags = (source.stat().st_size, []) if item['kind'] in ('Outlook PST', 'Outlook OST', 'WinSCP') else measure(source, root)
                     if item['kind'] in REMOTE_PATHS:
                         target = home / {'FileZilla': '.config/filezilla', 'WinSCP': 'Umzug-Windows', 'SSH': '.ssh'}[item['kind']]
                     elif item['kind'] in ('Firefox', *MAIL_PATHS, 'Outlook PST', 'Outlook OST'):
@@ -649,7 +689,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
             if target_file.is_symlink():
                 failed(entry, 'target file is redirected')
                 return
-            make_target(destination)
+            make_target(destination, private=private)
             # Preserve existing user files, including a file appearing between
             # the existence check and rsync. A retry may reuse identical data.
             result = command(['rsync', '-a', '--ignore-existing', '--no-links', '--no-devices', '--no-specials',
@@ -663,14 +703,22 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                     if target_file.is_symlink() or not target_file.is_file() or not files_match(entry, target_file):
                         failed(entry, 'target file already exists with different contents or copy verification failed')
                         return
+                    if private:
+                        os.chmod(target_file, 0o600)
                     copied += entry.stat(follow_symlinks=False).st_size
                     summary['files'] += 1
                     report('file', path=str(entry), copied_bytes=copied, total_bytes=needed)
                 except OSError:
                     failed(entry, 'could not verify copied file')
-        def copy_tree(source, target, private=False):
+        def copy_tree(source, target, private=False, visited=None):
             safe_target(target)
-            make_target(target)
+            make_target(target, private=private)
+            visited = set() if visited is None else visited
+            resolved_source = source.resolve()
+            if resolved_source in visited:
+                failed(source, 'cyclic directory link')
+                return
+            visited.add(resolved_source)
             for base, dirs, files in os.walk(source, followlinks=False, onerror=lambda e: failed(e.filename, str(e))):
                 relative = Path(base).relative_to(source)
                 for name in list(dirs):
@@ -678,11 +726,16 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                     if warning_flags(entry):
                         dirs.remove(name)
                         # Windows' legacy junctions point at folders copied separately.
-                        if not is_legacy_junction(entry):
+                        if is_legacy_junction(entry):
+                            continue
+                        linked = safe_link_target(entry, root) if 'reparse_or_link' in warning_flags(entry) else None
+                        if linked:
+                            copy_tree(linked, target / relative / name, private=private, visited=visited)
+                        else:
                             failed(entry, 'link, reparse point or unreadable')
                     else:
                         safe_target(target / relative / name)
-                        make_target(target / relative / name)
+                        make_target(target / relative / name, private=private)
                 for name in files:
                     if name.lower() in ('desktop.ini', 'thumbs.db'):
                         continue  # Windows folder metadata, useless on Linux
@@ -691,6 +744,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                         failed(entry, 'link, reparse point or unreadable')
                         continue
                     copy_file(entry, target / relative, private=private)
+            visited.remove(resolved_source)
         def copy_ssh(source, target):
             safe_target(target)
             make_target(target)
@@ -756,7 +810,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                     summary['warnings'].append({'path': str(source), 'error': 'OST: reconnect the server account or export a PST in Outlook'})
                     continue
                 try:
-                    make_target(target / 'PST-Import')
+                    make_target(target / 'PST-Import', private=True)
                     destination = target / 'PST-Import' / (profile_folder_name(source.stem) + '-' + hashlib.sha256(str(source.relative_to(root)).encode()).hexdigest()[:12])
                     if destination.exists() or destination.is_symlink():
                         raise ValueError('PST destination already exists')
@@ -770,18 +824,20 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                             if any(warning_flags(Path(base) / n) for n in dirs + files):
                                 raise ValueError('Unsafe readpst output')
                             os.chown(base, home.stat().st_uid, home.stat().st_gid)
+                            os.chmod(base, 0o700)
                             for name in files:
                                 os.chown(Path(base) / name, home.stat().st_uid, home.stat().st_gid)
+                                os.chmod(Path(base) / name, 0o600)
                         os.replace(converted, destination)
                     summary['mail_imported'] = True
                     summary['warnings'].append({'path': str(destination), 'error': 'PST converted; import the resulting mailboxes into Thunderbird'})
                 except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-                    summary['warnings'].append({'path': str(source), 'error': str(error)})
+                    summary['warnings'].append({'path': str(source), 'code': 'pst_failed', 'error': str(error)})
                 continue
             if kind in ('Windows Live Mail', 'Windows Mail'):
                 try:
                     safe_target(target)
-                    make_target(target / 'Profiles' / 'windows-mail' / 'Mail' / 'Local Folders')
+                    make_target(target / 'Profiles' / 'windows-mail' / 'Mail' / 'Local Folders', private=True)
                     local = target / 'Profiles' / 'windows-mail' / 'Mail' / 'Local Folders'
                     name = profile_folder_name(source.parts[-5] if len(source.parts) >= 5 else 'Windows') + '-' + kind
                     final = local / name
@@ -829,8 +885,11 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                         os.replace(staged_ini, ini)
                     for base, dirs, files in os.walk(target / 'Profiles' / 'windows-mail'):
                         os.chown(base, home.stat().st_uid, home.stat().st_gid)
+                        os.chmod(base, 0o700)
                         for file in files:
                             os.chown(Path(base) / file, home.stat().st_uid, home.stat().st_gid)
+                            os.chmod(Path(base) / file, 0o600)
+                    os.chmod(ini, 0o600)
                     summary['mail_imported'] = True
                 except (OSError, ValueError, configparser.Error) as error:
                     failed(source, str(error))
@@ -844,7 +903,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                 failed(source, str(error))
                 continue
             safe_target(target)
-            make_target(target)
+            make_target(target, private=True)
             ini = target / 'profiles.ini'
             if ini.is_symlink():
                 failed(ini, 'target file is redirected')
@@ -875,7 +934,7 @@ def copy_manifest(manifest, home, source_root=None, dry_run=False, secret=None, 
                     number += 1
                 registered = existing_profiles.get('Profiles/' + candidate) == name + ' (Windows)'
                 before = len(summary['errors'])
-                copy_tree(folder, target / 'Profiles' / candidate)
+                copy_tree(folder, target / 'Profiles' / candidate, private=True)
                 if len(summary['errors']) != before:
                     continue
                 if not registered:

@@ -15,7 +15,8 @@ with tempfile.TemporaryDirectory() as tmp:
     home.mkdir(); handoff = root / 'WinDoesNotHandoff'; handoff.mkdir(parents=True)
     profile = root / 'Users/Jörg & Ada'; (profile / 'Documents').mkdir(parents=True)
     (profile / 'Documents/Grüße.txt').write_text('synthetic')
-    (profile / 'Documents/My Music').symlink_to(base, target_is_directory=True)
+    (profile / 'Music').mkdir()
+    (profile / 'Documents/My Music').symlink_to('../Music', target_is_directory=True)
     manifest = handoff / 'manifest.json'
     for version in ('Windows 7', 'Windows 10', 'Windows 11'):
         data = {'schema': 1, 'windows_version': version, 'locale': 'de_DE', 'profiles': {'Jörg & Ada': ['Documents']}, 'wlan': False}
@@ -24,6 +25,16 @@ with tempfile.TemporaryDirectory() as tmp:
         assert plan['handoff']['windows_version'] == version
         assert m.copy_manifest(plan, home, source_root=root)['errors'] == []
         assert (home / 'Dokumente/Grüße.txt').read_text() == 'synthetic'
+    assert m.is_legacy_junction(profile / 'Documents/My Music')
+    (profile / 'Documents/My Music').unlink()
+    (profile / 'Saved Music').mkdir()
+    (profile / 'Saved Music/recording.txt').write_text('own data')
+    (profile / 'Documents/My Music').symlink_to('../Saved Music', target_is_directory=True)
+    assert not m.is_legacy_junction(profile / 'Documents/My Music')
+    plan = m.scan_tree(root, locale='de')
+    assert 'reparse_or_link' not in plan['profiles'][0]['items'][0]['warnings']
+    assert m.copy_manifest(plan, home, source_root=root)['errors'] == []
+    assert (home / 'Dokumente/My Music/recording.txt').read_text() == 'own data'
     (home / 'Dokumente/Grüße.txt').write_text('existing!')
     assert m.copy_manifest(plan, home, source_root=root)['errors']
     assert (home / 'Dokumente/Grüße.txt').read_text() == 'existing!'
@@ -49,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (profile / 'OneDrive').mkdir(); (profile / 'OneDrive/Documents').mkdir()
     (profile / 'AppData').symlink_to(base, target_is_directory=True)
     manifest.unlink(); discovered = m.scan_tree(root)
-    assert [i['kind'] for i in discovered['profiles'][0]['items']] == ['Documents']
+    assert [i['kind'] for i in discovered['profiles'][0]['items']] == ['Documents', 'Music']
     assert 'onedrive_files_may_be_online_only' in discovered['profiles'][0]['warnings']
     wlan = handoff / 'wlan'; wlan.mkdir()
     for auth, encryption in [('WPA2PSK', 'AES'), ('open', 'none'), ('shared', 'WEP')]:

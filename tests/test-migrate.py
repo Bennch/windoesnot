@@ -173,6 +173,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (existing / 'Profiles/native/places.sqlite').read_text() == 'native-history'
     assert (existing / 'Profiles/demo-windows/logins.json').read_text() == 'windows-logins.json'
     assert (existing / 'Profiles/demo-windows/key4.db').read_text() == 'windows-key4.db'
+    assert (existing / 'Profiles/demo-windows').stat().st_mode & 0o077 == 0
+    assert (existing / 'Profiles/demo-windows/logins.json').stat().st_mode & 0o077 == 0
     merged = (existing / 'profiles.ini').read_text()
     assert 'Default=1' in merged and 'Path=Profiles/demo-windows' in merged
     m.copy_manifest(firefox_manifest, home, source_root=root)
@@ -254,6 +256,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert values['windoesnotMigrateSecret'] == ''
                 assert values['windoesnotMigrateCompleted'] is False
     assert len(warnings_logged) == 2
+    for locale, expected in (('de_DE', 'Das Outlook-Postfach konnte nicht übernommen werden.'),
+                             ('en_US', 'The Outlook mailbox could not be imported.')):
+        values['locale'] = locale
+        with patch.dict(sys.modules, {'libcalamares': fake_calamares, 'migrate': m}):
+            with patch.object(job.migrate, 'copy_manifest', return_value={
+                'errors': [], 'warnings': [{'path': 'broken.pst', 'code': 'pst_failed', 'error': 'readpst failed'}]}):
+                assert job.run() is None
+                assert values['windoesnotMigrateWarning'].endswith(expected)
     with patch.dict(sys.modules, {'libcalamares': fake_calamares, 'migrate': m}):
         with patch.object(job.migrate, 'copy_manifest', return_value={'errors': [{'path': 'Users/Ada/Pictures/photo.txt', 'error': 'rsync code 23'}]}):
             assert job.run() is None

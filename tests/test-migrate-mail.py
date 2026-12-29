@@ -25,6 +25,9 @@ with tempfile.TemporaryDirectory() as temp:
     result = m.copy_manifest(manifest, home, source_root=windows)
     assert result['mail_imported'] and not result['errors']
     assert (home / '.thunderbird/Profiles/demo-windows/Mail/Inbox').read_text() == 'mail'
+    assert (home / '.thunderbird').stat().st_mode & 0o077 == 0
+    assert (home / '.thunderbird/Profiles/demo-windows').stat().st_mode & 0o077 == 0
+    assert (home / '.thunderbird/Profiles/demo-windows/Mail/Inbox').stat().st_mode & 0o077 == 0
     assert 'Demo (Windows)' in (home / '.thunderbird/profiles.ini').read_text()
     assert 'ada@example.test | mail.example.test | imap' in (home / 'Umzug-Windows/Mail-Konten.txt').read_text()
     assert not m.copy_manifest(manifest, home, source_root=windows)['errors']
@@ -69,8 +72,11 @@ with tempfile.TemporaryDirectory() as temp:
         mailbox = local / 'Äda-Windows Live Mail.sbd/Posteingang'
         assert b'>From danger\n' in mailbox.read_bytes()
         assert b'YW5oYW5n' in mailbox.read_bytes()
+        assert mailbox.stat().st_mode & 0o077 == 0
+        assert mailbox.parent.stat().st_mode & 0o077 == 0
         assert (Path(str(mailbox) + '.sbd') / 'Unterordner').exists()
         assert list((home / '.thunderbird/PST-Import').glob('*/Inbox'))
+        assert next((home / '.thunderbird/PST-Import').glob('*/Inbox')).stat().st_mode & 0o077 == 0
         assert 'OST' in (home / 'Umzug-Windows/Mail-Konten.txt').read_text()
         again = m.copy_manifest(manifest, home, source_root=windows)
         assert not again['errors'], again
@@ -104,6 +110,7 @@ with tempfile.TemporaryDirectory() as temp:
     try:
         result = m.copy_manifest(m.scan_tree(windows, locale='en'), home, source_root=windows)
         assert not result['errors'] and any('conversion-failed' in w['error'] for w in result['warnings'])
+        assert any(w.get('code') == 'pst_failed' for w in result['warnings'])
         assert not list(home.glob('.readpst-*'))
         assert 'Mail accounts' in (home / 'Umzug-Windows/Mail-Konten.txt').read_text()
     finally:
