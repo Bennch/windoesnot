@@ -2,6 +2,8 @@
 #include "BootSelectionWidget.h"
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QHBoxLayout>
+#include <QPixmap>
 #include <QLabel>
 #include <QRadioButton>
 #include <QRegularExpression>
@@ -161,13 +163,24 @@ void BootSelectionWidget::build() {
     auto* group=new QButtonGroup(content);
     for(const auto& choice:choices) {
         if(choice.efi && !m_efi) continue;
-        auto* card=new QWidget(content);auto* column=new QVBoxLayout(card);column->setContentsMargins(12,10,12,10);
+        auto* card=new QWidget(content);auto* row=new QHBoxLayout(card);row->setContentsMargins(12,10,12,10);row->setSpacing(16);
+        auto* column=new QVBoxLayout;row->addLayout(column,1);
+        column->setSpacing(6);card->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
+        // A picture of the menu this choice brings up, so nobody has to guess from the name.
+        const QPixmap preview(QStringLiteral(":/windoesnotboot/preview/%1-%2.jpg").arg(QString::fromUtf8(choice.id),m_german?QStringLiteral("de"):QStringLiteral("en")));
+        if(!preview.isNull()) {
+            const qreal ratio=devicePixelRatioF();
+            auto scaled=preview.scaled(QSize(280,175)*ratio,Qt::KeepAspectRatio,Qt::SmoothTransformation);scaled.setDevicePixelRatio(ratio);
+            auto* picture=new QLabel(card);picture->setObjectName(QStringLiteral("preview-")+choice.id);picture->setPixmap(scaled);
+            picture->setAccessibleName(text("So sieht das Startmenü aus: ","What the boot menu looks like: ")+QString::fromUtf8(choice.name));
+            row->addWidget(picture,0,Qt::AlignTop);
+        }
         auto* button=new QRadioButton(QString::fromUtf8(choice.name),card);button->setObjectName(QStringLiteral("bootloader-")+choice.id);button->setChecked(m_selected==choice.id && !m_reuseMode);group->addButton(button);column->addWidget(button);
         if (m_detectedLoader == choice.id) {
             auto* badge = new QLabel(text("Bereits installiert", "Already installed"), card);
             badge->setObjectName("bootloader-installed"); column->addWidget(badge);
         }
-        auto* description=new QLabel(text(choice.de,choice.en),card);description->setWordWrap(true);column->addWidget(description);
+        auto* description=new QLabel(text(choice.de,choice.en),card);description->setWordWrap(true);column->addWidget(description);column->addStretch();
         connect(button,&QRadioButton::toggled,this,[this,id=QString::fromUtf8(choice.id)](bool checked) { if(checked) { m_userSelected=true;m_selected=id;m_reuseMode=false;if(selectionChanged) selectionChanged(); } });
         list->addWidget(card);
         if(QString::fromUtf8(choice.id)=="grub" && m_efi) {

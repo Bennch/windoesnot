@@ -26,6 +26,7 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 - Critical notifications are readable in light mode, the VPN page is translated and Windows 10 in Windows mode gets OpenGL.
 - Does and weather: the heading and paperclip are visible in light mode, texts follow the language at once and the weather icons no longer sit in grey boxes.
 - Printing: a queue moved to another device is never sent back to the old one. Backups: incomplete backup points are marked as such when restoring.
+- Installer: every bootloader choice now shows a picture of its boot menu.
 
 ## 0.2.1-1 (2026-12-26)
 

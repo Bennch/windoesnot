@@ -1,0 +1,12 @@
+<RCC>
+  <qresource prefix="/windoesnotboot">
+    <file>preview/grub-de.jpg</file>
+    <file>preview/grub-en.jpg</file>
+    <file>preview/refind-de.jpg</file>
+    <file>preview/refind-en.jpg</file>
+    <file>preview/systemd-boot-de.jpg</file>
+    <file>preview/systemd-boot-en.jpg</file>
+    <file>preview/limine-de.jpg</file>
+    <file>preview/limine-en.jpg</file>
+  </qresource>
+</RCC>
