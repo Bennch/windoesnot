@@ -105,6 +105,8 @@ class AppInternet(unittest.TestCase):
         svc = system.Service.__new__(system.Service)
         svc.domain = "test"
         svc.wake_lock = threading.Lock()
+        svc.wakes = set()
+        svc.cold_start_at = None
         svc.state = {"app_internet": {"app": {"target": r"C:\app.exe", "internet": False}}}
         svc.cfg = {"file_sharing": False}
         svc.match_cpus = lambda: None
@@ -125,6 +127,7 @@ class AppInternet(unittest.TestCase):
         from winmode import system
         svc = system.Service.__new__(system.Service)
         svc.wake_lock = threading.Lock()
+        svc.wakes = set()
         first_inside, release = threading.Event(), threading.Event()
         active, highest = 0, 0
 

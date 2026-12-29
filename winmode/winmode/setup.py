@@ -42,6 +42,23 @@ VIRTIO = os.path.join(CACHE, "virtio-win.iso")
 PAYLOAD = os.path.join(CACHE, "payload.iso")
 SECRETS = os.path.join(config.STATE_DIR, "secrets")
 DISK = os.path.join(config.STATE_DIR, "windows.qcow2")
+
+
+def boot_id():
+    """The current host boot, for distinguishing a service restart from a crash."""
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def cpu_runs(build):
+    """Whether this CPU has the instructions needed by this Windows build."""
+    flags = re.search(r"^flags\s*:(.*)$", _read("/proc/cpuinfo"), re.M)
+    return build < NEW_CPU_BUILD or not flags or {"sse4_2", "popcnt"} <= set(flags.group(1).split())
+
+
 # Present while a setup is under way, for the unit that resumes it at boot.
 MARKER = os.path.join(config.STATE_DIR, "setting-up")
 TEMPLATES = os.path.join(config.DATA, "templates")
@@ -76,6 +93,8 @@ SETUP_STUCK = ("Windows Setup loaded, then stopped before it installed anything.
                "report the problem. Check windows-screen.png in Windows mode's state folder for where it stopped.")
 SETUP_STUCK_OWN = ("Windows Setup loaded from your file, then stopped before it installed anything. Start over and let "
                    "Windows mode download Windows from Microsoft instead.")
+NEW_CPU_BUILD = 26080
+OLD_CPU = "This PC's processor can't run current versions of Windows 11, so Windows mode won't work on it."
 # How long setup.ps1 has inside Windows, from the start of the tune stage.
 TUNE_LIMIT = 2 * 3600
 # stage.json unchanged this long with setup.ps1's transcript closed: it stopped.
@@ -271,6 +290,9 @@ class Redo(Exception):
 # stops and shows the problem with Try again and Start over, as it always
 # did. The person never has to press anything for the first three tries.
 RETRY_NOTICE = "Setup hit a problem and is trying that step again."
+CRASH_LIMIT = 2
+CRASH_TEXT = ("The PC stopped without warning while Windows was being installed more than once. "
+              "Setup is waiting for you. Try again, or start over.")
 BACK_NOTICE = "Setup hit the same problem twice, so it's going back a step and doing that again."
 # A short wait before trying again, so a cause that clears up by itself (a
 # busy disk, libvirt restarting after an update) has time to.
@@ -785,7 +807,7 @@ class Setup:
                 forget_windows_iso(own=True)
                 self.save(iso=own, done=[d for d in self.rec.get("done") or [] if d != "windows-iso"])
             # Pressed by the person: the automatic tries start again too.
-            self.save(failed=None, problem=None, paused=False, options=options, recovery=None, notice=None,
+            self.save(failed=None, problem=None, paused=False, options=options, recovery=None, notice=None, crashes=None,
                       **self.fresh_clocks())
             self.launch()
             return ""
@@ -823,6 +845,8 @@ class Setup:
             own, why = check_own_iso(request.get("iso"), owner_uid)
             if why:
                 return why
+        if not cpu_runs((own or {}).get("build") or (0 if options["version"] == "10" else NEW_CPU_BUILD)):
+            return OLD_CPU
         forget_windows_iso(own=bool(own))
         os.makedirs(SECRETS, mode=0o700, exist_ok=True)
         os.chmod(SECRETS, 0o700)
@@ -844,6 +868,7 @@ class Setup:
     def launch(self):
         with open(MARKER, "w") as f:
             f.write(str(int(time.time())))
+        self.save(under_way=boot_id())
         self.stop.clear()
         self.thread = threading.Thread(target=self.run, name="setup", daemon=True)
         self.thread.start()
@@ -862,6 +887,10 @@ class Setup:
 
     def resume_after_restart(self):
         if self.rec.get("running") and not (self.thread and self.thread.is_alive()):
+            if self.brought_down():
+                log("the PC went down twice at this setup step; waiting for the person")
+                self.fail_with(Problem("failed", CRASH_TEXT, retry=False))
+                return
             log("carrying on with the setup that was under way")
             clocks = self.fresh_clocks()
             if self.rec.get("failed"):
@@ -872,9 +901,24 @@ class Setup:
                 self.save(**clocks)
             self.launch()
 
+    def brought_down(self):
+        """Count unexpected host boots at the same install stage, once per boot."""
+        crashes = self.rec.get("crashes") or {}
+        previous = self.rec.get("under_way")
+        current = boot_id()
+        stage = self.rec.get("stage")
+        if previous and current and previous != current:
+            count = 0
+            if stage not in (None, "media") and not self.rec.get("failed"):
+                count = (crashes.get("count", 0) if crashes.get("stage") == stage else 0) + 1
+            crashes = {"stage": stage, "count": count}
+            self.save(crashes=crashes, under_way=None)
+        return crashes.get("stage") == stage and crashes.get("count", 0) >= CRASH_LIMIT
+
     def pc_shutting_down(self, budget):
         """Stop setup promptly and preserve its running Windows within shutdown's budget."""
         deadline = time.monotonic() + budget
+        self.save(under_way=None, crashes=None)
         self.stop.set()
         self.resume_event.set()
         if self.thread and self.thread.is_alive():
@@ -991,6 +1035,8 @@ class Setup:
         except OSError:
             inhibitor = None
         spare_capacity()
+        # Ensure the marker reaches disk before starting the Windows guest.
+        os.sync()
         try:
             self.work()
         finally:
@@ -1223,6 +1269,10 @@ class Setup:
         self.prepare_licence()
         self.windows_iso()
         self.check()
+        if self.needs()[WINDOWS_ISO]:
+            build = isocheck.check(WINDOWS_ISO, self.version())["build"]
+            if not cpu_runs(build):
+                raise Problem("failed", OLD_CPU, retry=False)
         if self.needs()[VIRTIO]:
             self.set_stage("media", "active", 92, "Getting the drivers Windows needs")
             self.virtio_iso()

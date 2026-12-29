@@ -1035,10 +1035,10 @@ class Agent:
         desktop_id = launchers.PREFIX + app_id if known else ""
         icon = launchers.PREFIX + app_id if known else ""
         window = {"token": 0, "spawned": False, "closed": False, "app": app_id}
-        if self.conn.open:
+        if self.conn.running:
             # Board 9.12: an app that opens within half a second of the click
             # (Windows awake, the app warm) opens without the loader.
-            warm = self.host.get("state") == "Running"
+            warm = self.conn.open and self.host.get("state") == "Running"
 
             def got(token):
                 window["token"] = token or 0
@@ -1047,7 +1047,7 @@ class Agent:
                 elif window["token"]:
                     self.loading[window["token"]] = window
             self.remote.prepare(desktop_id, name, icon, program, 500 if warm else 0, got)
-        elif not self.conn.running:
+        else:
             reason = slow_reason(self.host.get("state"), name)
             window["spawned"] = self.conn.spawn(desktop_id, name, icon, reason, program)
         return window
@@ -2271,6 +2271,10 @@ class Agent:
                 return
             done("")
 
+        # A save during a wake would discard the app waiting for that wake.
+        if action == "save" and self.waking:
+            done("Windows mode is busy. Try again in a moment.")
+            return
         # The connection ends first: it would otherwise reconnect to the
         # restored or restarted Windows by itself (end_connection_if_gone).
         # So does the whole desktop's, and one stuck after its window closed

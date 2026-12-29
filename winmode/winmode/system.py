@@ -180,6 +180,8 @@ PC_SHUTDOWN_BUDGET = 330
 # most this often, as asking takes a few seconds of the guest agent.
 UPDATE_CHECK_EVERY = 3600
 UPDATE_RESTART_DAYS = 7
+RDP_COLD = 240
+RDP_RUNNING = 30
 # A restart that installs updates can take a while to shut down.
 UPDATE_RESTART_WAIT = 900
 NEEDS_RESTART_SCRIPT = (
@@ -356,6 +358,8 @@ class Service:
         self.busy_action = None
         # A save to disk under way, which winmoded's own stop waits for.
         self.saving = False
+        self.wakes = set()
+        self.cold_start_at = None
         # The live Windows still carries the old virtiofs share (save_ok).
         self.old_share = False
         # logind's delay lock (hold_shutdown) and whether the PC is on its
@@ -470,6 +474,8 @@ class Service:
         memory limit or a fresh sign-in needs it. A save or shutdown the
         person chose is let finish first. A setup in progress is saved
         within the same shutdown budget."""
+        if (self.state.get("setup") or {}).get("under_way"):
+            self.setup.save(under_way=None, crashes=None)
         if self.setup.thread and self.setup.thread.is_alive():
             self.setup.pc_shutting_down(PC_SHUTDOWN_BUDGET)
             return
@@ -1093,7 +1099,7 @@ class Service:
 
         def work():
             t0 = time.monotonic()
-            if (virsh.state(self.domain) == "running" and not self.power.on_battery
+            if (done is None and virsh.state(self.domain) == "running" and not self.power.on_battery
                     and time.monotonic() - self.update_checked >= UPDATE_CHECK_EVERY):
                 self.update_checked = time.monotonic()
                 why = self.windows_needs_restart()
@@ -1111,8 +1117,6 @@ class Service:
             self.busy_action = None
             if isinstance(result, tuple):
                 self.restart_windows(result[1])
-                if done:
-                    done(result)
                 return
             if isinstance(result, Exception):
                 self.error = str(result)
@@ -1254,8 +1258,19 @@ class Service:
     def wake(self, background=False):
         # Wake is also called by launch, Power and the sign-in prestart worker.
         # Their D-Bus calls run in separate threads and must share one start.
-        with self.wake_lock:
-            return self._wake_locked(background)
+        token = object()
+        self.wakes.add(token)
+        try:
+            with self.wake_lock:
+                return self._wake_locked(background)
+        finally:
+            self.wakes.discard(token)
+
+    def rdp_patience(self, state):
+        if state == "shut off":
+            return RDP_COLD
+        remaining = 0 if self.cold_start_at is None else RDP_COLD - (time.monotonic() - self.cold_start_at)
+        return max(RDP_RUNNING, remaining)
 
     def _wake_locked(self, background=False):
         """Gets the guest running and ready for a RemoteApp connection:
@@ -1278,6 +1293,8 @@ class Service:
                 self.drop_old_share()
             try:
                 virsh.start(self.domain)
+                if st == "shut off":
+                    self.cold_start_at = time.monotonic()
                 if background:
                     self.set_cpu_weight(BACKGROUND_CPU_WEIGHT)
             except virsh.VirshError as e:
@@ -1289,6 +1306,7 @@ class Service:
                 log("the saved Windows would not load; starting it afresh:", e)
                 virsh.run("managedsave-remove", self.domain, check=False)
                 virsh.start(self.domain)
+                self.cold_start_at = time.monotonic()
                 st, came_from = "shut off", "stopped"
                 self.state["restore_failed_at"] = int(time.time())
                 self.save_state()
@@ -1304,7 +1322,8 @@ class Service:
             self.full_memory()
         resumed = time.monotonic() - t0
         if st != "running":
-            if not qga.wait(self.domain, 30 if st != "shut off" else 240):
+            if not qga.wait(self.domain, 30 if st != "shut off" else 240,
+                            stopped=lambda: virsh.state(self.domain) in ("shut off", "saved")):
                 raise RuntimeError("Windows didn't respond after starting")
             stages["guest_agent"] = round(time.monotonic() - t0, 2)
             self.apply_app_internet()
@@ -1314,7 +1333,7 @@ class Service:
                 log("guest-set-time:", e)
             if st == "saved":
                 self.reopen_guest_channel()
-        if not self.wait_rdp(30 if st != "shut off" else 240):
+        if not self.wait_rdp(self.rdp_patience(st)):
             raise RuntimeError("Windows isn't accepting the connection")
         stages["remote_desktop"] = round(time.monotonic() - t0, 2)
         return {"ok": True, "from": came_from, "seconds": round(time.monotonic() - t0, 2), "resume_seconds": round(resumed, 2),
@@ -1511,7 +1530,7 @@ class Service:
         if mode not in (lifecycle.PAUSE, lifecycle.SAVE):
             return json.dumps({"ok": False, "error": "mode is pause or save"})
         st = virsh.state(self.domain)
-        if self.busy_action:
+        if self.busy_action or self.wakes:
             return json.dumps({"ok": False, "error": "busy", "message": "Windows mode is busy. Try again in a moment."})
         if mode == lifecycle.SAVE and not self.save_ok():
             return json.dumps({"ok": False, "error": "old shared folder",

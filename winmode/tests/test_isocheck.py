@@ -60,11 +60,15 @@ def file_entry(length, extents):
     return fe
 
 
-def udf_image(path, wim_name="install.wim", wim_bytes=b"", cut=None):
+def udf_image(path, wim_name="install.wim", wim_bytes=b"", cut=None, own_answers=False):
     """A minimal UDF disc the way Windows ISOs are laid out: anchor at 256,
     one partition, the file set, then sources/<wim_name> in two extents."""
     blocks = {}
     root_dir = fid("", 1, parent=True) + fid("sources", 3, directory=True) + fid("setup.exe", 9)
+    if own_answers:
+        root_dir += fid("autounattend.xml", 7)
+        blocks[7] = file_entry(8, [(8, 8)])
+        blocks[8] = b"<answer>"
     sources_dir = fid("", 1, parent=True) + fid("boot.wim", 9) + fid(wim_name, 5)
     fsd = tagged(256)
     struct.pack_into("<II", fsd, 400, SECTOR, 1)
@@ -131,6 +135,9 @@ class IsoCheck(unittest.TestCase):
 
     def test_the_media_creation_tools_esd_works_too(self):
         self.assertTrue(self.verdict(wim_name="install.esd", wim_bytes=wim(CONSUMER))["ok"])
+
+    def test_disc_with_own_setup_answers_is_rejected(self):
+        self.assertEqual(self.verdict(wim_bytes=wim(CONSUMER), own_answers=True), isocheck.CHANGED)
 
     def test_setup_uses_a_language_on_the_disc(self):
         udf_image(self.path, wim_bytes=wim(CONSUMER))

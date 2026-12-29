@@ -20,11 +20,17 @@ def ping(domain, timeout=3):
         return False
 
 
-def wait(domain, seconds):
-    deadline = time.monotonic() + seconds
+def wait(domain, seconds, stopped=None):
+    """Wait for the guest agent, ending early if the guest stopped again."""
+    now = time.monotonic()
+    deadline, next_check = now + seconds, now + 2
     while time.monotonic() < deadline:
         if ping(domain, 2):
             return True
+        if stopped and time.monotonic() >= next_check:
+            if stopped():
+                return False
+            next_check = time.monotonic() + 2
         time.sleep(0.25)
     return False
 

@@ -46,6 +46,8 @@ SERVER = "This file is Windows Server. Windows mode needs Windows 11."
 ARM = "This file is Windows 11 for ARM PCs. Windows mode needs the version for Intel and AMD PCs."
 NOT_X64 = "This file isn't the 64-bit version of Windows 11, which Windows mode needs."
 NO_PRO = "This file doesn't include Windows 11 Pro."
+CHANGED = ("This file is a changed copy of Windows with setup answers of its own, which stop Windows mode setting "
+           "it up. Use an original from Microsoft.")
 
 
 class Unusable(Exception):
@@ -325,6 +327,9 @@ def check(path, version="11"):
                 raise Unusable(UNREADABLE)
             udf.check_extents(extents)
             image = edition_image(images(wim_xml(udf, extents)), version)
+            # Setup finds a disc's own answers before ours and can wait on an unseen page.
+            if udf.find("autounattend.xml"):
+                raise Unusable(CHANGED)
         except OSError:
             raise Unusable(CANT_OPEN) from None
         except (struct.error, IndexError):
