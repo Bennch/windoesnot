@@ -79,6 +79,10 @@ namespace WinDoesNot.Guest
                     {
                         continue;
                     }
+                    // Windows 10's Explorer shortcut names a shell folder, not a
+                    // file; AllowedWindowsTool below keeps it to Windows 10.
+                    if (string.IsNullOrEmpty(target) && name == "File Explorer")
+                        target = Path.Combine(windir, "explorer.exe");
                     // A shortcut kept relative to the user's own folders (an
                     // app installed just for the account, like Termius)
                     // resolves against this service's profile, SYSTEM's;

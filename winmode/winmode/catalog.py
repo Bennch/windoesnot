@@ -89,18 +89,26 @@ def winget_script(package_id, action, machine=True):
 
 
 def ensure_winget_script():
-    """Repair an old Windows 10 App Installer only when winget.exe is absent."""
-    return ("$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | "
+    """Install the current App Installer on an old Windows 10, only when winget.exe is absent.
+
+    Repair-WinGetPackageManager needs PowerShell 7, which Windows doesn't have; provisioning
+    Microsoft's published bundle with its dependencies works from the guest agent (SYSTEM)."""
+    find = ("$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | "
             "Where-Object { Test-Path (Join-Path $_.InstallLocation 'winget.exe') } | "
-            "Sort-Object Version -Descending | Select-Object -First 1; "
+            "Sort-Object Version -Descending | Select-Object -First 1; ")
+    return (find +
             "if (-not $app) { "
             "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; "
-            "Install-PackageProvider NuGet -Force -Scope CurrentUser | Out-Null; "
-            "Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser -Repository PSGallery | Out-Null; "
-            "Import-Module Microsoft.WinGet.Client; Repair-WinGetPackageManager -Force -Latest | Out-Null; "
-            "$app=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | "
-            "Where-Object { Test-Path (Join-Path $_.InstallLocation 'winget.exe') } | "
-            "Sort-Object Version -Descending | Select-Object -First 1 }; "
+            "$d=Join-Path $env:ProgramData 'WinDoesNot\\winget'; New-Item -ItemType Directory -Force $d | Out-Null; "
+            "$base='https://github.com/microsoft/winget-cli/releases/latest/download/'; "
+            "$bundle=Join-Path $d 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'; "
+            "$zip=Join-Path $d 'DesktopAppInstaller_Dependencies.zip'; "
+            "foreach($f in $bundle,$zip){ Invoke-WebRequest -UseBasicParsing ($base + (Split-Path $f -Leaf)) -OutFile $f }; "
+            "Expand-Archive -Force $zip (Join-Path $d 'deps'); "
+            "$deps=@(Get-ChildItem (Join-Path $d 'deps\\x64') -Filter *.appx | ForEach-Object FullName); "
+            "Add-AppxProvisionedPackage -Online -PackagePath $bundle -DependencyPackagePath $deps -SkipLicense | Out-Null; "
+            "Remove-Item -LiteralPath $d -Recurse -Force; "
+            + find + "}; "
             "if (-not $app) { throw 'winget is missing after App Installer repair' }; "
             "$exe=Join-Path $app.InstallLocation 'winget.exe'; ")
 

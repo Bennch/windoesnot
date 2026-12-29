@@ -134,9 +134,9 @@ class Catalog(unittest.TestCase):
         for action in ("install", "uninstall"):
             script = catalog.winget_script("ShareX.ShareX", action)
             self.assertIn("'--source','winget'", script)
-            self.assertIn("Repair-WinGetPackageManager -Force -Latest", script)
+            self.assertIn("Add-AppxProvisionedPackage -Online", script)
             self.assertLess(script.index("Test-Path (Join-Path $_.InstallLocation 'winget.exe')"),
-                            script.index("Repair-WinGetPackageManager"))
+                            script.index("Add-AppxProvisionedPackage"))
 
 
 if __name__ == "__main__":

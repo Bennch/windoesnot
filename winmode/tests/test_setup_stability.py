@@ -45,7 +45,7 @@ class Stability(unittest.TestCase):
                       mock.patch.object(setup, "_remove")):
                     worker.finish()
                 scripts = [call.args[1] for call in powershell.call_args_list]
-                self.assertEqual(any("Repair-WinGetPackageManager" in script for script in scripts), version == "10")
+                self.assertEqual(any("Add-AppxProvisionedPackage" in script for script in scripts), version == "10")
 
     def test_finished_setup_cannot_be_cancelled_but_removal_can(self):
         import tempfile
