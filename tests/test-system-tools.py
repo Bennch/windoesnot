@@ -462,8 +462,8 @@ class SystemTools(unittest.TestCase):
         policy=ET.parse(ROOT/'desktop/share/polkit-1/actions/org.windoesnot.system.policy')
         for action in policy.findall('action'):
             # The login screen theme and wallpaper only pick a shipped preset or copy an image of the caller's own account
-            # (both validated in system_tools): no password. Cancelling the gaming session start only deletes our own file.
-            expected = ('auth_admin' if action.attrib['id'].endswith(('.locale-set', '.account-delete'))
+            # (both validated in system_tools): no password. Changing the PAM stack (fingerprint-pam-set) asks every time. Cancelling the gaming session start only deletes our own file.
+            expected = ('auth_admin' if action.attrib['id'].endswith(('.locale-set', '.account-delete', '.fingerprint-pam-set'))
                         else 'yes' if action.attrib['id'].endswith(('.sddm-set-wallpaper', '.sddm-set-theme', '.gaming-next-clear')) else 'auth_admin_keep')
             self.assertEqual(action.findtext('defaults/allow_active'), expected)
             annotations={a.attrib['key']:a.text for a in action.findall('annotate')}
