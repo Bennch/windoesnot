@@ -198,3 +198,4 @@ virt-firmware
 freerdp
 libisoburn
 ntfsprogs
+fprintd

@@ -25,6 +25,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import update_channel
+import fingerprint
 
 LANGUAGE_SETUP_API = 1
 LOCALE_GEN = Path("/etc/locale.gen")
@@ -1110,6 +1111,9 @@ def validate(action, payload):
         if (set(payload) != {'name', 'remove_home'} or type(payload['remove_home']) is not bool
                 or type(payload['name']) is not str or not re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', payload['name'])):
             raise ValueError('Invalid account-delete payload')
+    elif action == 'fingerprint-pam-set':
+        if set(payload) != {'sudo', 'lock', 'login'} or any(type(v) is not bool for v in payload.values()):
+            raise ValueError('Invalid fingerprint setting')
     elif action == 'locale-set':
         if set(payload) != {'locale'} or payload.get('locale') not in LANGUAGE_LOCALES:
             raise ValueError('Unsupported language locale')
@@ -1445,6 +1449,8 @@ def set_language_locale(locale):
 
 
 def apply(action, payload):
+    if action == 'fingerprint-pam-set':
+        return {'reboot': False, 'pam': fingerprint.pam_apply(payload)}
     if action == 'taskmgr-service-control':
         command('/usr/bin/systemctl', payload['verb'], payload['unit'])
         return {'reboot': False}

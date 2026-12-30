@@ -40,7 +40,7 @@ _license() {
 package_windoesnot-desktop() {
     pkgdesc='WinDoesNot desktop code and new-user defaults'
     install=windoesnot-desktop.install
-    depends=("windoesnot-tools=$pkgver-$pkgrel" "windoesnot-plugins=$pkgver-$pkgrel" "windoesnot-components=$pkgver-$pkgrel" windoesnot-device-manager windoesnot-bluetooth windoesnot-network quickshell hyprland hyprpicker hyprlock hypridle hyprsunset ddcutil imagemagick upower power-profiles-daemon hyprshot ghostty foot nautilus localsend xorg-setxkbmap xorg-xrandr xorg-xsetroot python-gobject gtk4 rsync restic ntfs-3g cryptsetup python-cairo python-evdev python-requests python-websockets qt6-5compat qt6-svg qt6-multimedia qt6-virtualkeyboard qt6-imageformats qt6-wayland qt6-declarative gtk4-layer-shell adw-gtk-theme swaync wl-clipboard wl-clip-persist cliphist jq libnotify grim slurp xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-user-dirs squeekboard ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols noto-fonts-emoji fish polkit-gnome network-manager-applet nm-connection-editor pavucontrol blueman nautilus-python swaybg)
+    depends=("windoesnot-tools=$pkgver-$pkgrel" "windoesnot-plugins=$pkgver-$pkgrel" "windoesnot-components=$pkgver-$pkgrel" windoesnot-device-manager windoesnot-bluetooth windoesnot-network quickshell hyprland hyprpicker hyprlock hypridle hyprsunset ddcutil imagemagick upower power-profiles-daemon hyprshot ghostty foot nautilus localsend xorg-setxkbmap xorg-xrandr xorg-xsetroot python-gobject gtk4 rsync restic ntfs-3g cryptsetup python-cairo python-evdev python-requests python-websockets qt6-5compat qt6-svg qt6-multimedia qt6-virtualkeyboard qt6-imageformats qt6-wayland qt6-declarative gtk4-layer-shell adw-gtk-theme swaync wl-clipboard wl-clip-persist cliphist jq libnotify grim slurp xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-user-dirs squeekboard ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols noto-fonts-emoji fish polkit-gnome network-manager-applet nm-connection-editor pavucontrol blueman nautilus-python swaybg fprintd)
     if [[ $WINDOESNOT_PLUGIN_PIN == 0 || $WINDOESNOT_COMPONENT_PIN == 0 ]]; then
         local dependency
         local -a optional_components=()
@@ -129,6 +129,7 @@ package_windoesnot-tools() {
     install -Dm644 desktop/lib/windoesnot/mirror-packages.py "$pkgdir/usr/lib/windoesnot/mirror-packages.py"
     install -Dm644 desktop/share/systemd/system/windoesnot-mirror-packages.service "$pkgdir/usr/lib/systemd/system/windoesnot-mirror-packages.service"
     install -Dm644 desktop/lib/windoesnot/livedata.py "$pkgdir/usr/lib/windoesnot/livedata.py"
+    install -Dm644 desktop/lib/windoesnot/fingerprint.py "$pkgdir/usr/lib/windoesnot/fingerprint.py"
     install -Dm755 desktop/lib/windoesnot/system_tools.py "$pkgdir/usr/lib/windoesnot/system_tools.py"
     install -Dm755 desktop/lib/windoesnot/media_check.py "$pkgdir/usr/lib/windoesnot/media_check.py"
     install -Dm755 desktop/lib/windoesnot/hwcheck.py "$pkgdir/usr/lib/windoesnot/hwcheck.py"
