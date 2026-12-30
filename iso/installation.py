@@ -278,6 +278,24 @@ def configure_snapshots(bootloader, root):
 
 
 
+def configure_battery_policy(root):
+    """NEW installs only: record the `auto` critical-battery policy and put it into UPower.conf. No swap exists after the
+    installation (hibernation is opt-in in Settings > Power), so auto resolves to PowerOff here; enabling hibernation later
+    switches it to Hibernate. Existing systems get no such file and keep UPower's own behaviour until the user chooses.
+    Never stops the installation."""
+    try:
+        import importlib.util
+        source = next(path for path in (BASE / 'desktop/lib/windoesnot/hibernate.py', Path('/usr/lib/windoesnot/hibernate.py')) if path.is_file())
+        spec = importlib.util.spec_from_file_location('hibernate', source)
+        module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        conf = root / 'etc/UPower/UPower.conf'
+        if conf.is_file():
+            conf.write_text(module.upower_conf_with(conf.read_text(), module.critical_action('auto', False)))
+            write_target(root, 'etc/windoesnot/battery-critical', 'auto\n')
+    except Exception as error:
+        print('Critical battery policy not configured:', error, file=sys.stderr)
+
+
 def validate_choice(bootloader, firmware, mode):
     if bootloader not in BOOT_PACKAGES or mode not in ('offline', 'online'):
         raise ValueError('Missing or unsupported bootloader / installation mode')
@@ -557,6 +575,7 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
         subprocess.run(['/usr/lib/windoesnot/grub_quiet.py', 'filter'], check=False, timeout=30)
     if bootloader == 'limine':
         subprocess.run(['limine-update'], check=True)
+    configure_battery_policy(root)
     install_recovery(firmware, root)
     # The live image needs the same JSON helper after installation. Keep this
     # independent of the installed package version during offline installs.

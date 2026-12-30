@@ -20,6 +20,8 @@ with tempfile.TemporaryDirectory(prefix='wdn-power-ui-') as temp:
     shutil.copytree(SOURCE / 'i18n', profile / 'i18n')
     shutil.copy2(SOURCE / 'settings/PowerCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/SettingsSpinner.qml', profile / 'settings')
+    shutil.copy2(SOURCE / 'settings/BatteryAlertsCard.qml', profile / 'settings')
+    shutil.copy2(SOURCE / 'settings/HibernateCard.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/SystemCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/DiagnoseCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/KernelCategory.qml', profile / 'settings')

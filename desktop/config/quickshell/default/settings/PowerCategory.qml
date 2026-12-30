@@ -163,5 +163,8 @@ Item {
         }
         Note { visible: page.ready && page.state.profilesAvailable && page.state.profiles.indexOf("performance") < 0; text: page.tr("power.performanceMissing") }
         Note { visible: page.profileError.length > 0; text: page.profileError; color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
+
+        Tools.BatteryAlertsCard { visible: page.ready && !!page.state.battery; settingsMenu: page.settingsMenu; power: page.state; onRefreshRequested: page.refresh() }
+        Tools.HibernateCard { visible: page.ready; settingsMenu: page.settingsMenu; status: page.state.hibernate || ({}); onRefreshRequested: page.refresh() }
     }
 }

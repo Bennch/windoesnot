@@ -18,6 +18,7 @@ if ! pacman -Qo "$helper" >/dev/null 2>&1; then
     # system_tools.py imports it; without it every Settings > System / Kernel call fails with ModuleNotFoundError
     install -Dm644 "$project/desktop/lib/windoesnot/update_channel.py" /usr/lib/windoesnot/update_channel.py
     install -Dm644 "$project/desktop/lib/windoesnot/hardening.py" /usr/lib/windoesnot/hardening.py
+    install -Dm644 "$project/desktop/lib/windoesnot/hibernate.py" /usr/lib/windoesnot/hibernate.py
     for level in standard strict maximum; do
         install -Dm644 "$project/desktop/share/windoesnot/hardening/$level.conf" "/usr/share/windoesnot/hardening/$level.conf"
     done

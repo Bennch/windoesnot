@@ -134,6 +134,7 @@ package_windoesnot-tools() {
     install -Dm644 desktop/share/systemd/system/windoesnot-mirror-packages.service "$pkgdir/usr/lib/systemd/system/windoesnot-mirror-packages.service"
     install -Dm644 desktop/lib/windoesnot/livedata.py "$pkgdir/usr/lib/windoesnot/livedata.py"
     install -Dm644 desktop/lib/windoesnot/fingerprint.py "$pkgdir/usr/lib/windoesnot/fingerprint.py"
+    install -Dm644 desktop/lib/windoesnot/hibernate.py "$pkgdir/usr/lib/windoesnot/hibernate.py"
     install -Dm755 desktop/lib/windoesnot/system_tools.py "$pkgdir/usr/lib/windoesnot/system_tools.py"
     install -Dm755 desktop/lib/windoesnot/media_check.py "$pkgdir/usr/lib/windoesnot/media_check.py"
     install -Dm755 desktop/lib/windoesnot/hwcheck.py "$pkgdir/usr/lib/windoesnot/hwcheck.py"

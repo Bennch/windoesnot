@@ -18,7 +18,7 @@ PAGES = {
     'alignment': ['AlignmentCategory'],
     'input': ['InputCategory', 'PrinterCategory'],
     'accessibility': ['AccessibilityCategory'],
-    'power': ['PowerCategory'],
+    'power': ['PowerCategory', 'BatteryAlertsCard', 'HibernateCard'],
     'apps': ['AppsCategory', 'ShellSettings', 'VmClipboardSettings'],
     'maintenance': ['SystemCategory', 'AccountCategory', 'MaintenanceCategory', 'KernelCategory'],
     'backups': ['BackupsCategory'],
