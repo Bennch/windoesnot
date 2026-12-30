@@ -405,6 +405,9 @@ Column {
                 }
             }
         }
+
+        Tools.TimezoneDetectCard { settingsMenu: inputRoot.settingsMenu }
+        Tools.RtcCard { settingsMenu: inputRoot.settingsMenu }
     }
 
     Rectangle {

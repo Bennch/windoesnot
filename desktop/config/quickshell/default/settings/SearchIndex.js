@@ -288,7 +288,20 @@ var PAGES = [
    "maintenance.printerFound",
    "maintenance.printerNoneFound",
    "maintenance.printerAdd",
-   "maintenance.confirmPrinterAdd"
+   "maintenance.confirmPrinterAdd",
+   "rtc.windowsSide",
+   "rtc.confirmLocal",
+   "rtc.confirmUtc",
+   "rtc.title",
+   "rtc.desc",
+   "rtc.fix",
+   "rtc.undo",
+   "rtc.caveat",
+   "tzdetect.offline",
+   "tzdetect.title",
+   "tzdetect.desc",
+   "tzdetect.button",
+   "tzdetect.apply"
   ],
   "texts": [],
   "extra": {}
@@ -643,7 +656,24 @@ var PAGES = [
    "kernel.persist",
    "kernel.sessionOnly",
    "kernel.stopScheduler",
-   "kernel.confirmScxStop"
+   "kernel.confirmScxStop",
+   "gpu.integrated",
+   "gpu.discrete",
+   "gpu.unknownKind",
+   "gpu.driver",
+   "gpu.drawsDesktop",
+   "gpu.desktopOnDiscrete",
+   "gpu.desktopOnIntegrated",
+   "gpu.sleeping",
+   "gpu.awake",
+   "gpu.offloadIntro",
+   "gpu.offloadSteam",
+   "gpu.offloadWithout",
+   "gpu.title",
+   "gpu.hybridDesc",
+   "gpu.singleDesc",
+   "gpu.install",
+   "gpu.noSwitch"
   ],
   "texts": [],
   "extra": {
@@ -798,7 +828,13 @@ var PAGES = [
    "help.shortcuts",
    "shortcuts.open",
    "help.startmenuManagement",
-   "help.startmenuTips"
+   "help.startmenuTips",
+   "connectivity.confirmOn",
+   "connectivity.confirmOff",
+   "connectivity.title",
+   "connectivity.desc",
+   "connectivity.switchOff",
+   "connectivity.switchOn"
   ],
   "texts": [],
   "extra": {}

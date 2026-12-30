@@ -68,6 +68,10 @@ hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), {["locked"]=t
 hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), {["locked"]=true}) -- legacy:353
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), {["locked"]=true}) -- legacy:354
 hl.bind("XF86PowerOff", hl.dsp.exec_cmd("windoesnot-power-key"), {["locked"]=true}) -- only acts for the power button choice "Ask me"; logind handles all other choices
+hl.bind("XF86RFKill", hl.dsp.exec_cmd("windoesnot-airplane toggle --notify"), {["locked"]=true}) -- airplane mode; the radios that were on come back
+hl.bind("XF86WLAN", hl.dsp.exec_cmd("windoesnot-airplane radio wlan --notify"), {["locked"]=true})
+hl.bind("XF86Bluetooth", hl.dsp.exec_cmd("windoesnot-airplane radio bluetooth --notify"), {["locked"]=true})
+hl.bind("XF86WWAN", hl.dsp.exec_cmd("windoesnot-airplane radio wwan --notify"), {["locked"]=true})
 hl.bind("SUPER + TAB", hl.dsp.exec_cmd("qs ipc -c overview call overview toggle"), {}) -- legacy:356
 hl.bind("SUPER + Z", hl.dsp.exec_cmd("qs ipc call windoesnot-snap toggle"), {})
 hl.bind("ALT + Tab", hl.dsp.exec_cmd("snappy-switcher next"), {}) -- legacy:358

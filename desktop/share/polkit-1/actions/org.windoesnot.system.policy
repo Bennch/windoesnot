@@ -433,6 +433,27 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">battery-critical-set</annotate>
   </action>
+  <action id="org.windoesnot.system.rtc-local-set">
+    <description>Set the hardware clock to local time or UTC</description><description xml:lang="de">Hardware-Uhr auf Ortszeit oder UTC stellen</description>
+    <message>Please confirm: Change how the hardware clock is kept (Windows and Linux)</message><message xml:lang="de">Bitte bestätigen: Hardware-Uhr umstellen (Windows und Linux)</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">rtc-local-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.connectivity-set">
+    <description>Switch the network connectivity check (sign-in page detection) on or off</description><description xml:lang="de">Anmeldeseiten-Erkennung im Netzwerk ein- oder ausschalten</description>
+    <message>Please confirm: Change the network connectivity check</message><message xml:lang="de">Bitte bestätigen: Verbindungsprüfung des Netzwerks ändern</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">connectivity-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.prime-install">
+    <description>Install the prime-run helper</description><description xml:lang="de">Hilfsprogramm prime-run installieren</description>
+    <message>Please confirm: Install prime-run (nvidia-prime)</message><message xml:lang="de">Bitte bestätigen: prime-run (nvidia-prime) installieren</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">prime-install</annotate>
+  </action>
   <action id="org.windoesnot.system.secureboot-step">
     <description>Set up Secure Boot with keys of this computer</description><description xml:lang="de">Secure Boot mit Schlüsseln dieses Computers einrichten</description>
     <message>Please confirm: Change Secure Boot keys or sign boot files</message><message xml:lang="de">Bitte bestätigen: Secure-Boot-Schlüssel ändern oder Startdateien signieren</message>

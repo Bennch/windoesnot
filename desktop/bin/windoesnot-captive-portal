@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""windoesnot-captive-portal: open the sign-in page of a captive portal (user session helper, autostarted).
+
+    windoesnot-captive-portal            run the watcher; exits 0 at once when NetworkManager / nmcli is not there
+    windoesnot-captive-portal --once     look once, act if the network is behind a portal, exit
+
+NetworkManager decides what a portal is: when its connectivity check (see 92-windoesnot-connectivity.conf) is answered by
+a login page, `nmcli -g CONNECTIVITY general` says `portal`. We only react to that state; we never probe a web page of
+our own. Per connection (its UUID) the browser is opened once and a notification "Sign in to the network" is shown;
+the connection is armed again after NetworkManager reported `full` (so a portal session that ran out asks again) or
+after the connection is gone. The page opened is NetworkManager's own check address (ConnectivityCheckUri), which the
+portal redirects to its login page. Without a check address only the notification is shown.
+"""
+import locale
+import os
+import subprocess
+import sys
+import time
+from urllib.parse import urlparse
+
+TIMEOUT = 8
+TEXT = {
+    'de': ('Im Netzwerk anmelden', 'Dieses Netzwerk verlangt eine Anmeldung. Die Anmeldeseite wird im Browser geöffnet.'),
+    'en': ('Sign in to the network', 'This network needs a sign-in. The sign-in page opens in your browser.'),
+}
+TEXT_NO_PAGE = {
+    'de': ('Im Netzwerk anmelden', 'Dieses Netzwerk verlangt eine Anmeldung. Öffne eine Webseite im Browser, um sie zu sehen.'),
+    'en': ('Sign in to the network', 'This network needs a sign-in. Open any web page in your browser to see it.'),
+}
+
+
+def run(argv, timeout=TIMEOUT):
+    """(returncode, stdout); 127 missing program, 124 timeout."""
+    env = dict(os.environ, LC_ALL='C')
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False, env=env)
+    except FileNotFoundError:
+        return 127, ''
+    except subprocess.TimeoutExpired:
+        return 124, ''
+    return done.returncode, done.stdout
+
+
+def language():
+    code = os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or locale.getlocale()[0] or ''
+    return 'de' if code.lower().startswith('de') else 'en'
+
+
+def connectivity(runner=run):
+    """'portal', 'full', 'limited', 'none', 'unknown', or '' when NetworkManager cannot be asked."""
+    code, out = runner(['nmcli', '-g', 'CONNECTIVITY', 'general'])
+    return out.strip() if code == 0 else ''
+
+
+def active_connection(runner=run):
+    """UUID of the connection the portal belongs to: the first active connection that is not VPN, bridge or loopback."""
+    code, out = runner(['nmcli', '-t', '-f', 'UUID,TYPE', 'connection', 'show', '--active'])
+    if code != 0:
+        return ''
+    for line in out.splitlines():
+        uuid, _, kind = line.partition(':')
+        if uuid and kind not in ('vpn', 'wireguard', 'bridge', 'loopback', 'tun', 'dummy'):
+            return uuid
+    return ''
+
+
+def check_uri(runner=run):
+    """NetworkManager's own connectivity check address (http/https only), or ''."""
+    code, out = runner(['gdbus', 'call', '--system', '--dest', 'org.freedesktop.NetworkManager',
+                        '--object-path', '/org/freedesktop/NetworkManager', '--method', 'org.freedesktop.DBus.Properties.Get',
+                        'org.freedesktop.NetworkManager', 'ConnectivityCheckUri'])
+    if code != 0:
+        return ''
+    start, end = out.find("'"), out.rfind("'")
+    uri = out[start + 1:end] if 0 <= start < end else ''
+    parsed = urlparse(uri)
+    return uri if parsed.scheme in ('http', 'https') and parsed.hostname else ''
+
+
+class Tracker:
+    """Decides when a portal is new. feed(state, connection) -> True exactly when the sign-in page should open."""
+
+    def __init__(self):
+        self.handled = set()
+        self.last = ''
+
+    def feed(self, state, connection):
+        if connection != self.last:           # another network (or none): the old portal is history
+            self.handled.clear()
+            self.last = connection
+        if state == 'full':
+            self.handled.clear()              # online again: a later portal login (session expired) asks again
+            return False
+        if state != 'portal' or not connection or connection in self.handled:
+            return False
+        self.handled.add(connection)
+        return True
+
+
+def act(runner=run, opener=None, notifier=None):
+    lang = language()
+    uri = check_uri(runner)
+    title, body = (TEXT if uri else TEXT_NO_PAGE)[lang]
+    (notifier or notify)(title, body)
+    if uri:
+        (opener or open_browser)(uri)
+
+
+def notify(title, body):
+    run(['notify-send', '-a', 'WinDoesNot', '-i', 'network-wireless-no-route-symbolic', '-u', 'normal', '-t', '15000', title, body], timeout=5)
+
+
+def open_browser(uri):
+    run(['xdg-open', uri], timeout=10)
+
+
+def watch(events, tracker=None, runner=run, opener=None, notifier=None):
+    """Consume an iterable of event lines (nmcli monitor); returns how many times the page was opened."""
+    tracker = tracker or Tracker()
+    opened = 0
+    for _ in events:
+        if tracker.feed(connectivity(runner), active_connection(runner)):
+            act(runner, opener, notifier)
+            opened += 1
+    return opened
+
+
+def monitor_lines():
+    """Lines of `nmcli monitor`; one empty line first, so the state present at start is looked at too."""
+    proc = subprocess.Popen(['nmcli', 'monitor'], stdout=subprocess.PIPE, text=True, env=dict(os.environ, LC_ALL='C'))
+    try:
+        yield ''
+        for line in proc.stdout:
+            yield line
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def main(argv):
+    if connectivity() == '':
+        return 0                      # no NetworkManager (or no nmcli): nothing to watch, nothing to say
+    if argv == ['--once']:
+        tracker = Tracker()
+        if tracker.feed(connectivity(), active_connection()):
+            act()
+        return 0
+    while True:
+        try:
+            watch(monitor_lines())
+        except KeyboardInterrupt:
+            return 0
+        except OSError:
+            return 0
+        time.sleep(5)                 # nmcli monitor ended (NetworkManager restarted): start again
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))
