@@ -19,6 +19,7 @@ BASE = Path('/usr/share/windoesnot')
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'software'))
 from repository import install_packages
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import grub_boot_count
 import recovery_entries
 
 BOOT_PACKAGES = {
@@ -568,7 +569,10 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
         target.chmod(0o755)
     locale_file = root / 'etc/locale.conf'
     found = re.search(r'(?m)^LANG=(\S*)', locale_file.read_text() if locale_file.is_file() else '')
-    if recovery_entries.configure(bootloader, firmware, root, selected_locale or (found[1] if found else None)) and bootloader == 'grub':
+    # The counter drop-in is written after the recovery entry so the fallback detection sees the image; both need a regenerated grub.cfg.
+    recovery_changed = recovery_entries.configure(bootloader, firmware, root, selected_locale or (found[1] if found else None))
+    counter_changed = grub_boot_count.configure(bootloader, firmware, root)
+    if (recovery_changed or counter_changed) and bootloader == 'grub':
         # The drop-in only takes effect in a regenerated grub.cfg; failures here must never stop the installation.
         try:
             subprocess.run(['grub-mkconfig', '-o', '/boot/grub/grub.cfg'], check=False, timeout=300)
