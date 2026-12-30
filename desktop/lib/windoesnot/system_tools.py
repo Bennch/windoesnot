@@ -55,6 +55,16 @@ SHELLS = ('bash', 'fish', 'zsh')
 DB_LOCK = Path('/var/lib/pacman/db.lck')
 MIRRORS_MARKER = Path('/var/lib/windoesnot/mirrors-ranked')
 LITE_MODE_FLAG = Path('/etc/windoesnot/lite-mode')
+LOGIND_USER_DROPIN = Path('/etc/systemd/logind.conf.d/60-windoesnot-user.conf')
+LOGIND_PRESET_DROPIN = Path('/etc/systemd/logind.conf.d/50-windoesnot-lid.conf')  # copied there by the installer, new installs only
+# systemd's own defaults: what an existing machine does until the user chooses otherwise.
+POWER_POLICY_DEFAULTS = {'lid_battery': 'sleep', 'lid_ac': 'sleep', 'lid_docked': 'nothing', 'power_key': 'shutdown'}
+LID_CHOICES = ('sleep', 'hibernate', 'nothing', 'shutdown')
+POWER_KEY_CHOICES = ('sleep', 'hibernate', 'shutdown', 'ask')
+LOGIND_ACTION = {'sleep': 'suspend', 'hibernate': 'hibernate', 'nothing': 'ignore', 'shutdown': 'poweroff', 'ask': 'ignore'}
+LOGIND_KEYS = {'lid_battery': 'HandleLidSwitch', 'lid_ac': 'HandleLidSwitchExternalPower',
+               'lid_docked': 'HandleLidSwitchDocked', 'power_key': 'HandlePowerKey'}
+POWER_KEY_ASK_MARKER = '# windoesnot-power-key=ask'
 CHANNEL_FILE = update_channel.CHANNEL_FILE
 PACMAN_DROPIN = update_channel.DROPIN_FILE
 REFIND_CONF =Path('/boot/EFI/refind/refind.conf')
@@ -496,6 +506,57 @@ def power_status():
     profiles, current = power_profiles()
     return {'battery': battery_info(), 'profiles': profiles, 'currentProfile': current,
             'profilesAvailable': available('powerprofilesctl')}
+
+
+def can_hibernate():
+    """True when logind says hibernation works (needs swap and a resume setup); read only."""
+    try:
+        return query('/usr/bin/systemctl', 'can-hibernate', allowed=(0, 1), timeout=10) == 'yes'
+    except (RuntimeError, FileNotFoundError, subprocess.TimeoutExpired):
+        return False
+
+
+def power_policy_read(path=None):
+    """What the lid and the power button do now: the user's drop-in over the installer preset over systemd's defaults."""
+    values = dict(POWER_POLICY_DEFAULTS)
+    text = ''
+    for source in ((LOGIND_PRESET_DROPIN, path or LOGIND_USER_DROPIN)):
+        try:
+            text += source.read_text() + '\n'
+        except OSError:
+            pass
+    reverse = {v: k for k, v in LOGIND_ACTION.items() if k != 'ask'}
+    for line in text.splitlines():
+        key, sep, value = line.strip().partition('=')
+        for name, logind_key in LOGIND_KEYS.items():
+            if sep and key == logind_key and value in reverse:
+                values[name] = reverse[value]
+    if POWER_KEY_ASK_MARKER in text.splitlines() and values['power_key'] == 'nothing':
+        values['power_key'] = 'ask'
+    return values
+
+
+def power_policy_status():
+    return {**power_policy_read(), 'canHibernate': can_hibernate()}
+
+
+def power_policy_render(payload):
+    lines = ['# Written by Settings > Power. Overrides 50-windoesnot-lid.conf.']
+    if payload['power_key'] == 'ask':
+        lines.append(POWER_KEY_ASK_MARKER)
+    lines.append('[Login]')
+    for name, logind_key in LOGIND_KEYS.items():
+        lines.append(f'{logind_key}={LOGIND_ACTION[payload[name]]}')
+    return '\n'.join(lines) + '\n'
+
+
+def power_policy_set(payload):
+    if 'hibernate' in payload.values() and not can_hibernate():
+        raise ValueError('Hibernate is not available on this system')
+    atomic_write(LOGIND_USER_DROPIN, power_policy_render(payload), 0o644)
+    # logind rereads its configuration on SIGHUP; no reboot and no restart of the session.
+    command('/usr/bin/systemctl', 'kill', '-s', 'HUP', 'systemd-logind', timeout=20)
+    return {'reboot': False, 'policy': power_policy_read()}
 
 
 def require_online():
@@ -1122,7 +1183,7 @@ def read_stdin_payload(action):
 def validate(action, payload):
     if type(payload) is not dict:
         raise ValueError('Arguments must be an object')
-    if action in ('kernel-status', 'kernel-check', 'eac-tools-install', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
+    if action in ('kernel-status', 'kernel-check', 'eac-tools-install', 'maintenance-status', 'shell-status', 'power-status', 'power-policy-status', 'sddm-theme-status',
                   'bootloader-theme-status',
                   'hardening-status', 'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
                   'drivers-configure', 'printer-service-start', 'firmware-apply',
@@ -1198,6 +1259,10 @@ def validate(action, payload):
     elif action == 'firewall-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid firewall setting')
+    elif action == 'power-policy-set':
+        if (set(payload) != set(LOGIND_KEYS) or any(payload[k] not in LID_CHOICES for k in ('lid_battery', 'lid_ac', 'lid_docked'))
+                or payload['power_key'] not in POWER_KEY_CHOICES):
+            raise ValueError('Unsupported lid or power button setting')
     elif action == 'lite-mode-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid lite mode setting')
@@ -1522,6 +1587,8 @@ def apply(action, payload):
         finally:
             os.close(pidfd)
         return {'reboot': False}
+    if action == 'power-policy-set':
+        return power_policy_set(payload)
     if action == 'lite-mode-set':
         if payload['enabled']:
             LITE_MODE_FLAG.parent.mkdir(parents=True, exist_ok=True)
@@ -1651,10 +1718,11 @@ def main():
     action = sys.argv[1]
     payload = json.loads(sys.argv[2]) if len(sys.argv) == 3 else {}
     validate(action, payload)
-    if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
+    if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'power-policy-status', 'sddm-theme-status',
                   'bootloader-theme-status', 'hardening-status'):
         print(json.dumps({'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
                           'shell-status': shell_status, 'power-status': power_status,
+                          'power-policy-status': power_policy_status,
                           'sddm-theme-status': sddm_theme_status,
                           'bootloader-theme-status': bootloader_theme_status,
                           'hardening-status': hardening.status}[action]())); return

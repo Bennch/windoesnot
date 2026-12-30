@@ -405,4 +405,11 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">taskmgr-session-end</annotate>
   </action>
+  <action id="org.windoesnot.system.power-policy-set">
+    <description>Change what the lid and the power button do</description><description xml:lang="de">Verhalten von Deckel und Ein-/Aus-Taste ändern</description>
+    <message>Please confirm: Change what the lid and the power button do</message><message xml:lang="de">Bitte bestätigen: Verhalten von Deckel und Ein-/Aus-Taste ändern</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">power-policy-set</annotate>
+  </action>
 </policyconfig>

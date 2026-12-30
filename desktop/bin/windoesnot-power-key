@@ -1,0 +1,8 @@
+#!/bin/sh
+# Power button policy "Ask me": systemd-logind is told to ignore the key (Settings > Power writes
+# /etc/systemd/logind.conf.d/60-windoesnot-user.conf with the marker below) and Hyprland runs this
+# script for XF86PowerOff, which opens the power menu. For every other choice logind handles the key
+# itself and this script does nothing, so the key is never handled twice.
+dropin=${WINDOESNOT_LOGIND_USER_DROPIN:-/etc/systemd/logind.conf.d/60-windoesnot-user.conf}
+grep -qx '# windoesnot-power-key=ask' "$dropin" 2>/dev/null || exit 0
+exec timeout --kill-after=1 5 qs ipc call windoesnot-panels toggle power

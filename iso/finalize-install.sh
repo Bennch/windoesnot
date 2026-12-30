@@ -10,6 +10,10 @@ timeout --kill-after=2 30 systemctl disable windoesnot-live-language.service 2>/
 # windoesnot-old-gpu.service stays enabled in the installed system: it frees nouveau for legacy NVIDIA
 # cards at every boot. Relying on chwd alone left a 2010 laptop without a GPU driver (2026-11-14).
 rm -f /etc/polkit-1/rules.d/49-nopasswd_global.rules
+# Windows-like lid and power button behaviour (sleep on lid close and power button) for new installations only.
+if [[ -f /usr/share/windoesnot/logind/50-windoesnot-lid.conf && ! -e /etc/systemd/logind.conf.d/50-windoesnot-lid.conf ]]; then
+    install -Dm644 /usr/share/windoesnot/logind/50-windoesnot-lid.conf /etc/systemd/logind.conf.d/50-windoesnot-lid.conf
+fi
 rm -f /etc/systemd/system/etc-pacman.d-gnupg.mount
 timeout --kill-after=2 30 systemctl disable pacman-init.service windoesnot-super-tap@liveuser.service serial-getty@ttyS0.service 2>/dev/null || true
 timeout --kill-after=2 30 systemctl disable systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service 2>/dev/null || true
