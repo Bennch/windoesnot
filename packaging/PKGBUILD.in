@@ -124,6 +124,7 @@ package_windoesnot-tools() {
     install -Dm644 desktop/lib/windoesnot/mirror.py "$pkgdir/usr/lib/windoesnot/mirror.py"
     install -Dm644 desktop/lib/windoesnot/update_channel.py "$pkgdir/usr/lib/windoesnot/update_channel.py"
     install -Dm644 desktop/lib/windoesnot/hardening.py "$pkgdir/usr/lib/windoesnot/hardening.py"
+    install -Dm644 desktop/lib/windoesnot/secureboot.py "$pkgdir/usr/lib/windoesnot/secureboot.py"
     install -Dm644 desktop/share/windoesnot/hardening/standard.conf "$pkgdir/usr/share/windoesnot/hardening/standard.conf"
     install -Dm644 desktop/share/windoesnot/hardening/strict.conf "$pkgdir/usr/share/windoesnot/hardening/strict.conf"
     install -Dm644 desktop/share/windoesnot/hardening/maximum.conf "$pkgdir/usr/share/windoesnot/hardening/maximum.conf"

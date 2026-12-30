@@ -25,6 +25,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hardening
+import secureboot
 import update_channel
 import fingerprint
 
@@ -1129,6 +1130,12 @@ def validate(action, payload):
                   'gaming-next-set', 'gaming-next-clear') + STDIN_ACTIONS:
         if payload:
             raise ValueError('This action takes no arguments')
+    elif action == 'secureboot-status':
+        if payload:
+            raise ValueError('This action takes no arguments')
+    elif action == 'secureboot-step':
+        if set(payload) != {'step'} or payload['step'] not in ('create-keys', 'enroll-keys', 'sign-all', 'verify'):
+            raise ValueError('Invalid Secure Boot step')
     elif action == 'taskmgr-service-control':
         if (set(payload) != {'unit', 'verb'} or type(payload['unit']) is not str
                 or not TASKMGR_UNIT.fullmatch(payload['unit']) or payload['verb'] not in TASKMGR_VERBS):
@@ -1486,7 +1493,16 @@ def set_language_locale(locale):
     return {'locale': locale, 'reboot': False}
 
 
+def secureboot_report():
+    state = secureboot.status()
+    return {'status': state, 'plan': secureboot.plan(state)}
+
+
 def apply(action, payload):
+    if action == 'secureboot-step':
+        # Re-checks status and refuses when the plan says blocked; fixed argv, never a shell.
+        result = secureboot.run_step(payload['step'], executor=lambda argv, timeout: command(*argv, timeout=timeout))
+        return result
     if action == 'fingerprint-pam-set':
         pam = fingerprint.pam_apply(payload)
         try:
@@ -1652,12 +1668,12 @@ def main():
     payload = json.loads(sys.argv[2]) if len(sys.argv) == 3 else {}
     validate(action, payload)
     if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
-                  'bootloader-theme-status', 'hardening-status'):
+                  'bootloader-theme-status', 'hardening-status', 'secureboot-status'):
         print(json.dumps({'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
                           'shell-status': shell_status, 'power-status': power_status,
                           'sddm-theme-status': sddm_theme_status,
                           'bootloader-theme-status': bootloader_theme_status,
-                          'hardening-status': hardening.status}[action]())); return
+                          'hardening-status': hardening.status, 'secureboot-status': secureboot_report}[action]())); return
     if os.geteuid() != 0:
         raise PermissionError('Use the authorized pkexec entry point')
     if Path('/etc/windoesnot-image-build').exists():
