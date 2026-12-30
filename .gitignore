@@ -56,3 +56,4 @@ igloo-windoesnot/
 
 # VM matrix evidence (tools/vm-test/run-matrix.py)
 /test-results/
+!/docs/WORKSTATION-TEST-PLAN.md
