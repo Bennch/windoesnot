@@ -5,6 +5,7 @@ swaybg
 hyprpicker
 hyprlock
 hypridle
+brightnessctl
 hyprsunset
 squeekboard
 ddcutil
