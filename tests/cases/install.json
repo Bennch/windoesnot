@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "description": "Installation acceptance matrix for tools/vm-test/run-matrix.py. Schema: tools/vm-test/README.md.",
+  "defaults": {
+    "firmware": "uefi",
+    "bootloader": "grub",
+    "filesystem": "btrfs",
+    "encryption": "none",
+    "mode": "erase",
+    "language": "en",
+    "network": "offline",
+    "disk_gb": 40,
+    "memory_mb": 4096,
+    "cpus": 2,
+    "tpm": false,
+    "priority": "full",
+    "timeout_min": 75,
+    "manual": false,
+    "report_only": false,
+    "outcome": "installed",
+    "expect": [
+      "sddm_login",
+      "root_fs",
+      {"check": "bootloader_entry"},
+      {"check": "journal_clean", "units": ["sddm.service", "systemd-logind.service", "NetworkManager.service"]}
+    ],
+    "expect_when": [
+      {"when": {"filesystem": "btrfs"}, "checks": [{"check": "subvolumes", "names": ["@", "@home", "@log"]}, "snapshot_present"]},
+      {"when": {"firmware": ["uefi", "uefi-secureboot"]}, "checks": ["recovery_entry"]},
+      {"when": {"encryption": "luks2"}, "checks": ["luks_active"]},
+      {"when": {"mode": ["alongside", "separate-esp", "shared-esp"]}, "checks": ["windows_boot_entry", "windows_partition_intact"]},
+      {"when": {"network": "online"}, "checks": ["network_up"]}
+    ]
+  },
+  "windows_fixture": {
+    "env": "WDN_WINDOWS_GOLDEN",
+    "note": "qcow2 base image of an installed evaluation Windows (UEFI, GPT, own ESP). Cases use copy-on-write overlays. See tools/vm-test/README.md."
+  },
+  "cases": [
+    {"id": "bios-grub-btrfs-en", "title": "BIOS, GRUB, Btrfs, erase disk", "firmware": "bios", "priority": "smoke"},
+    {"id": "bios-grub-ext4-en", "title": "BIOS, GRUB, ext4, erase disk", "firmware": "bios", "filesystem": "ext4"},
+    {"id": "uefi-systemd-boot-btrfs-de", "title": "UEFI, systemd-boot, Btrfs, German UI", "bootloader": "systemd-boot", "language": "de", "priority": "smoke"},
+    {"id": "uefi-grub-btrfs-de", "title": "UEFI, GRUB, Btrfs, German UI", "language": "de"},
+    {"id": "uefi-grub-btrfs-online", "title": "UEFI, GRUB, Btrfs, online installation", "network": "online"},
+    {"id": "uefi-grub-btrfs-luks2", "title": "UEFI, GRUB, Btrfs, LUKS2 passphrase", "encryption": "luks2", "priority": "smoke"},
+    {"id": "uefi-grub-ext4-luks2", "title": "UEFI, GRUB, ext4, LUKS2 passphrase", "filesystem": "ext4", "encryption": "luks2"},
+    {"id": "uefi-grub-btrfs-luks2-tpm", "title": "UEFI, GRUB, LUKS2, virtual TPM present (no TPM unlock)", "encryption": "luks2", "tpm": true},
+    {"id": "uefi-grub-ext4-small-disk", "title": "UEFI, GRUB, ext4, 20 GB disk, erase", "filesystem": "ext4", "disk_gb": 20},
+    {"id": "uefi-grub-too-small-disk", "title": "UEFI, 8 GB disk: installer must refuse", "disk_gb": 8, "outcome": "installer-refuses", "expect": [], "expect_when": []},
+    {"id": "uefi-grub-ext4-manual-small-disk", "title": "UEFI, manual partitioning on a 20 GB disk", "mode": "manual", "filesystem": "ext4", "disk_gb": 20},
+    {"id": "uefi-grub-btrfs-secureboot", "title": "UEFI Secure Boot on, GRUB: observe what happens (we ship no signed loader)", "firmware": "uefi-secureboot", "report_only": true, "expect": ["sddm_login", "secureboot_state"], "expect_when": []},
+    {"id": "uefi-systemd-boot-btrfs-secureboot", "title": "UEFI Secure Boot on, systemd-boot: observe what happens", "firmware": "uefi-secureboot", "bootloader": "systemd-boot", "report_only": true, "expect": ["sddm_login", "secureboot_state"], "expect_when": []},
+    {"id": "uefi-grub-alongside-windows", "title": "Install alongside Windows, shared ESP, GRUB", "mode": "alongside", "disk_gb": 80},
+    {"id": "uefi-grub-btrfs-separate-esp-windows", "title": "Windows on its own disk, erase second disk (separate ESP)", "mode": "separate-esp"},
+    {"id": "uefi-systemd-boot-btrfs-shared-esp-manual", "title": "Manual partitioning that reuses Windows' ESP", "bootloader": "systemd-boot", "mode": "shared-esp"},
+    {"id": "uefi-grub-btrfs-wifi", "title": "Installation over Wi-Fi (needs mac80211_hwsim + hostapd in the live session)", "network": "wifi", "manual": true, "expect": ["sddm_login", "network_up"], "expect_when": []},
+    {"id": "uefi-grub-btrfs-luks2-bitlocker-tpm-bootorder", "title": "Windows with BitLocker + TPM: boot order must not trigger recovery key", "mode": "alongside", "encryption": "luks2", "tpm": true, "manual": true, "disk_gb": 80, "expect": ["sddm_login", "windows_boot_entry"], "expect_when": []}
+  ],
+  "matrix": [
+    {
+      "id": "uefi-{bootloader}-{filesystem}-en",
+      "title": "UEFI, {bootloader}, {filesystem}, erase disk",
+      "axes": {"bootloader": ["grub", "systemd-boot", "limine", "refind"], "filesystem": ["btrfs", "ext4"]},
+      "skip": [{"bootloader": "systemd-boot", "filesystem": "btrfs", "reason": "covered by uefi-systemd-boot-btrfs-de"}],
+      "priority_for": [
+        {"match": {"bootloader": "grub", "filesystem": "btrfs"}, "priority": "smoke"},
+        {"match": {"bootloader": "limine", "filesystem": "btrfs"}, "priority": "smoke"},
+        {"match": {"bootloader": "refind", "filesystem": "btrfs"}, "priority": "smoke"}
+      ]
+    },
+    {
+      "id": "uefi-{bootloader}-btrfs-luks2",
+      "title": "UEFI, {bootloader}, Btrfs, LUKS2 passphrase",
+      "axes": {"bootloader": ["systemd-boot", "limine", "refind"]},
+      "base": {"encryption": "luks2"}
+    },
+    {
+      "id": "uefi-{bootloader}-alongside-windows",
+      "title": "Install alongside Windows, shared ESP, {bootloader}",
+      "axes": {"bootloader": ["systemd-boot", "limine", "refind"]},
+      "base": {"mode": "alongside", "disk_gb": 80}
+    }
+  ]
+}
