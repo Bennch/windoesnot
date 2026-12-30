@@ -889,6 +889,36 @@ def sddm_write_conf(current, general_extra):
     atomic_write(SDDM_CONF, buffer.getvalue())
 
 
+def sddm_hint_text(text, enabled):
+    """theme.conf.user text with exactly one FingerprintHint line in [General] (removed again when disabled)."""
+    lines = [l for l in text.splitlines() if not re.match(r'\s*FingerprintHint\s*=', l)]
+    if enabled:
+        entry = 'FingerprintHint="true"'
+        for i, line in enumerate(lines):
+            if line.strip() == '[General]':
+                lines.insert(i + 1, entry)
+                break
+        else:
+            lines += ['[General]', entry]
+    return '\n'.join(lines) + '\n'
+
+
+def sddm_apply_fingerprint_hint(enabled, theme=None):
+    """Show/hide the greeter's fingerprint hint line (and let an empty password start fprintd) for the active theme."""
+    theme = theme or sddm_theme_status()['theme']
+    if theme not in SDDM_PRESETS:
+        return False
+    path = SDDM_THEMES_DIR / theme / 'theme.conf.user'
+    try:
+        text = path.read_text()
+    except OSError:
+        return False
+    new = sddm_hint_text(text, bool(enabled))
+    if new != text:
+        atomic_write(path, new)
+    return True
+
+
 def sddm_set_theme(payload):
     theme = payload['theme']
     account = shell_account()
@@ -925,6 +955,10 @@ def sddm_set_theme(payload):
             'GreeterEnvironment': ('QML2_IMPORT_PATH=/usr/share/sddm/themes/silentsddm/components/,'
                                     'QT_IM_MODULE=qtvirtualkeyboard'),
         })
+    try:  # keep the fingerprint hint across a theme switch (theme.conf.user was just rewritten)
+        sddm_apply_fingerprint_hint(fingerprint.pam_state()['login'], theme)
+    except (OSError, ValueError):
+        pass
     return {'reboot': False}
 
 
@@ -1454,7 +1488,12 @@ def set_language_locale(locale):
 
 def apply(action, payload):
     if action == 'fingerprint-pam-set':
-        return {'reboot': False, 'pam': fingerprint.pam_apply(payload)}
+        pam = fingerprint.pam_apply(payload)
+        try:
+            sddm_apply_fingerprint_hint(pam['login'])
+        except (OSError, ValueError):
+            pass
+        return {'reboot': False, 'pam': pam}
     if action == 'taskmgr-service-control':
         command('/usr/bin/systemctl', payload['verb'], payload['unit'])
         return {'reboot': False}
