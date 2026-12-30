@@ -24,6 +24,15 @@ if ! pacman -Qo "$helper" >/dev/null 2>&1; then
     install -Dm644 "$project/desktop/share/polkit-1/actions/org.windoesnot.system.policy" /usr/share/polkit-1/actions/org.windoesnot.system.policy
 fi
 
+# Idle management helper library (windoesnot-idle) and the logind lid/power-button defaults.
+if ! pacman -Qo /usr/lib/windoesnot/idle_config.py >/dev/null 2>&1; then
+    install -Dm644 "$project/desktop/lib/windoesnot/idle_config.py" /usr/lib/windoesnot/idle_config.py
+    install -Dm755 "$project/desktop/bin/windoesnot-idle" /usr/local/bin/windoesnot-idle
+    install -Dm755 "$project/desktop/bin/windoesnot-power-key" /usr/local/bin/windoesnot-power-key
+    install -Dm644 "$project/desktop/share/windoesnot/logind/50-windoesnot-lid.conf" /usr/share/windoesnot/logind/50-windoesnot-lid.conf
+    install -Dm644 "$project/desktop/share/windoesnot/idle/hypridle.conf" /usr/share/windoesnot/idle/hypridle.conf
+fi
+
 # Local source installs need the same wallpaper assets as packaged installations.
 for background in "$project"/desktop/share/backgrounds/windoesnot/*.jpg; do
     target="/usr/share/backgrounds/windoesnot/$(basename -- "$background")"
