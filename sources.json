@@ -39,7 +39,7 @@
   "windoesnot-network": {
     "url": "https://github.com/Bennch/windoesnot-network",
     "path": "network",
-    "commit": "047980b857c4c30c4a5a8fef6fc1addb3c5e395c",
+    "commit": "3a35653d19cfda7cdb0a6c4523d98b86ecd62877",
     "upstream": "https://github.com/PlayRood32/adw-network",
     "upstream_commit": "59df66eafba8a010f3302dad1923a2f6dad5abe5"
   },
