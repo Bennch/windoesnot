@@ -15,8 +15,18 @@ QtObject {
         name = /^(de|en)([_\.\-]|$)/.test(selected) ? selected.split(".")[0] : "en_US"
     }
     function text(key) {
-        const de = {userName: "Benutzername", password: "Passwort", login: "Anmelden", shutdown: "Herunterfahren", reboot: "Neustarten", suspend: "Ruhezustand", session: "Sitzung"}
-        const en = {userName: "Username", password: "Password", login: "Log in", shutdown: "Shut down", reboot: "Restart", suspend: "Sleep", session: "Session"}
+        const de = {userName: "Benutzername", password: "Passwort", login: "Anmelden", shutdown: "Herunterfahren", reboot: "Neustarten", suspend: "Ruhezustand", session: "Sitzung",
+            hibernate: "Hibernieren", loginFailed: "Falsches Passwort oder Anmeldung fehlgeschlagen. Bitte erneut versuchen.",
+            loggingIn: "Anmeldung läuft …", showPassword: "Passwort anzeigen", hidePassword: "Passwort verbergen",
+            showShort: "Zeigen", hideShort: "Verbergen", capsLock: "Feststelltaste ist aktiv",
+            fingerprintHint: "Fingerabdruckleser berühren oder Passwort eingeben", otherUser: "Anderer Benutzer …",
+            keyboardLayout: "Tastaturlayout", enterUser: "Benutzernamen eingeben", chooseUser: "Benutzer wählen"}
+        const en = {userName: "Username", password: "Password", login: "Log in", shutdown: "Shut down", reboot: "Restart", suspend: "Sleep", session: "Session",
+            hibernate: "Hibernate", loginFailed: "Wrong password or login failed. Please try again.",
+            loggingIn: "Logging in…", showPassword: "Show password", hidePassword: "Hide password",
+            showShort: "Show", hideShort: "Hide", capsLock: "Caps Lock is on",
+            fingerprintHint: "Touch the fingerprint reader or enter your password", otherUser: "Other user…",
+            keyboardLayout: "Keyboard layout", enterUser: "Enter your username", chooseUser: "Choose user"}
         return (german ? de : en)[key] || key
     }
     Component.onCompleted: refresh()

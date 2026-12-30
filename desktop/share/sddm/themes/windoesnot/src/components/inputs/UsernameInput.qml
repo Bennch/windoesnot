@@ -14,7 +14,18 @@ Rectangle {
 
     property alias username: userInput
     property Item nextDown
+    property bool busy: false
     signal accepted(string username)
+
+    function setUser(name) {
+        userInput.text = name;
+    }
+
+    // "Other user…": clear the field for manual entry.
+    function otherUser() {
+        userInput.text = "";
+        userInput.forceActiveFocus();
+    }
 
     SDDM.TextConstants {
         id: loginConstants
@@ -47,6 +58,7 @@ Rectangle {
             horizontalAlignment: TextInput.AlignHCenter
             verticalAlignment: TextInput.AlignVCenter
             z: 1
+            enabled: !userInputContainer.busy
 
             text: userPicker.currentText
 
