@@ -80,6 +80,10 @@ hl.bind("SUPER + SHIFT + P", hl.dsp.exec_cmd("windoesnot-display-mode pick"), {}
 hl.bind("XF86Sleep", hl.dsp.exec_cmd("systemctl suspend"), {["locked"]=true})
 hl.bind("XF86ScreenSaver", hl.dsp.exec_cmd("~/.config/quickshell/default/hyprlock/lock.sh"), {})
 hl.bind("XF86Calculator", hl.dsp.exec_cmd("gnome-calculator"), {})
+hl.bind("XF86RFKill", hl.dsp.exec_cmd("windoesnot-airplane toggle --notify"), {["locked"]=true}) -- airplane mode; the radios that were on come back
+hl.bind("XF86WLAN", hl.dsp.exec_cmd("windoesnot-airplane radio wlan --notify"), {["locked"]=true})
+hl.bind("XF86Bluetooth", hl.dsp.exec_cmd("windoesnot-airplane radio bluetooth --notify"), {["locked"]=true})
+hl.bind("XF86WWAN", hl.dsp.exec_cmd("windoesnot-airplane radio wwan --notify"), {["locked"]=true})
 hl.bind("SUPER + TAB", hl.dsp.exec_cmd("qs ipc -c overview call overview toggle"), {}) -- legacy:356
 hl.bind("SUPER + Z", hl.dsp.exec_cmd("qs ipc call windoesnot-snap toggle"), {})
 hl.bind("ALT + Tab", hl.dsp.exec_cmd("snappy-switcher next"), {}) -- legacy:358

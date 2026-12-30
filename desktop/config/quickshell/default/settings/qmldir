@@ -41,3 +41,7 @@ ThemePresets 1.0 ThemePresets.qml
 UpdateCategory 1.0 UpdateCategory.qml
 VmClipboardSettings 1.0 VmClipboardSettings.qml
 SegmentedTabs 1.0 SegmentedTabs.qml
+HybridGpuCard 1.0 HybridGpuCard.qml
+RtcCard 1.0 RtcCard.qml
+TimezoneDetectCard 1.0 TimezoneDetectCard.qml
+ConnectivityCard 1.0 ConnectivityCard.qml

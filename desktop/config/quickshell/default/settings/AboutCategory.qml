@@ -1,4 +1,5 @@
 import "../widgets"
+import "." as Tools
 import QtQuick
 import QtQuick.Controls
 import Quickshell.Io
@@ -281,6 +282,8 @@ Column {
         height: 1
         color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
     }
+
+    Tools.ConnectivityCard { settingsMenu: parent.settingsMenu }
 
     ProjectIcon { name: "heart"; color: settingsMenu.accentColor; anchors.horizontalCenter: parent.horizontalCenter }
     Text {

@@ -517,6 +517,7 @@ Item {
                 onClicked: page.requestAction("scx-stop", {}, page.tr("kernel.confirmScxStop"))
             }
         }
+        Tools.HybridGpuCard { settingsMenu: page.settingsMenu }
     }
     Process {
         id: eacCheck

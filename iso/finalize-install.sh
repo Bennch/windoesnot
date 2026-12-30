@@ -27,6 +27,10 @@ timeout --kill-after=2 30 systemctl enable "windoesnot-super-tap@$install_user.s
 bash /usr/share/windoesnot/iso/configure-mdns.sh
 # DNS goes through systemd-resolved on installed systems (encrypted DNS in the Network app). Never stops the installation.
 bash /usr/share/windoesnot/iso/configure-dns.sh || echo 'DNS configuration was not applied' >&2
+# Captive portal detection: NetworkManager connectivity check (installed systems only, once; Settings can switch it off).
+bash /usr/share/windoesnot/iso/configure-connectivity.sh || echo 'Connectivity check was not configured' >&2
+# Dual boot: Windows keeps the hardware clock in local time. Only when the Windows boot manager is on this disk (no-op otherwise).
+bash /usr/share/windoesnot/iso/configure-rtc.sh || echo 'Hardware clock was not adjusted' >&2
 # sddm writes /etc/sddm.conf itself on its first run, with a stray, broken
 # [Autologin] Session=hyprland (no matching session, no User=, so autologin
 # never actually triggers) that only causes a spurious "Autologin failed"

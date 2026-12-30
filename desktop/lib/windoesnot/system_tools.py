@@ -29,6 +29,9 @@ import secureboot
 import update_channel
 import fingerprint
 import hibernate
+import rtc
+import connectivity
+import hybrid_gpu
 
 LANGUAGE_SETUP_API = 1
 LOCALE_GEN = Path("/etc/locale.gen")
@@ -1339,6 +1342,14 @@ def validate(action, payload):
     elif action == 'battery-critical-set':
         if set(payload) != {'action'} or payload['action'] not in hibernate.CRITICAL_CHOICES:
             raise ValueError('Unsupported critical battery action')
+    elif action == 'rtc-local-set':
+        rtc.validate_payload(payload)
+    elif action == 'connectivity-set':
+        if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
+            raise ValueError('Unsupported connectivity choice')
+    elif action == 'prime-install':
+        if payload:
+            raise ValueError('This action takes no arguments')
     elif action == 'secureboot-status':
         if payload:
             raise ValueError('This action takes no arguments')
@@ -1718,6 +1729,20 @@ def apply(action, payload):
         return hibernate_disable()
     if action == 'battery-critical-set':
         return battery_critical_set(payload)
+    if action == 'rtc-local-set':
+        # timedated writes /etc/adjtime and the hardware clock; the argument list is fixed, only 0 or 1 varies.
+        command(*rtc.set_local_argv(payload['local']))
+        return {'reboot': False, 'localRtc': payload['local']}
+    if action == 'connectivity-set':
+        atomic_write(connectivity.DROPIN, connectivity.render(payload['enabled']))
+        command('/usr/bin/nmcli', 'general', 'reload', 'conf', timeout=20)
+        return {'reboot': False, 'enabled': payload['enabled']}
+    if action == 'prime-install':
+        offload = hybrid_gpu.detect()['offload']
+        if not offload['installable'] or offload['package'] != 'nvidia-prime':
+            raise ValueError('No NVIDIA GPU that needs the prime-run helper')
+        update_system([offload['package']])
+        return {'reboot': False}
     if action == 'secureboot-step':
         # Re-checks status and refuses when the plan says blocked; fixed argv, never a shell.
         result = secureboot.run_step(payload['step'], executor=lambda argv, timeout: command(*argv, timeout=timeout))
