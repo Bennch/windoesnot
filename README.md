@@ -100,6 +100,8 @@ provides access to common applications and setup information.
 | Secure Boot, AMD graphics, other laptops | **Not tested yet** |
 | Public ISO download | [Download page](https://windoesnot.me/en/download/) · current version 0.2.1 |
 
+**Secure Boot.** Turn Secure Boot off to start the live image; the installed system also runs with it off. After installing on a UEFI computer with systemd-boot, Settings > Security can optionally set it up with keys created on your own computer (nothing happens until you confirm each step). **Dual boot with Windows:** changing Secure Boot keys can make BitLocker ask for the 48-digit recovery key at the next Windows start. Know your key (account.microsoft.com/recoverykey) before you change anything in the firmware.
+
 ## Building
 
 Requirements on an Arch-based host: `archiso`, `arch-install-scripts`,

@@ -25,6 +25,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hardening
+import secureboot
 import update_channel
 import fingerprint
 import hibernate
@@ -1338,6 +1339,12 @@ def validate(action, payload):
     elif action == 'battery-critical-set':
         if set(payload) != {'action'} or payload['action'] not in hibernate.CRITICAL_CHOICES:
             raise ValueError('Unsupported critical battery action')
+    elif action == 'secureboot-status':
+        if payload:
+            raise ValueError('This action takes no arguments')
+    elif action == 'secureboot-step':
+        if set(payload) != {'step'} or payload['step'] not in ('create-keys', 'enroll-keys', 'sign-all', 'verify'):
+            raise ValueError('Invalid Secure Boot step')
     elif action == 'taskmgr-service-control':
         if (set(payload) != {'unit', 'verb'} or type(payload['unit']) is not str
                 or not TASKMGR_UNIT.fullmatch(payload['unit']) or payload['verb'] not in TASKMGR_VERBS):
@@ -1699,6 +1706,11 @@ def set_language_locale(locale):
     return {'locale': locale, 'reboot': False}
 
 
+def secureboot_report():
+    state = secureboot.status()
+    return {'status': state, 'plan': secureboot.plan(state)}
+
+
 def apply(action, payload):
     if action == 'hibernate-enable':
         return hibernate_enable()
@@ -1706,6 +1718,10 @@ def apply(action, payload):
         return hibernate_disable()
     if action == 'battery-critical-set':
         return battery_critical_set(payload)
+    if action == 'secureboot-step':
+        # Re-checks status and refuses when the plan says blocked; fixed argv, never a shell.
+        result = secureboot.run_step(payload['step'], executor=lambda argv, timeout: command(*argv, timeout=timeout))
+        return result
     if action == 'fingerprint-pam-set':
         pam = fingerprint.pam_apply(payload)
         try:
@@ -1873,13 +1889,13 @@ def main():
     payload = json.loads(sys.argv[2]) if len(sys.argv) == 3 else {}
     validate(action, payload)
     if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'power-policy-status', 'sddm-theme-status',
-                  'bootloader-theme-status', 'hardening-status', 'hibernate-status'):
+                  'bootloader-theme-status', 'hardening-status', 'hibernate-status', 'secureboot-status'):
         print(json.dumps({'hibernate-status': hibernate_status, 'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
                           'shell-status': shell_status, 'power-status': power_status,
                           'power-policy-status': power_policy_status,
                           'sddm-theme-status': sddm_theme_status,
                           'bootloader-theme-status': bootloader_theme_status,
-                          'hardening-status': hardening.status}[action]())); return
+                          'hardening-status': hardening.status, 'secureboot-status': secureboot_report}[action]())); return
     if os.geteuid() != 0:
         raise PermissionError('Use the authorized pkexec entry point')
     if Path('/etc/windoesnot-image-build').exists():

@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hardening
+import secureboot
 
 ROOT = Path('/')
 DAY = 86400
@@ -167,6 +168,21 @@ def check_secure_boot(root):
     return item('secure_boot', 'ok', 'on') if secure[0] == 1 else item('secure_boot', 'warn', 'off')
 
 
+def refine_secure_boot(row, root):
+    """Plain-language state for the Security Center (check_secure_boot itself stays as it was). Off is the supported state
+    today, so it is informational; on is ok only when the firmware trusts a key set of this computer."""
+    if row['detail'] == 'off':
+        return item('secure_boot', 'info', 'off')
+    if row['detail'] != 'on':
+        return row
+    try:
+        keys = secureboot.keys_info(root)
+        managed = keys['present'] and secureboot.guid_in_db(root, keys['guid']) is True
+    except Exception:
+        return row
+    return item('secure_boot', 'ok', 'on-managed') if managed else item('secure_boot', 'warn', 'on-foreign')
+
+
 def check_screen_lock(root, home):
     for path in (Path(home) / '.config/hypr/hypridle.conf', Path(root) / 'etc/hypr/hypridle.conf'):
         text = _text(path)
@@ -284,7 +300,7 @@ def run_checks(root=ROOT, home=None, cache=None, now=None, user=None, runner=_pa
     now = time.time() if now is None else now
     user = user or getpass.getuser()
     items = [check_firewall(root), check_updates(root, now), check_backups(home, cache, now), check_restore_points(root),
-             check_encryption(root), check_secure_boot(root), check_screen_lock(root, home), check_password(user, runner),
+             check_encryption(root), refine_secure_boot(check_secure_boot(root), root), check_screen_lock(root, home), check_password(user, runner),
              check_hardening(root), check_dns(dns_runner)]
     fingerprint_item = check_fingerprint(root, fingerprint_detector)
     if fingerprint_item:

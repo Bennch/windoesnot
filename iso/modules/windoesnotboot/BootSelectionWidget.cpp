@@ -2,6 +2,8 @@
 #include "BootSelectionWidget.h"
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QDir>
+#include <QFile>
 #include <QLabel>
 #include <QRadioButton>
 #include <QRegularExpression>
@@ -17,6 +19,13 @@ const Choice choices[] = {
     {"systemd-boot", "systemd-boot", "Schlichtes Startmenü für UEFI-Rechner. Erkennt Windows auf derselben EFI-Systempartition. Für erfahrene Nutzer mit passender Partitionierung.", "A simple boot menu for UEFI computers. Detects Windows on the same EFI system partition. For experienced users with a suitable partition layout.", true},
     {"limine", "Limine", "Alternative für Nutzer, die Limine bereits kennen. Benötigt UEFI. Die Einbindung anderer Systeme hängt von seiner Konfiguration ab.", "An alternative for users already familiar with Limine. Requires UEFI. Showing other operating systems requires a suitable configuration.", true},
 };
+// Same test as iso/boot_environment.py secure_boot(): last byte of the SecureBoot efivar.
+bool secureBootOn() {
+    const auto files=QDir(QStringLiteral("/sys/firmware/efi/efivars")).entryList({QStringLiteral("SecureBoot-*")},QDir::Files);
+    if(files.isEmpty()) return false;
+    QFile file(QStringLiteral("/sys/firmware/efi/efivars/")+files.first());
+    return file.open(QIODevice::ReadOnly) && file.readAll().right(1)==QByteArray(1,'\x01');
+}
 }
 BootSelectionWidget::BootSelectionWidget(bool efi, QWidget* parent) : QWidget(parent), m_efi(efi) { build(); }
 void BootSelectionWidget::setGerman(bool german) { if(m_german != german) { m_german = german; build(); } }
@@ -111,6 +120,10 @@ void BootSelectionWidget::updateDetectionText() {
             result+=text("\nDiese Firmware-Einträge können auch den Installationsstick oder veraltete Einträge enthalten. Sie bestätigen nicht, dass ein System startfähig ist.","\nThese firmware entries may include the installation USB or stale entries. They do not confirm that a system is bootable.");
             summary+=firstName.isEmpty()?text("\nKein eindeutiges Standard-Startmenü gemeldet.","\nNo unambiguous default boot menu was reported.")
                 :text("\nErster UEFI-Eintrag der Standardreihenfolge: ","\nFirst UEFI entry in the default order: ")+firstName;
+        }
+        if(secureBootOn()) {
+            const auto note=text("\n\nSecure Boot ist eingeschaltet. Das Live-System startet normalerweise nur mit ausgeschaltetem Secure Boot. Nach der Installation kann Einstellungen > Sicherheit Secure Boot für dieses System einrichten.","\n\nSecure Boot is on. The live system normally only starts with Secure Boot off. After the installation, Settings > Security can set up Secure Boot for this system.");
+            result+=note;summary+=note;
         }
     } else {
         const auto note=text("\n\nDieser Installationsstart verwendet BIOS. Ein vorhandenes BIOS-Startmenü lässt sich aus der Betriebssystemliste nicht zuverlässig bestimmen.","\n\nThis installation session uses BIOS. The operating system list alone cannot reliably identify an existing BIOS boot menu.");
