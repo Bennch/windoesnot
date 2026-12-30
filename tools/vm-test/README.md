@@ -30,3 +30,96 @@ Die ISO mit der ältesten Ziel-CPU starten und alle gelieferten Programme prüfe
 `XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`). Es öffnet jedes Panel über `qs ipc -c default call windoesnot-panels toggle <name>`
 und prüft Sprünge, Bündigkeit zur Taskleiste und Monitorgrenzen.
 
+
+## Installations-Matrix (`run-matrix.py`)
+
+Ein deklaratives Fallfile (`tests/cases/install.json`), ein Runner (`tools/vm-test/run-matrix.py`) und ein Offline-Test
+(`tests/test-vm-matrix.py`). Der Runner erweitert das Fallfile zu Einzelfällen, prüft unmögliche Kombinationen, startet pro
+Fall eine eigene QEMU-VM, fährt den Installer mit den vorhandenen Treibern, bootet die installierte Platte, sammelt Fakten im
+Gast (`matrix-probe.py`) und bewertet sie gegen die Erwartungen des Falls.
+
+### Auf einem KVM-Rechner starten
+
+Voraussetzungen: `/dev/kvm` (ohne den Runner bricht ab; `--allow-emulation` erzwingt langsame, unzuverlässige Emulation), `qemu-system-x86_64`,
+`qemu-img`, OVMF (`edk2-ovmf`, für Secure Boot die `secboot`-Variante), optional `swtpm`, die OCR-Umgebung von `ocr-install.py`
+(`build/host-tools/ocr-venv`) und ein kurzer Checkout-Pfad (Unix-Socket-Pfade sind auf 107 Byte begrenzt).
+
+```sh
+tools/vm-test/run-matrix.py --list                       # alle Fälle, kein ISO nötig
+tools/vm-test/run-matrix.py --dry-run --case 'uefi-*-luks2'   # Plan und QEMU-Befehle, startet nichts
+tools/vm-test/run-matrix.py --iso out/windoesnot.iso --smoke --jobs 2
+tools/vm-test/run-matrix.py --iso out/windoesnot.iso --jobs 2 --windows-golden ~/golden/win11.qcow2
+tools/vm-test/run-matrix.py clean-disks --run-id <run-id>     # Platten eines früheren Laufs löschen
+```
+
+Optionen: `--case <id|glob>` (wiederholbar), `--smoke`, `--jobs N` (jeder Fall braucht `memory_mb` RAM), `--keep-disks`,
+`--screenshot-interval S`, `--results-dir`, `--run-id`. Ergebnis: `test-results/<run-id>/summary.json`, `junit.xml` und je Fall
+`<case>/{serial-install.log, serial.log, screens/, driver.log, probe.json, evidence.json}`. Exit 0 = kein Fall `failed`/`error`.
+Statuswerte: `passed`, `failed`, `error` (Infrastruktur, einmal automatisch wiederholt; Produktfehler werden nie wiederholt),
+`skipped` (z. B. kein Windows-Image, Treiber kann den Fall nicht), `manual` (nur von Hand), `observed` (`report_only`, nie rot).
+`clean-disks` löscht nur reguläre Dateien in `<results>/<run-id>/<case>/disks/` und nur in einem Lauf-Ordner, den der Runner selbst angelegt hat
+(Marker `.run-matrix-owner`); Symlinks und alles außerhalb bleiben.
+
+### Fallfile (Schema)
+
+```jsonc
+{
+  "schema_version": 1,
+  "defaults": { ... },            // Werte für jeden Fall, siehe unten
+  "windows_fixture": { "env": "WDN_WINDOWS_GOLDEN", "note": "..." },
+  "cases":  [ { "id": "...", ... } ],            // einzelne Fälle
+  "matrix": [ { "id": "uefi-{bootloader}-{filesystem}-en", "title": "...",
+                "axes": { "bootloader": [...], "filesystem": [...] },   // kartesisches Produkt
+                "base": { ... },                                       // feste Werte für alle erzeugten Fälle
+                "skip": [ { "bootloader": "grub", "reason": "..." } ],  // Kombinationen weglassen
+                "priority_for": [ { "match": { ... }, "priority": "smoke" } ] } ]
+}
+```
+
+| Feld | Werte |
+|---|---|
+| `firmware` | `bios`, `uefi`, `uefi-secureboot` (OVMF-secboot-Code, `smm=on`; fehlt die Firmware auf dem Host, wird der Fall übersprungen) |
+| `bootloader` | `grub`, `limine`, `refind`, `systemd-boot` (BIOS erlaubt nur `grub`) |
+| `filesystem` | `btrfs`, `ext4` |
+| `encryption` | `none`, `luks2` (Passphrase wie `PASSWORD` in `ocr-install.py`, wird im initramfs blind per QMP getippt) |
+| `mode` | `erase` (Platte löschen), `alongside` (neben Windows, gemeinsame ESP, eine Platte), `separate-esp` (Windows auf eigener Platte, Ziel ist eine zweite leere Platte), `manual` (manuelle Partitionierung), `shared-esp` (manuell, ESP von Windows wiederverwenden) |
+| `language` | `de`, `en` |
+| `network` | `offline` (`-nic none`), `online` (User-NAT), `wifi` (nur mit `manual: true`) |
+| `disk_gb`, `memory_mb`, `cpus`, `timeout_min` | Größe der Zielplatte, VM-Ressourcen, Zeitlimit des Falls (Faktor 4 bei Emulation) |
+| `tpm` | `true`: swtpm-TPM 2.0 (`tpm-tis`) an der VM; es wird nur bereitgestellt, nichts damit entsperrt |
+| `priority` | `smoke` (Schnelltest, etwa 6 Fälle) oder `full` |
+| `manual` | wird nie automatisch ausgeführt, nur gelistet (Status `manual`) |
+| `report_only` | Ergebnis wird aufgezeichnet, kann den Lauf nicht rot machen (Secure Boot: wir liefern kein signiertes Boot-Material) |
+| `outcome` | `installed` (Standard) oder `installer-refuses` (z. B. 8-GB-Platte; Treiber muss Exit 5 liefern, danach keine Prüfungen) |
+| `expect`, `expect_when`, `expect_remove` | Prüfungen. `expect` ersetzt die Standardliste, `expect_when` (`{"when": {axis: wert-oder-liste}, "checks": [...]}`) fügt bedingte hinzu, `expect_remove` streicht Namen |
+
+Prüfungen (Name, Parameter): `sddm_login` (sddm und graphical.target aktiv), `root_fs` (`fstype`, Standard der Fall),
+`subvolumes` (`names`), `snapshot_present` (`min`), `bootloader_entry` (`contains`), `recovery_entry` (Titel aus
+`iso/recovery_entries.py`, je Sprache), `luks_active`, `windows_boot_entry` (efibootmgr oder Bootmenü), `windows_partition_intact`
+(NTFS noch da), `journal_clean` (`units`, Pflicht: keine Fehler seit dem Boot), `network_up`, `secureboot_state` (nur Beobachtung).
+Prüfungen, die zu den Achsen eines Falls nicht passen (z. B. `snapshot_present` bei ext4), lehnt die Validierung ab.
+
+### Treiber
+
+Der Installer wird über `ocr-install.py` gefahren (liest den Bildschirm per OCR, sprachunabhängig). Für die Matrix hat es die Optionen
+`--mode erase|alongside`, `--filesystem btrfs|ext4`, `--encrypt`, `--expect-refusal` bekommen; die Beschriftungen dafür sind **noch nicht
+auf echter Hardware geprüft**. Findet es ein Element nicht, endet es mit Exit 4 (Fall wird `skipped`, nicht geraten). Manuelle Partitionierung
+(`manual`, `shared-esp`) treibt noch kein Skript. Die alten Koordinaten-Skripte `drive-install-en.sh` und `drive-install-de.sh` gelten
+weiter für genau eine Kombination (Platte löschen, Btrfs, ohne Verschlüsselung; `WDN_DRIVER=legacy` wählt sie). Jeder Fall bekommt
+`WDN_CASE_*`-Variablen (VM, Sprache, Bootloader, Modus, Dateisystem, Verschlüsselung) in die Umgebung.
+
+### Windows-Golden-Image (optional)
+
+Für `alongside`, `separate-esp`, `shared-esp` und das BitLocker-Szenario: einmal von Hand eine Windows-Evaluierungsversion in einer
+UEFI-VM mit GPT und eigener ESP installieren (Tools und Image besorgt man selbst, der Runner lädt nichts herunter), herunterfahren und die qcow2 als
+schreibgeschützte Basis ablegen, z. B. `chmod a-w win11.qcow2`. Jeder Fall legt daraus ein Copy-on-Write-Overlay an
+(`qemu-img create -f qcow2 -b win11.qcow2 -F qcow2 disk0.qcow2`), die Basis bleibt unverändert. Pfad über `--windows-golden` oder `WDN_WINDOWS_GOLDEN`;
+ohne Image werden diese Fälle `skipped`. Das Szenario BitLocker + TPM mit Boot-Reihenfolge (`uefi-grub-btrfs-luks2-bitlocker-tpm-bootorder`)
+bleibt `manual`: die Windows-VM braucht dafür ein Image mit aktiviertem BitLocker und einen swtpm-Zustand, der mit dem Image zusammen aufgehoben wird.
+
+### Einen Fall hinzufügen
+
+1. In `tests/cases/install.json` unter `cases` einen Eintrag ergänzen (nur abweichende Felder, den Rest liefert `defaults`), oder bei einer
+   Achsenkombination einen `matrix`-Block erweitern.
+2. `tools/vm-test/run-matrix.py --list` (validiert, nennt jede Unmöglichkeit mit Fall-ID) und `--dry-run --case <id>` ansehen.
+3. `python3 tests/test-vm-matrix.py`. Eine neue Prüfung gehört in `CHECKS` und `_check_one` in `run-matrix.py` (plus die Fakten in `matrix-probe.py`).
