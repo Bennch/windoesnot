@@ -24,6 +24,7 @@ import tomllib
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hardening
 import update_channel
 import fingerprint
 
@@ -1089,7 +1090,7 @@ def validate(action, payload):
         raise ValueError('Arguments must be an object')
     if action in ('kernel-status', 'kernel-check', 'eac-tools-install', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
                   'bootloader-theme-status',
-                  'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
+                  'hardening-status', 'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
                   'drivers-configure', 'printer-service-start', 'firmware-apply',
                   'gaming-next-set', 'gaming-next-clear') + STDIN_ACTIONS:
         if payload:
@@ -1137,6 +1138,9 @@ def validate(action, payload):
                 raise ValueError('Invalid wallpaper request')
         else:
             raise ValueError('Invalid wallpaper mode')
+    elif action == 'hardening-set':
+        if set(payload) != {'level'} or type(payload['level']) is not str or payload['level'] not in hardening.CHOICES:
+            raise ValueError('Unsupported protection level')
     elif action == 'shell-set':
         if set(payload) != {'shell'} or payload['shell'] not in SHELLS:
             raise ValueError('Unsupported shell')
@@ -1523,6 +1527,9 @@ def apply(action, payload):
         command('/usr/bin/lpadmin', '-p', payload['name'], '-E', '-v', payload['uri'],
                 '-m', 'everywhere', timeout=300)
         return {'reboot': False}
+    if action == 'hardening-set':
+        return hardening.apply_level(payload['level'],
+                                     runner=lambda args: (lambda r: (r.returncode, ''))(command(*args, allowed=(0, 1), timeout=30)))
     if action == 'printer-default':
         names = [p['name'] for p in (printers_status() or {}).get('printers', [])]
         if payload['name'] not in names:
@@ -1606,11 +1613,12 @@ def main():
     payload = json.loads(sys.argv[2]) if len(sys.argv) == 3 else {}
     validate(action, payload)
     if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
-                  'bootloader-theme-status'):
+                  'bootloader-theme-status', 'hardening-status'):
         print(json.dumps({'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
                           'shell-status': shell_status, 'power-status': power_status,
                           'sddm-theme-status': sddm_theme_status,
-                          'bootloader-theme-status': bootloader_theme_status}[action]())); return
+                          'bootloader-theme-status': bootloader_theme_status,
+                          'hardening-status': hardening.status}[action]())); return
     if os.geteuid() != 0:
         raise PermissionError('Use the authorized pkexec entry point')
     if Path('/etc/windoesnot-image-build').exists():

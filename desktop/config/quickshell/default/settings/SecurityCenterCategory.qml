@@ -42,7 +42,26 @@ Column {
         if (pages[id]) { settingsMenu.currentCategory = pages[id]; return }
         if (tools[id]) { openApp.command = tools[id]; openApp.running = true }
     }
-    function refresh() { if (busy) return; busy = true; failedToLoad = false; probe.running = true }
+    // Protection level (sysctl hardening): status is read without root, changing it goes through pkexec + confirm dialog.
+    property var hardening: ({level: "unknown", active: null, keys: 0, matching: 0})
+    property bool hardeningBusy: false
+    property string pendingLevel: ""
+    property string hardeningResult: ""
+    readonly property var hardeningLevels: ["default", "standard", "strict", "maximum"]
+    function hardeningName(level) { return tr("hardening.level." + level) }
+    function runHardening(command) {
+        if (hardeningBusy) return
+        hardeningBusy = true
+        hardeningWorker.command = command
+        hardeningWorker.running = true
+    }
+    function askLevel(level) {
+        if (level === hardening.level || hardeningBusy) return
+        pendingLevel = level
+        hardeningConfirm.open()
+    }
+    function loadHardening() { runHardening(["python3", "-I", "/usr/lib/windoesnot/system_tools.py", "hardening-status", "{}"]) }
+    function refresh() { if (busy) return; busy = true; failedToLoad = false; probe.running = true; loadHardening() }
     Component.onCompleted: if (autoLoad) refresh()
 
     Process {
@@ -56,6 +75,34 @@ Column {
         }
     }
     Process { id: openApp }
+    Process {
+        id: hardeningWorker
+        stdout: StdioCollector { id: hardeningOut }
+        onExited: function(code) {
+            page.hardeningBusy = false
+            var data = {}
+            try { data = JSON.parse(hardeningOut.text) } catch (e) {}
+            if (command.indexOf("hardening-status") >= 0) {
+                if (code === 0 && data.level) page.hardening = data
+                return
+            }
+            if (code === 0 && !data.error) page.hardeningResult = page.tr(data.reboot === true ? "hardening.doneRestart" : "hardening.done")
+            else page.hardeningResult = Lang.get(code === 126 ? "systemTools.cancelled" : "systemTools.failed", page._lang)
+            page.refresh()
+        }
+    }
+    Tools.SystemToolsConfirm {
+        id: hardeningConfirm
+        settingsMenu: page.settingsMenu
+        title: page.tr("hardening.confirm")
+        description: page.tr("hardening.confirmBody").replace("%1", page.hardeningName(page.pendingLevel)) + "\n\n"
+            + page.tr("hardening.desc." + page.pendingLevel)
+            + (page.pendingLevel === "maximum" ? "\n\n" + page.tr("hardening.warnMaximum") : "")
+            + "\n\n" + page.tr("hardening.restart")
+        confirmText: page.tr("hardening.apply")
+        destructive: page.pendingLevel === "maximum"
+        onAccepted: { page.hardeningResult = ""; page.runHardening(["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/windoesnot/system_tools.py", "hardening-set", JSON.stringify({level: page.pendingLevel})]) }
+    }
 
     component Card: Rectangle {
         default property alias rows: rowColumn.data
@@ -122,6 +169,44 @@ Column {
                     }
                 }
             }
+        }
+    }
+    // Protection level card: the four choices are buttons, the active one is filled with the accent color.
+    Card {
+        Column {
+            x: 14; width: parent.width - 28; spacing: 10; topPadding: 14; bottomPadding: 14
+            Text { text: page.tr("hardening.title"); font.pixelSize: UiI.UiScale.px(15); font.bold: true; color: page.textColor }
+            Text { width: parent.width; text: page.tr("hardening.intro"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
+            Text {
+                width: parent.width; font.pixelSize: UiI.UiScale.px(13); font.bold: true; color: page.textColor
+                text: page.tr("hardening.current").replace("%1", page.hardeningName(page.hardening.level))
+            }
+            Flow {
+                width: parent.width; spacing: 8
+                Repeater {
+                    model: page.hardeningLevels
+                    Tools.SystemToolsButton {
+                        required property string modelData
+                        settingsMenu: page.settingsMenu
+                        primary: modelData === page.hardening.level
+                        enabled: !page.hardeningBusy
+                        text: page.hardeningName(modelData)
+                        onClicked: page.askLevel(modelData)
+                    }
+                }
+            }
+            Text {
+                visible: page.hardeningLevels.indexOf(page.hardening.level) >= 0
+                width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor
+                text: page.tr("hardening.desc." + page.hardening.level)
+            }
+            Text {
+                visible: page.hardening.active === false
+                width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.warnColor
+                text: page.tr("hardening.partial").replace("%1", String(page.hardening.matching)).replace("%2", String(page.hardening.keys))
+            }
+            Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.warnColor; text: page.tr("hardening.warnMaximum") }
+            Text { visible: page.hardeningResult !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor; text: page.hardeningResult }
         }
     }
 }
