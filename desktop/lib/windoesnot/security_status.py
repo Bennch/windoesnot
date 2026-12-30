@@ -13,6 +13,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hardening
+
 ROOT = Path('/')
 DAY = 86400
 INTERVALS = {'hourly': 3600, 'daily': DAY, 'weekly': 7 * DAY}
@@ -198,6 +201,22 @@ def check_password(user, runner=_passwd):
     return item('password', 'unknown', 'unknown')
 
 
+def check_hardening(root):
+    root = Path(root)
+    state = hardening.status(root / 'usr/share/windoesnot/hardening', root / 'etc/sysctl.d/99-windoesnot-hardening.conf',
+                             root / 'proc/sys')
+    level = state['level']
+    if level == 'default':
+        return item('hardening', 'ok', 'default')
+    if level == 'custom':
+        return item('hardening', 'warn', 'custom')
+    if level not in hardening.LEVELS:
+        return item('hardening', 'unknown', 'unknown')
+    if state['active']:
+        return item('hardening', 'ok', level)
+    return item('hardening', 'warn', 'partial:' + level)
+
+
 def overall(items):
     states = [entry['state'] for entry in items]
     for level in ('bad', 'warn', 'ok'):
@@ -212,7 +231,8 @@ def run_checks(root=ROOT, home=None, cache=None, now=None, user=None, runner=_pa
     now = time.time() if now is None else now
     user = user or getpass.getuser()
     items = [check_firewall(root), check_updates(root, now), check_backups(home, cache, now), check_restore_points(root),
-             check_encryption(root), check_secure_boot(root), check_screen_lock(root, home), check_password(user, runner)]
+             check_encryption(root), check_secure_boot(root), check_screen_lock(root, home), check_password(user, runner),
+             check_hardening(root)]
     return {'level': overall(items), 'items': items}
 
 

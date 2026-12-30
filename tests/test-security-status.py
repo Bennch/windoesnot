@@ -147,6 +147,21 @@ class SecurityStatus(unittest.TestCase):
             raise subprocess.TimeoutExpired('passwd', 5)
         self.assertEqual(sec.check_password('al', boom)['state'], 'unknown')
 
+    def test_hardening(self):
+        share = ROOT / 'desktop/share/windoesnot/hardening'
+        for level in ('standard', 'strict', 'maximum'):
+            put(self.root, 'usr/share/windoesnot/hardening/%s.conf' % level, (share / (level + '.conf')).read_text())
+        self.assertEqual(sec.check_hardening(self.root), {'id': 'hardening', 'state': 'ok', 'detail': 'default'})
+        put(self.root, 'etc/sysctl.d/99-windoesnot-hardening.conf', (share / 'standard.conf').read_text())
+        self.assertEqual(sec.check_hardening(self.root)['detail'], 'partial:standard')
+        for line in (share / 'standard.conf').read_text().splitlines():
+            if '=' in line and not line.startswith('#'):
+                key, value = [part.strip() for part in line.split('=')]
+                put(self.root, 'proc/sys/' + key.replace('.', '/'), value + '\n')
+        self.assertEqual(sec.check_hardening(self.root), {'id': 'hardening', 'state': 'ok', 'detail': 'standard'})
+        put(self.root, 'etc/sysctl.d/99-windoesnot-hardening.conf', 'kernel.kptr_restrict = 0\n')
+        self.assertEqual(sec.check_hardening(self.root), {'id': 'hardening', 'state': 'warn', 'detail': 'custom'})
+
     def test_overall_and_run(self):
         self.assertEqual(sec.overall([]), 'unknown')
         self.assertEqual(sec.overall([{'state': 'unknown'}, {'state': 'ok'}]), 'ok')
@@ -154,7 +169,7 @@ class SecurityStatus(unittest.TestCase):
         self.assertEqual(sec.overall([{'state': 'warn'}, {'state': 'bad'}, {'state': 'ok'}]), 'bad')
         result = sec.run_checks(self.root, self.home, self.home / '.cache', NOW, 'al', lambda u: 'al P x')
         self.assertEqual([entry['id'] for entry in result['items']],
-                         ['firewall', 'updates', 'backups', 'restore_points', 'encryption', 'secure_boot', 'screen_lock', 'password'])
+                         ['firewall', 'updates', 'backups', 'restore_points', 'encryption', 'secure_boot', 'screen_lock', 'password', 'hardening'])
         self.assertEqual(result['level'], 'warn')
         json.dumps(result)
 
