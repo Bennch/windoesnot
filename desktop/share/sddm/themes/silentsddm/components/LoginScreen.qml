@@ -47,24 +47,49 @@ Item {
     property string userRealName: ""
     property string userIcon: ""
     property bool userNeedsPassword: true
+    // "Other user…": type the account name instead of picking an avatar
+    property bool manualUser: false
+    readonly property bool showUserEntry: !foundUsers || manualUser
+    readonly property bool canPickOtherUser: foundUsers && userModel.count > 1 && Config.showOtherUser
+
+    function setManualUser(on) {
+        manualUser = on;
+        userSelector.visible = !showUserEntry;
+        noUsersLoginArea.visible = showUserEntry;
+        noUsersMessage.text = foundUsers ? Strings.t("enterUser") : "SDDM could not find any user. Type your username below:";
+        if (on)
+            userInput.text = "";
+        console.log("[sddm-theme] other user mode: " + on);
+        resetFocus();
+    }
 
     function login() {
-        var user = foundUsers ? userName : userInput.text;
+        // already submitted: wait for loginSucceeded/loginFailed instead of sending twice
+        if (state === "authenticating")
+            return;
+        var user = showUserEntry ? userInput.text : userName;
         if (user && user !== "") {
+            loginMessage.clear();
             safeStateChange("authenticating");
+            // With FingerprintHint an empty password is fine: PAM then tries the fingerprint reader (pam_fprintd).
             sddm.login(user, password.text, sessionIndex);
         } else {
-            loginMessage.warn(textConstants.promptUser || "Enter your user!", "error");
+            loginMessage.warn(textConstants.promptUser || Strings.t("enterUser"), "error");
         }
     }
     Connections {
         function onLoginSucceeded() {
+            console.log("[sddm-theme] login succeeded");
             loginContainer.scale = 0.0;
         }
         function onLoginFailed() {
+            // SDDM only reports "failed" (it cannot tell a wrong password from other PAM errors).
+            console.log("[sddm-theme] login failed");
             safeStateChange("normal");
-            loginMessage.warn(textConstants.loginFailed || "Login failed", "error");
+            loginMessage.warn(Strings.t("loginFailed"), "error");
             password.text = "";
+            password.shake();
+            password.input.forceActiveFocus();
         }
         function onInformationMessage(message) {
             loginMessage.warn(message, "error");
@@ -79,15 +104,15 @@ Item {
     }
 
     function updateCapsLock() {
-        if (root.capsLockOn && loginScreen.state !== "authenticating") {
-            loginMessage.warn(textConstants.capslockWarning || "Caps Lock is on", "warning");
-        } else {
+        if (root.capsLockOn && Config.capsLockWarning && loginScreen.state !== "authenticating") {
+            loginMessage.warn(Strings.t("capsLock"), "warning");
+        } else if (!loginMessage.failure) {
             loginMessage.clear();
         }
     }
 
     function resetFocus() {
-        if (!loginScreen.foundUsers) {
+        if (loginScreen.showUserEntry) {
             userInput.input.forceActiveFocus();
         } else {
             if (loginScreen.userNeedsPassword) {
@@ -159,7 +184,7 @@ Item {
                     top: parent.top
                 }
                 width: parent.width
-                text: "SDDM could not find any user. Type your username below:"
+                text: loginScreen.foundUsers ? Strings.t("enterUser") : "SDDM could not find any user. Type your username below:"
                 wrapMode: Text.Wrap
                 horizontalAlignment: {
                     if (Config.loginAreaPosition === "left") {
@@ -252,6 +277,41 @@ Item {
             }
         }
 
+        Text {
+            id: otherUserLink
+            visible: loginScreen.canPickOtherUser && loginScreen.state !== "authenticating"
+            text: loginScreen.manualUser ? Strings.t("backToUsers") : Strings.t("otherUser")
+            color: Config.usernameColor
+            opacity: linkArea.containsMouse || activeFocus ? 1.0 : 0.7
+            font.family: Config.warningMessageFontFamily
+            font.pixelSize: Config.warningMessageFontSize * Config.automaticScale(Screen.devicePixelRatio)
+            font.underline: activeFocus || linkArea.containsMouse
+            activeFocusOnTab: visible
+            anchors.top: loginLayout.bottom
+            anchors.topMargin: (loginMessage.visible ? loginMessage.height + Config.warningMessageMarginTop : 0) + 14
+            Accessible.role: Accessible.Button
+            Accessible.name: text
+            Keys.onReturnPressed: loginScreen.setManualUser(!loginScreen.manualUser)
+            Keys.onEnterPressed: loginScreen.setManualUser(!loginScreen.manualUser)
+            Keys.onSpacePressed: loginScreen.setManualUser(!loginScreen.manualUser)
+            MouseArea {
+                id: linkArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: loginScreen.setManualUser(!loginScreen.manualUser)
+            }
+            Component.onCompleted: {
+                if (Config.loginAreaPosition === "left") {
+                    anchors.left = parent.left;
+                } else if (Config.loginAreaPosition === "right") {
+                    anchors.right = parent.right;
+                } else {
+                    anchors.horizontalCenter = parent.horizontalCenter;
+                }
+            }
+        }
+
         Item {
             id: loginLayout
             height: activeUserName.height + Config.passwordInputMarginTop + loginArea.height
@@ -289,7 +349,7 @@ Item {
                 font.pixelSize: Config.usernameFontSize * Config.automaticScale(Screen.devicePixelRatio)
                 color: Config.usernameColor
                 text: loginScreen.userRealName || loginScreen.userName || ""
-                visible: loginScreen.foundUsers
+                visible: loginScreen.foundUsers && !loginScreen.manualUser
 
                 Component.onCompleted: {
                     anchors.top = parent.top;
@@ -325,7 +385,7 @@ Item {
                     id: password
                     Layout.alignment: Qt.AlignHCenter
                     enabled: loginScreen.state === "normal"
-                    visible: loginScreen.userNeedsPassword || !loginScreen.foundUsers
+                    visible: loginScreen.userNeedsPassword || loginScreen.showUserEntry
                     icon: Config.getIcon(Config.passwordInputIcon)
                     placeholder: (textConstants && textConstants.password) ? textConstants.password : "Password"
                     isPassword: true
@@ -397,6 +457,7 @@ Item {
             Text {
                 id: loginMessage
                 property bool capslockWarning: false
+                property bool failure: false
                 font.pixelSize: Config.warningMessageFontSize * Config.automaticScale(Screen.devicePixelRatio)
                 font.family: Config.warningMessageFontFamily
                 font.weight: Config.warningMessageFontWeight
@@ -407,8 +468,9 @@ Item {
                 anchors.topMargin: visible ? Config.warningMessageMarginTop : 0
 
                 Component.onCompleted: {
-                    if (root.capsLockOn)
-                        loginMessage.warn(textConstants.capslockWarning || "Caps Lock is on", "warning");
+                    clear();
+                    if (root.capsLockOn && Config.capsLockWarning)
+                        loginMessage.warn(Strings.t("capsLock"), "warning");
 
                     if (Config.loginAreaPosition === "left") {
                         anchors.left = parent.left;
@@ -436,16 +498,35 @@ Item {
                     clear();
                     text = message;
                     color = type === "error" ? Config.warningMessageErrorColor : (type === "warning" ? Config.warningMessageWarningColor : Config.warningMessageNormalColor);
-                    if (message === (textConstants.capslockWarning || "Caps Lock is on"))
+                    failure = type === "error";
+                    if (message === Strings.t("capsLock"))
                         capslockWarning = true;
                 }
 
+                // Default line: the fingerprint hint when FingerprintHint=true, otherwise nothing.
                 function clear() {
-                    text = "";
+                    text = Config.fingerprintHint ? Strings.t("fingerprintHint") : "";
+                    color = Config.warningMessageNormalColor;
                     capslockWarning = false;
+                    failure = false;
                 }
             }
         }
+    }
+
+    // The failure message disappears as soon as the user starts typing again.
+    Connections {
+        target: password.input
+        function onTextChanged() {
+            if (password.input.text !== "" && loginMessage.failure)
+                loginMessage.clear();
+        }
+    }
+
+    LoginClock {
+        anchors.top: parent.top
+        anchors.topMargin: Config.menuAreaButtonsMarginTop
+        anchors.horizontalCenter: parent.horizontalCenter
     }
 
     MenuArea {
@@ -464,7 +545,8 @@ Item {
             }
             password.text = "";
         } else if (event.key === Qt.Key_CapsLock) {
-            root.capsLockOn = !root.capsLockOn;
+            if (typeof keyboard === "undefined" || !keyboard || typeof keyboard.capsLock === "undefined")
+                root.capsLockOn = !root.capsLockOn;
         }
         event.accepted = true;
     }

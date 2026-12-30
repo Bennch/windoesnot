@@ -292,6 +292,28 @@ class Integration(unittest.TestCase):
             with self.assertRaises(ValueError):
                 tools.validate('fingerprint-pam-set', bad)
 
+    def test_sddm_fingerprint_hint_option(self):
+        spec = importlib.util.spec_from_file_location('system_tools', ROOT / 'desktop/lib/windoesnot/system_tools.py')
+        tools = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tools)
+        base = '; windoesnot-preset: cinder\n[General]\nFont="X"\n'
+        on = tools.sddm_hint_text(base, True)
+        self.assertEqual(on, '; windoesnot-preset: cinder\n[General]\nFingerprintHint="true"\nFont="X"\n')
+        self.assertEqual(tools.sddm_hint_text(on, True), on)  # idempotent, never duplicated
+        self.assertEqual(tools.sddm_hint_text(on, False), base)  # cleared again, preset marker kept
+        self.assertIn('FingerprintHint', tools.sddm_hint_text('', True))
+        with tempfile.TemporaryDirectory() as tmp:
+            tools.SDDM_THEMES_DIR = Path(tmp)
+            (Path(tmp) / 'windoesnot').mkdir()
+            conf = Path(tmp) / 'windoesnot/theme.conf.user'
+            conf.write_text(base)
+            self.assertTrue(tools.sddm_apply_fingerprint_hint(True, 'windoesnot'))
+            self.assertEqual(conf.read_text(), on)
+            self.assertTrue(tools.sddm_apply_fingerprint_hint(False, 'windoesnot'))
+            self.assertEqual(conf.read_text(), base)
+            self.assertFalse(tools.sddm_apply_fingerprint_hint(True, 'nonsense'))
+            self.assertFalse(tools.sddm_apply_fingerprint_hint(True, 'silentsddm'))  # no theme.conf.user yet
+
     def test_security_row(self):
         spec = importlib.util.spec_from_file_location('security_status', ROOT / 'desktop/lib/windoesnot/security_status.py')
         sec = importlib.util.module_from_spec(spec)

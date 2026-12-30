@@ -53,6 +53,14 @@ Item {
         if (keyboard)
             capsLockOn = keyboard.capsLock;
     }
+    // SDDM exposes the real Caps Lock state; the key-press toggle below is only the fallback.
+    Connections {
+        target: (typeof keyboard !== "undefined" && keyboard) ? keyboard : null
+        ignoreUnknownSignals: true
+        function onCapsLockChanged() {
+            root.capsLockOn = keyboard.capsLock;
+        }
+    }
     onCapsLockOnChanged: {
         loginScreen.updateCapsLock();
     }
