@@ -143,8 +143,13 @@ class Loop(unittest.TestCase):
         def send(title, body, urgency='normal', replace_id=None, icon='', timeout_ms=0):
             sent.append((title, urgency, replace_id)); return 77
         runner = Runner([(19, 'discharging'), (5, 'discharging'), (5, 'discharging'), (5, 'discharging')])
-        bw.watch(cfg_loader=lambda: dict(CFG), runner=runner, send=send, act=acted.append, clock=lambda: next(clock),
-                 sleep=lambda s: None, ticks=4, managed=True)
+        saved = bw.UPOWER_CONF
+        bw.UPOWER_CONF = Path('/nonexistent/UPower.conf')   # hermetic: runners may ship a real UPower.conf
+        try:
+            bw.watch(cfg_loader=lambda: dict(CFG), runner=runner, send=send, act=acted.append, clock=lambda: next(clock),
+                     sleep=lambda s: None, ticks=4, managed=True)
+        finally:
+            bw.UPOWER_CONF = saved
         self.assertEqual(acted, ['poweroff'])   # no UPower.conf in the test sandbox -> poweroff, never suspend
         self.assertTrue(sent[0][0].startswith(('Battery low', 'Akku niedrig')))
         self.assertEqual(sent[0][1], 'normal')
