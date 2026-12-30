@@ -176,7 +176,7 @@ index 870a189..854043f 100644
      /* The extension sets "wdn_hide" = "1" on the drive item of the system disk: the root item carries its name, so this
       * second entry (which cannot be mounted) takes no room, the same way a folded section does. */
 diff --git a/src/nautilus-computer-view.c b/src/nautilus-computer-view.c
-index 4306ec6..35c4c28 100644
+index 4306ec6..5f749b1 100644
 --- a/src/nautilus-computer-view.c
 +++ b/src/nautilus-computer-view.c
 @@ -7,11 +7,16 @@
@@ -196,7 +196,7 @@ index 4306ec6..35c4c28 100644
  #include "nautilus-scheme.h"
  #include "nautilus-view-item.h"
  #include "nautilus-view-model.h"
-@@ -23,8 +28,73 @@ struct _NautilusComputerView
+@@ -23,8 +28,74 @@ struct _NautilusComputerView
      GtkListView *view_ui;
      guint collapsed_mask;   /* bit n set: section n is folded */
      gint zoom_level;
@@ -214,6 +214,7 @@ index 4306ec6..35c4c28 100644
 +    GPtrArray *discovering;         /* results of the running enumeration */
 +    GCancellable *discovery_cancellable;
 +    GFileMonitor *network_monitor;
++    GCancellable *monitor_cancellable;
 +    guint discovery_timeout_id;
 +    guint rediscover_id;
 +    gboolean discovery_running;
@@ -270,7 +271,7 @@ index 4306ec6..35c4c28 100644
  enum
  {
      PROP_0,
-@@ -164,11 +234,40 @@ on_list_view_item_activated (GtkListView *list_view,
+@@ -164,11 +235,40 @@ on_list_view_item_activated (GtkListView *list_view,
      nautilus_list_base_activate_selection (NAUTILUS_LIST_BASE (self), FALSE);
  }
  
@@ -311,7 +312,7 @@ index 4306ec6..35c4c28 100644
      g_signal_stop_emission_by_name (G_OBJECT (self), "popup-background-context-menu");
  }
  
-@@ -222,7 +321,10 @@ static void
+@@ -222,7 +322,10 @@ static void
  real_set_enable_rubberband (NautilusListBase *list_base,
                              gboolean          enabled)
  {
@@ -323,7 +324,7 @@ index 4306ec6..35c4c28 100644
  }
  
  static void
-@@ -255,9 +357,42 @@ nautilus_computer_view_get_property (GObject    *object,
+@@ -255,9 +358,44 @@ nautilus_computer_view_get_property (GObject    *object,
      }
  }
  
@@ -340,6 +341,8 @@ index 4306ec6..35c4c28 100644
 +    g_clear_handle_id (&self->rediscover_id, g_source_remove);
 +    g_cancellable_cancel (self->discovery_cancellable);
 +    g_clear_object (&self->discovery_cancellable);
++    g_cancellable_cancel (self->monitor_cancellable);
++    g_clear_object (&self->monitor_cancellable);
 +    if (self->network_monitor != NULL)
 +    {
 +        g_signal_handlers_disconnect_by_data (self->network_monitor, self);
@@ -366,7 +369,7 @@ index 4306ec6..35c4c28 100644
      G_OBJECT_CLASS (nautilus_computer_view_parent_class)->dispose (object);
  }
  
-@@ -375,6 +510,21 @@ bind_header (GtkSignalListItemFactory *factory,
+@@ -375,6 +513,21 @@ bind_header (GtkSignalListItemFactory *factory,
      g_autoptr (NautilusViewItem) item = NAUTILUS_VIEW_ITEM (gtk_tree_list_row_get_item (row));
      gint section = get_section (item);
  
@@ -388,7 +391,7 @@ index 4306ec6..35c4c28 100644
      g_object_set_data (G_OBJECT (button), "wdn-section", GINT_TO_POINTER (section));
      gtk_label_set_label (GTK_LABEL (label), section_title (section));
      update_header_arrow (button, (self->collapsed_mask & (1u << section)) != 0);
-@@ -443,7 +593,7 @@ create_view_ui (NautilusComputerView *self)
+@@ -443,7 +596,7 @@ create_view_ui (NautilusComputerView *self)
       * activation, as it affects the selection behavior as well (e.g. selects on
       * hover). Setting it to FALSE gives us the expected behavior. */
      gtk_list_view_set_single_click_activate (list_view, FALSE);
@@ -397,7 +400,7 @@ index 4306ec6..35c4c28 100644
      gtk_list_view_set_tab_behavior (list_view, GTK_LIST_TAB_ITEM);
  
      gtk_accessible_update_property (GTK_ACCESSIBLE (list_view),
-@@ -486,6 +636,1134 @@ nautilus_computer_view_class_init (NautilusComputerViewClass *klass)
+@@ -486,6 +639,1167 @@ nautilus_computer_view_class_init (NautilusComputerViewClass *klass)
      list_base_view_class->set_zoom_level = real_set_zoom_level;
  }
  
@@ -1220,6 +1223,47 @@ index 4306ec6..35c4c28 100644
 +    self->rediscover_id = g_timeout_add_seconds (1, rediscover_cb, self);
 +}
 +
++/* The first monitor of network:/// after a boot waits for the Windows network discovery service to come up
++ * (GVfs, about ten seconds) and has no asynchronous form: a thread waits, not the window. Its changes arrive in
++ * the main context like any other. */
++static void
++network_monitor_thread (GTask        *task,
++                        gpointer      source_object,
++                        gpointer      task_data,
++                        GCancellable *cancellable)
++{
++    g_autoptr (GFile) network = g_file_new_for_uri ("network:///");
++    GFileMonitor *monitor = g_file_monitor_directory (network, G_FILE_MONITOR_NONE, cancellable, NULL);
++
++    g_task_return_pointer (task, monitor, monitor != NULL ? g_object_unref : NULL);
++}
++
++static void
++network_monitor_ready (GObject      *source,
++                       GAsyncResult *res,
++                       gpointer      user_data)
++{
++    NautilusComputerView *self = NAUTILUS_COMPUTER_VIEW (source);
++    /* NULL when the view was closed meanwhile (cancelled) or there is nothing to watch */
++    GFileMonitor *monitor = g_task_propagate_pointer (G_TASK (res), NULL);
++
++    if (monitor != NULL)
++    {
++        self->network_monitor = monitor;
++        g_signal_connect_swapped (monitor, "changed", G_CALLBACK (on_network_changed), self);
++    }
++}
++
++static void
++watch_network (NautilusComputerView *self)
++{
++    g_autoptr (GTask) task = NULL;
++
++    self->monitor_cancellable = g_cancellable_new ();
++    task = g_task_new (self, self->monitor_cancellable, network_monitor_ready, NULL);
++    g_task_run_in_thread (task, network_monitor_thread);
++}
++
 +static void
 +refresh_network_section (NautilusComputerView *self)
 +{
@@ -1512,15 +1556,7 @@ index 4306ec6..35c4c28 100644
 +    }
 +    g_signal_connect_swapped (self, "notify::icon-size", G_CALLBACK (schedule_network_refresh), self);
 +
-+    {
-+        g_autoptr (GFile) network = g_file_new_for_uri ("network:///");
-+
-+        self->network_monitor = g_file_monitor_directory (network, G_FILE_MONITOR_NONE, NULL, NULL);
-+        if (self->network_monitor != NULL)
-+        {
-+            g_signal_connect_swapped (self->network_monitor, "changed", G_CALLBACK (on_network_changed), self);
-+        }
-+    }
++    watch_network (self);
 +    self->scanned = g_ptr_array_new_with_free_func ((GDestroyNotify) scanned_host_free);
 +    self->probes = g_ptr_array_new ();
 +    start_discovery (self);
@@ -1532,7 +1568,7 @@ index 4306ec6..35c4c28 100644
  static void
  ensure_css (void)
  {
-@@ -501,6 +1779,14 @@ ensure_css (void)
+@@ -501,6 +1815,14 @@ ensure_css (void)
      provider = gtk_css_provider_new ();
      gtk_css_provider_load_from_string (provider,
                                         ".nautilus-computer-view row.wdn-collapsed { min-height: 0; padding: 0; margin: 0; }\n"
@@ -1547,7 +1583,7 @@ index 4306ec6..35c4c28 100644
                                         ".nautilus-computer-view levelbar.wdn-drive-bar block.filled { background-color: @accent_bg_color; }\n"
                                         ".nautilus-computer-view levelbar.wdn-drive-bar.wdn-full block.filled { background-color: @error_bg_color; }\n"
                                         ".nautilus-computer-view levelbar.wdn-drive-bar block { min-height: 12px; border-radius: 6px; }\n");
-@@ -522,8 +1808,13 @@ nautilus_computer_view_init (NautilusComputerView *self)
+@@ -522,8 +1844,13 @@ nautilus_computer_view_init (NautilusComputerView *self)
  
      g_signal_connect_swapped (self, "notify::model", G_CALLBACK (on_model_changed), self);
  

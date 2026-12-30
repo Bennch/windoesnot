@@ -3,7 +3,7 @@
 # Follow the distribution: when nautilus moves to a new version, update pkgver, the tarball, the checksums and re-check the patches.
 pkgname=windoesnot-nautilus
 pkgver=51.1
-pkgrel=29
+pkgrel=30
 pkgdesc="Files with a 'This PC' sidebar entry (Nautilus with a small WinDoesNot patch)"
 url="https://apps.gnome.org/Nautilus/"
 arch=(x86_64)
@@ -35,7 +35,7 @@ sha256sums=('a703bc152d18d161d9dab957e2390a36e6246bb5c24de7b15c9624fcfa2f2816'
             '2c026f6f6709c11c2d2a0311a8fc4acd0b68e302d9fe53665b83e99606c53a89'
             '2d4aa71313b8f4c8bd825fb39b234904201e0dfe488b3fdbf3a2ec0499fcdec2'
             'a4750507a6962d3c84dcea206df6dc9664f2366ae12085f72421cb71c4ce8b87'
-            '1142bf82b0ba33472f5fa321ca56fdaec1ec38b40be2c6b72220b49780427718'
+            '2f20866cf9d45a07801f209373b1ef82d1d5eb7aa46e121fa5235dd57bf62dd5'
             '241fce7ec642d92bc0ba8aa9cce4cbdd6958f20b7b2c28323f0e130b9bb4a734'
             '7644afddc93aec6a7db7df3346a70154f7f3d274d828702632adb3a0115890c8')
 
