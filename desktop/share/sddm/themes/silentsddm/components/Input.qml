@@ -18,6 +18,26 @@ Item {
     property bool enabled: true
     property int inputMethodHints: Qt.ImhNone
     property bool autoFocus: false
+    property bool revealed: false
+    readonly property bool toggleVisible: isPassword && Config.showPasswordToggle
+
+    // Short horizontal shake after a failed login.
+    function shake() {
+        if (Config.enableAnimations && Config.shakeOnFailure)
+            shakeAnimation.restart();
+    }
+
+    transform: Translate {
+        id: shakeOffset
+    }
+    SequentialAnimation {
+        id: shakeAnimation
+        NumberAnimation { target: shakeOffset; property: "x"; to: -10; duration: 50 }
+        NumberAnimation { target: shakeOffset; property: "x"; to: 10; duration: 70 }
+        NumberAnimation { target: shakeOffset; property: "x"; to: -6; duration: 60 }
+        NumberAnimation { target: shakeOffset; property: "x"; to: 6; duration: 60 }
+        NumberAnimation { target: shakeOffset; property: "x"; to: 0; duration: 50 }
+    }
 
     width: Config.passwordInputWidth * Config.automaticScale(Screen.devicePixelRatio)
     height: Config.passwordInputHeight * Config.automaticScale(Screen.devicePixelRatio)
@@ -28,7 +48,7 @@ Item {
         inputMethodHints: input.inputMethodHints
         color: Config.passwordInputContentColor
         enabled: input.enabled
-        echoMode: input.isPassword ? TextInput.Password : TextInput.Normal
+        echoMode: input.isPassword && !input.revealed ? TextInput.Password : TextInput.Normal
         passwordCharacter: Config.passwordInputMaskedCharacter
         activeFocusOnTab: true
         focus: input.autoFocus
@@ -46,8 +66,9 @@ Item {
             bottomRightRadius: input.splitBorderRadius ? Config.passwordInputBorderRadiusRight * Config.automaticScale(Screen.devicePixelRatio) : Config.passwordInputBorderRadiusLeft * Config.automaticScale(Screen.devicePixelRatio)
         }
         leftPadding: placeholderLabel.x
-        rightPadding: 10
+        rightPadding: input.toggleVisible ? revealButton.width + 14 : 10
         onAccepted: input.accepted()
+        KeyNavigation.tab: input.toggleVisible ? revealButton : null
 
         Rectangle {
             anchors.fill: parent
@@ -111,6 +132,59 @@ Item {
                 horizontalAlignment: Text.AlignLeft
                 verticalAlignment: textField.verticalAlignment
                 font.italic: true
+            }
+        }
+    }
+
+    // Show/hide password (eye); mouse, Tab + Enter/Space.
+    Item {
+        id: revealButton
+        visible: input.toggleVisible
+        anchors.right: parent.right
+        anchors.rightMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        width: height
+        height: parent.height * 0.7
+        activeFocusOnTab: visible
+        enabled: input.enabled
+        Accessible.role: Accessible.Button
+        Accessible.name: input.revealed ? Strings.t("hidePassword") : Strings.t("showPassword")
+        function toggle() {
+            input.revealed = !input.revealed;
+        }
+        Keys.onReturnPressed: toggle()
+        Keys.onEnterPressed: toggle()
+        Keys.onSpacePressed: toggle()
+
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: Config.passwordInputContentColor
+            opacity: revealArea.containsMouse || revealButton.activeFocus ? 0.25 : 0.0
+        }
+        Image {
+            id: eye
+            anchors.centerIn: parent
+            width: Math.max(1, Config.passwordInputIconSize * Config.automaticScale(Screen.devicePixelRatio))
+            height: width
+            sourceSize: Qt.size(width, height)
+            fillMode: Image.PreserveAspectFit
+            source: Config.getIcon(input.revealed ? "eye-off.svg" : "eye.svg")
+            MultiEffect {
+                source: parent
+                anchors.fill: parent
+                colorization: 1
+                colorizationColor: Config.passwordInputContentColor
+            }
+        }
+        MouseArea {
+            id: revealArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                revealButton.toggle();
+                textField.forceActiveFocus();
             }
         }
     }

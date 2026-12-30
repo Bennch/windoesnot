@@ -12,7 +12,7 @@ ColumnLayout {
     signal close
 
     property int customSessionIndex: -1
-    property int currentSessionIndex: (sessionModel && sessionModel.lastIndex >= 0) ? sessionModel.lastIndex : 0
+    property int currentSessionIndex: Config.preferredSessionIndex(sessionModel, (sessionModel && sessionModel.lastIndex >= 0) ? sessionModel.lastIndex : 0)
     property string sessionName: ""
     property string sessionIconPath: ""
 
@@ -144,7 +144,8 @@ ColumnLayout {
         } else if (event.key == Qt.Key_Return || event.key == Qt.Key_Enter || event.key === Qt.Key_Space) {
             selector.close();
         } else if (event.key === Qt.Key_CapsLock) {
-            root.capsLockOn = !root.capsLockOn;
+            if (typeof keyboard === "undefined" || !keyboard || typeof keyboard.capsLock === "undefined")
+                root.capsLockOn = !root.capsLockOn;
         }
     }
 }

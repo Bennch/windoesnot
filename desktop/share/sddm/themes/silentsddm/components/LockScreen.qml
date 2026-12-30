@@ -169,7 +169,8 @@ Item {
 
     Keys.onPressed: function (event) {
         if (event.key === Qt.Key_CapsLock) {
-            root.capsLockOn = !root.capsLockOn;
+            if (typeof keyboard === "undefined" || !keyboard || typeof keyboard.capsLock === "undefined")
+                root.capsLockOn = !root.capsLockOn;
         }
 
         if (event.key === Qt.Key_Escape) {

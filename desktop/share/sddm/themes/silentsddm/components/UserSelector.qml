@@ -96,7 +96,7 @@ Item {
                 active: index === userList.currentIndex
                 opacity: active ? 1.0 : Config.avatarInactiveOpacity
                 enabled: userModel.rowCount() > 1 // No need to open the selector if there's only one user
-                tooltipText: active && selector.listUsers ? (Config.avatarAlwaysActive ? "" : "Close user selection") : (active && !listUsers ? "Select user" : model.name)
+                tooltipText: active && selector.listUsers ? (Config.avatarAlwaysActive ? "" : Strings.t("closeUserSelection")) : (active && !listUsers ? Strings.t("selectUser") : model.name)
                 showTooltip: selector.focus && !listUsers && active
 
                 Behavior on opacity {
@@ -156,7 +156,8 @@ Item {
             selector.focus = true;
             event.accepted = true;
         } else if (event.key === Qt.Key_CapsLock) {
-            root.capsLockOn = !root.capsLockOn;
+            if (typeof keyboard === "undefined" || !keyboard || typeof keyboard.capsLock === "undefined")
+                root.capsLockOn = !root.capsLockOn;
             event.accepted = true;
         } else {
             // Do not steal other keys

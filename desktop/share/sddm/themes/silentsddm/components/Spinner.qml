@@ -79,7 +79,7 @@ Item {
     Text {
         id: spinnerText
         visible: Config.spinnerDisplayText
-        text: Config.spinnerText
+        text: Config.spinnerText === "Logging in" ? Strings.t("loggingIn") : Config.spinnerText
         color: Config.spinnerColor
         font.pixelSize: Config.spinnerFontSize * Config.automaticScale(Screen.devicePixelRatio)
         font.weight: Config.spinnerFontWeight
