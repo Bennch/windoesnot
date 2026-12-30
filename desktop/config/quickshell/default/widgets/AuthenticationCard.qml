@@ -20,6 +20,11 @@ Rectangle {
     signal dismissTask()
     readonly property bool dark: !settingsMenu || settingsMenu.darkMode
     readonly property string language: settingsMenu ? settingsMenu.uiLanguage : "de"
+    // Our own actions are worded in the language chosen in Settings (the agent's message follows the sign-in).
+    function actionText(id, message) {
+        const own = Lang.get("auth." + id, card.language)
+        return own === "auth." + id ? message : own
+    }
     readonly property color accent: settingsMenu ? settingsMenu.accentColor : "#fe6f2d"
     readonly property color foreground: dark ? "#eeeeee" : "#222222"
     readonly property color fieldColor: dark ? "#1a1a1a" : "#ffffff"
@@ -72,7 +77,7 @@ Rectangle {
                 : card.flow.actionId === "org.windoesnot.snapshots.delete"
                     ? Lang.get("auth.deletePoint", card.language)
                     : card.flow.actionId === "org.windoesnot.snapshots.schedule"
-                        ? Lang.get("auth.schedulePoints", card.language) : card.flow.message
+                        ? Lang.get("auth.schedulePoints", card.language) : card.actionText(card.flow.actionId, card.flow.message)
             color: card.foreground; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(13)
             textFormat: Text.PlainText
         }

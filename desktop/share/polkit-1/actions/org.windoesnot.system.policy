@@ -388,4 +388,46 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">taskmgr-session-end</annotate>
   </action>
+  <action id="org.windoesnot.system.timezone-set">
+    <description>Change the time zone</description>
+    <description xml:lang="de">Zeitzone ändern</description>
+    <message>Please confirm: Change the time zone</message>
+    <message xml:lang="de">Bitte bestätigen: Zeitzone ändern</message>
+    <icon_name>system-lock-screen</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">timezone-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.ntp-set">
+    <description>Change automatic time</description>
+    <description xml:lang="de">Automatische Uhrzeit ändern</description>
+    <message>Please confirm: Change automatic time</message>
+    <message xml:lang="de">Bitte bestätigen: Automatische Uhrzeit ändern</message>
+    <icon_name>system-lock-screen</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">ntp-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.bootloader-theme-set">
+    <description>Change the boot menu theme</description>
+    <description xml:lang="de">Design des Bootmenüs ändern</description>
+    <message>Please confirm: Change the boot menu theme</message>
+    <message xml:lang="de">Bitte bestätigen: Design des Bootmenüs ändern</message>
+    <icon_name>system-lock-screen</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">bootloader-theme-set</annotate>
+  </action>
 </policyconfig>

@@ -1114,6 +1114,14 @@ def validate(action, payload):
     elif action == 'locale-set':
         if set(payload) != {'locale'} or payload.get('locale') not in LANGUAGE_LOCALES:
             raise ValueError('Unsupported language locale')
+    elif action == 'timezone-set':
+        zone = payload.get('zone')
+        if (set(payload) != {'zone'} or type(zone) is not str or not re.fullmatch(r'[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*', zone)
+                or not Path('/usr/share/zoneinfo', zone).is_file()):
+            raise ValueError('Unknown time zone')
+    elif action == 'ntp-set':
+        if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
+            raise ValueError('Invalid ntp-set payload')
     elif action == 'bootloader-theme-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid bootloader-theme-set payload')
@@ -1495,6 +1503,12 @@ def apply(action, payload):
         return gaming_next_clear()
     if action == 'update-channel-set':
         return update_channel.apply_channel(payload['channel'], CHANNEL_FILE, PACMAN_DROPIN)
+    if action == 'timezone-set':
+        command('/usr/bin/timedatectl', 'set-timezone', payload['zone'])
+        return {'reboot': False}
+    if action == 'ntp-set':
+        command('/usr/bin/timedatectl', 'set-ntp', 'true' if payload['enabled'] else 'false')
+        return {'reboot': False}
     if action == 'locale-set':
         return set_language_locale(payload['locale'])
     if action == 'shell-set':

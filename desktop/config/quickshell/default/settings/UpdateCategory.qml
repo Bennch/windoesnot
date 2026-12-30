@@ -444,6 +444,8 @@ Column {
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
+                // no heading over an empty list
+                visible: !parent.parent.wdn || !parent.parent.wdn.installed || parent.parent.wdn.update || (parent.parent.wdn.changes || []).length > 0
                 text: !parent.parent.wdn ? ""
                     : !parent.parent.wdn.installed ? Lang.get("updates.wdnDevHint", _lang)
                     : parent.parent.wdn.update ? Lang.get("updates.wdnWhatsNew", _lang)

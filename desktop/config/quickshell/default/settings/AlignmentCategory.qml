@@ -496,7 +496,7 @@ Column {
                     Behavior on color { ColorAnimation { duration: 100 } }
                     Text {
                         anchors.centerIn: parent
-                        text: geocodeRunning ? "…" : "Suchen"
+                        text: geocodeRunning ? "…" : (_lang === "de" ? "Suchen" : "Search")
                         font.pixelSize: UiI.UiScale.px(13)
                         color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
                     }

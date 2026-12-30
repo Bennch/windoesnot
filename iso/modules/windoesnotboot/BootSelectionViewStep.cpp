@@ -53,7 +53,7 @@ BootSelectionViewStep::BootSelectionViewStep(QObject* parent) : Calamares::ViewS
             ?result.object().value("candidates").toArray():QJsonArray());
     });
 }
-QString BootSelectionViewStep::prettyName() const { return QLocale().language()==QLocale::German ? QStringLiteral("Startmenü") : QStringLiteral("Boot menu"); }
+QString BootSelectionViewStep::prettyName() const { return QLocale().language()==QLocale::German ? QStringLiteral("Bootmenü") : QStringLiteral("Boot menu"); }
 QString BootSelectionViewStep::prettyStatus() const {
     if(!m_widget) return {};
     const auto reuse=m_widget->reusePlan();

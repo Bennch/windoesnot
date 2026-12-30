@@ -870,6 +870,23 @@ FloatingWindow {
         stdout: StdioCollector { onStreamFinished: settingsMenu.parseAppsIntoModel(this.text, _terminalAppsModel) }
     }
 
+    // The fields show the fonts that are really in use, not this file's built-in defaults.
+    Process {
+        id: currentFontsLoader
+        command: ["bash", "-c", "for key in font-name document-font-name monospace-font-name; do gsettings get org.gnome.desktop.interface $key; done"]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var values = this.text.trim().split("\n").map(line => line.trim().replace(/^'|'$/g, ""))
+                if (values.length !== 3 || values.indexOf("") >= 0) return
+                settingsMenu.isLoadingSettings = true
+                settingsMenu.fontInterface = values[0]
+                settingsMenu.fontDocument = values[1]
+                settingsMenu.fontMonospace = values[2]
+                settingsMenu.isLoadingSettings = false
+            }
+        }
+    }
     Process {
         id: fontsLoader
         command: ["bash", "-c", "fc-list --format='%{family[0]}\\n' | sort -u"]
@@ -960,6 +977,7 @@ FloatingWindow {
             defaultAppsLoader.running = true
             fontsLoader.running = true
             monospaceFontsLoader.running = true
+            currentFontsLoader.running = true
         })
     }
 
@@ -2375,17 +2393,17 @@ FloatingWindow {
 
     // Through pkexec: timedated itself gives the password prompt only 25 seconds. The system's real value is read
     // back, so a cancelled prompt does not leave the setting showing something else.
-    function setSystemTime(process, verb, value, property) {
-        process.command = ["sh", "-c", "pkexec --disable-internal-agent timedatectl \"$1\" \"$2\" >&2; timedatectl show -p \"$3\" --value", "sh", verb, value, property]
+    function setSystemTime(process, action, payload, property) {
+        process.command = ["sh", "-c", "pkexec --disable-internal-agent /usr/lib/windoesnot/system_tools.py \"$1\" \"$2\" >&2; timedatectl show -p \"$3\" --value", "sh", action, JSON.stringify(payload), property]
         process.running = true
     }
 
     function updateTimeZone() {
-        setSystemTime(timezoneProc, "set-timezone", timeZone, "Timezone")
+        setSystemTime(timezoneProc, "timezone-set", {zone: timeZone}, "Timezone")
     }
 
     function updateNtpSettings() {
-        setSystemTime(ntpProc, "set-ntp", ntpEnabled ? "true" : "false", "NTP")
+        setSystemTime(ntpProc, "ntp-set", {enabled: ntpEnabled}, "NTP")
     }
 
     function acceptTimeZone(value) {
@@ -2986,7 +3004,9 @@ FloatingWindow {
 
                         Loader {
                             id: maintenanceLoader
-                            active: (settingsMenu.currentCategory === "maintenance" && settingsMenu.visible) || (item !== null && item.busy)
+                            property bool keep: false
+                            Connections { target: maintenanceLoader.item; ignoreUnknownSignals: true; function onBusyChanged() { maintenanceLoader.keep = maintenanceLoader.item.busy } }
+                            active: (settingsMenu.currentCategory === "maintenance" && settingsMenu.visible) || keep
                             visible: settingsMenu.currentCategory === "maintenance"
                             width: parent.width
                             asynchronous: false
@@ -3008,7 +3028,9 @@ FloatingWindow {
                         // Backup Settings
                         Loader {
                             id: backupsLoader
-                            active: (settingsMenu.currentCategory === "backups" && settingsMenu.visible) || (item !== null && item.busy)
+                            property bool keep: false
+                            Connections { target: backupsLoader.item; ignoreUnknownSignals: true; function onBusyChanged() { backupsLoader.keep = backupsLoader.item.busy } }
+                            active: (settingsMenu.currentCategory === "backups" && settingsMenu.visible) || keep
                             visible: settingsMenu.currentCategory === "backups"
                             width: parent.width
                             asynchronous: false
@@ -3020,12 +3042,15 @@ FloatingWindow {
                         // Monitor Settings
                         Loader {
                             id: monitorsLoader
-                            active: settingsMenu.currentCategory === "monitors" && settingsMenu.visible
+                            // stays loaded while a new layout waits for confirmation, so it can still revert
+                            property bool keep: false
+                            Connections { target: monitorsLoader.item; ignoreUnknownSignals: true; function onConfirmSecondsChanged() { monitorsLoader.keep = monitorsLoader.item.confirmSeconds > 0 } }
+                            active: (settingsMenu.currentCategory === "monitors" && settingsMenu.visible) || keep
                             visible: settingsMenu.currentCategory === "monitors"
                             width: parent.width
                             asynchronous: false
                             Component.onCompleted: if (active) setSource("settings/MonitorsCategory.qml", {"settingsMenu": settingsMenu})
-                            onActiveChanged: if (active) setSource("settings/MonitorsCategory.qml", {"settingsMenu": settingsMenu})
+                            onActiveChanged: if (active && !item) setSource("settings/MonitorsCategory.qml", {"settingsMenu": settingsMenu})
                         }
 
                         // Security overview

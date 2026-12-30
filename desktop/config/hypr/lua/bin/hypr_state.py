@@ -54,7 +54,7 @@ def update(state, payload):
             options['general.col.active_border'] = color(values['active'], 'cc')
             options['general.col.inactive_border'] = color(values['inactive'], 'aa')
         elif group == 'appearance':
-            radius = number(values['radius'], 0, 20)
+            radius = number(values['radius'], 0, 30)
             gaps = number(values['gaps'], 0, 100)
             options.update({'decoration.rounding': radius, 'general.gaps_in': gaps, 'general.gaps_out': {'top': 15, 'right': gaps * 2, 'bottom': gaps * 2, 'left': gaps * 2}})
         elif group == 'glass':
@@ -143,7 +143,7 @@ def update(state, payload):
                 'topbar-config': [round((ew - 853) / 2), 0],
                 'mediaplayer-config': [round((ew - 853) / 2), -10],
                 'startmenu-config': [round((ew - 600) / 2), eh - 700 - 45],
-                'settings-config': [round((ew - 900) / 2), eh - 700 - 45],
+                'settings-config': [round((ew - 900) / 2), eh - min(700, eh - 61) - 45],
                 'calendar-config': [ew - 330, eh - 360 - 45],
                 'audio-config': [ew - 330, eh - 400 - 45],
                 'bluetooth-config': [ew - 330, eh - 450 - 45],

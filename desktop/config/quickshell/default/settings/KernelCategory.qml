@@ -477,7 +477,7 @@ Item {
                 Text {
                     id: schedulerState
                     width: Math.min(220, implicitWidth)
-                    text: page.state.scx.current || page.state.scx.state || page.tr("kernel.none")
+                    text: page.state.scx.current || (page.state.scx.state === "disabled" ? page.tr("kernel.schedulerOff") : page.state.scx.state) || page.tr("kernel.none")
                     color: page.foreground; font.pixelSize: UiI.UiScale.px(13); horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
                 }
             }

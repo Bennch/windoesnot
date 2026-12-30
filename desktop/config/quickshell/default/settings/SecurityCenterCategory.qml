@@ -40,7 +40,7 @@ Column {
     function hasTarget(id) { return pages[id] !== undefined || tools[id] !== undefined }
     function openItem(id) {
         if (pages[id]) { settingsMenu.currentCategory = pages[id]; return }
-        if (tools[id]) { openApp.command = tools[id]; openApp.running = true }
+        if (tools[id]) { openApp.command = tools[id]; openApp.running = true; settingsMenu.visible = false }
     }
     function refresh() { if (busy) return; busy = true; failedToLoad = false; probe.running = true }
     Component.onCompleted: if (autoLoad) refresh()

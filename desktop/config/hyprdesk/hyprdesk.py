@@ -4599,6 +4599,8 @@ class CurtainWindow:
 
 class HyprDeskApp(Gtk.Application):
     def __init__(self):
+        # Window class of its dialogs, matching com.benni.hyprdesk.desktop (the taskbar icon).
+        GLib.set_prgname("com.benni.hyprdesk")
         super().__init__(application_id="com.benni.hyprdesk")
         self.global_state = load_state()
         self.windows = []

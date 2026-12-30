@@ -144,6 +144,7 @@ Column {
         TextField {
             width: 220; height: 36; maximumLength: 40; selectByMouse: true
             placeholderText: Lang.get("looks.namePlaceholder", root.lang)
+            placeholderTextColor: settingsMenu.darkMode ? "#8a8a8a" : "#6a6a6a"
             text: root.newName
             onTextEdited: root.newName = text
             onAccepted: root.saveCurrent()

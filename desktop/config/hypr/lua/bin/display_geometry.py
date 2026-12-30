@@ -22,7 +22,7 @@ def window_rules(monitor, settings):
     align_left = settings.get('taskbarAlignment') == 'left'
     sizes = {
         'startmenu-config': (605 if settings.get('startMenuSidebarPosition') == 'hidden' else 820, 720, 'bottom'),
-        'settings-config': (900, 700, 'bottom'),
+        'settings-config': (900, min(700, max(1, height - 61)), 'bottom'),
         'calendar-config': (320, 360, 'right'),
         'audio-config': (320, 400, 'right'),
         'bluetooth-config': (320, 450, 'right'),

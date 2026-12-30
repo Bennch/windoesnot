@@ -28,6 +28,8 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 - Printing: a queue moved to another device is never sent back to the old one. Backups: incomplete backup points are marked as such when restoring.
 - Installer: every bootloader choice now shows a picture of its boot menu.
 - Files: the window no longer hangs on the first start after boot (“application not responding”).
+- Fixed: corner radius above 20, the font fields, the empty-trash dialog icon, password prompts in the chosen language, the time zone field after cancelling, the Settings window on small screens.
+- Monitors: new display settings must be confirmed, otherwise the old ones return after 15 seconds. Network: without a cable it says so.
 
 ## 0.2.1-1 (2026-12-26)
 

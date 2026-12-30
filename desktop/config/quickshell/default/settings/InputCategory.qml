@@ -256,7 +256,8 @@ Column {
 
                 textRole: "text"
 
-                onModelChanged: {
+                // also after a cancelled password prompt: back to the zone that is really set
+                function selectCurrent() {
                     if (model && model.count > 0 && settingsMenu) {
                         for (var i = 0; i < model.count; i++) {
                             if (model.get(i).value === settingsMenu.timeZone) {
@@ -265,6 +266,11 @@ Column {
                             }
                         }
                     }
+                }
+                onModelChanged: selectCurrent()
+                Connections {
+                    target: settingsMenu
+                    function onTimeZoneChanged() { timezoneComboBox.selectCurrent() }
                 }
 
                 onActivated: {

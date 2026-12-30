@@ -21,6 +21,9 @@ Column {
     property bool isApplying: false
     property bool hasChanges: false
     property var monitorWallpapers: ({})
+    // After Apply the old layout comes back unless the new one is confirmed (a wrong mode can leave no picture).
+    property var previousLayout: null
+    property int confirmSeconds: 0
 
     // Working copies (edited values before Apply)
     property var editedMonitors: []
@@ -1209,6 +1212,32 @@ Column {
     }
 
     RowLayout {
+        visible: monitorsCategory.confirmSeconds > 0
+        width: parent.width - 32
+        x: 16
+        height: 56
+        spacing: 12
+
+        Text {
+            text: Lang.get("monitors.keepQuestion", monitorsCategory.uiLanguage)
+            color: monitorsCategory.darkMode ? "#ffffff" : "#1a1a1a"; font.pixelSize: UiI.UiScale.px(13); font.bold: true
+        }
+        Rectangle {
+            Layout.preferredWidth: 110; height: 34; radius: 6; color: monitorsCategory.accentColor
+            Text { anchors.centerIn: parent; text: Lang.get("monitors.keep", monitorsCategory.uiLanguage); color: "white"; font.pixelSize: UiI.UiScale.px(13); font.bold: true }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: monitorsCategory.keepLayout() }
+        }
+        Rectangle {
+            Layout.preferredWidth: 150; height: 34; radius: 6
+            color: monitorsCategory.darkMode ? "#2a2a2a" : "#e8e8e8"
+            border.color: monitorsCategory.darkMode ? "#444444" : "#cccccc"
+            Text { anchors.centerIn: parent; text: Lang.get("monitors.revert", monitorsCategory.uiLanguage) + " (" + monitorsCategory.confirmSeconds + ")"; color: monitorsCategory.darkMode ? "#cccccc" : "#444444"; font.pixelSize: UiI.UiScale.px(13) }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: monitorsCategory.revertLayout() }
+        }
+        Item { Layout.fillWidth: true }
+    }
+
+    RowLayout {
         width: parent.width - 32
         x: 16
         height: 64
@@ -1277,7 +1306,37 @@ Column {
         onExited: function(code) {
             monitorsCategory.isApplying = false
             monitorsCategory.hasChanges = (code !== 0)
-            if (code === 0) monitorsCategory.loadMonitors()
+            if (code === 0) {
+                monitorsCategory.loadMonitors()
+                if (monitorsCategory.previousLayout) monitorsCategory.confirmSeconds = 15
+            }
+        }
+    }
+
+    Timer {
+        interval: 1000; repeat: true
+        running: monitorsCategory.confirmSeconds > 0
+        onTriggered: {
+            monitorsCategory.confirmSeconds -= 1
+            if (monitorsCategory.confirmSeconds === 0) monitorsCategory.revertLayout()
+        }
+    }
+
+    function keepLayout() { previousLayout = null; confirmSeconds = 0 }
+
+    function revertLayout() {
+        const old = previousLayout
+        previousLayout = null; confirmSeconds = 0
+        if (old) sendLayout(old.primary, old.monitors)
+    }
+
+    function sendLayout(primary, list) {
+        isApplying = true
+        applyProc.command = ["windoesnot-settings", JSON.stringify({monitors: {primary: primary, monitors: list}})]
+        applyProc.running = true
+        if (settingsMenu) {
+            settingsMenu.primaryMonitor = primary
+            settingsMenu.saveSettings()
         }
     }
 
@@ -1291,13 +1350,10 @@ Column {
         }
         var primary = settingsMenu ? settingsMenu.primaryMonitor : enabled[0].name
         if (!enabled.some(function(m) { return m.name === primary })) primary = enabled[0].name
-        applyProc.command = ["windoesnot-settings", JSON.stringify({monitors: {
-            primary: primary, monitors: editedMonitors
-        }})]
-        applyProc.running = true
-        if (settingsMenu) {
-            settingsMenu.primaryMonitor = primary
-            settingsMenu.saveSettings()
-        }
+        // the running layout (not the edited one) is what a revert restores; a second Apply keeps the first
+        if (!previousLayout) previousLayout = {primary: settingsMenu ? settingsMenu.primaryMonitor : enabled[0].name,
+                                               monitors: JSON.parse(JSON.stringify(monitors))}
+        confirmSeconds = 0
+        sendLayout(primary, editedMonitors)
     }
 }

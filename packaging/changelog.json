@@ -24,7 +24,9 @@
         "Does und Wetter: Überschrift und Büroklammer sind im hellen Modus sichtbar, Texte wechseln sofort die Sprache, und die Wettersymbole stehen ohne graue Kästen.",
         "Drucken: Ein auf ein anderes Gerät umgestellter Drucker wird nie auf das alte zurückgesetzt. Sicherungen: Unvollständige Stände sind beim Wiederherstellen als solche gekennzeichnet.",
         "Installer: Neben jedem Bootloader zeigt ein Bild, wie sein Startmenü aussieht.",
-        "Dateien: Das Fenster hängt beim ersten Öffnen nach dem Start nicht mehr („Anwendung reagiert nicht“)."
+        "Dateien: Das Fenster hängt beim ersten Öffnen nach dem Start nicht mehr („Anwendung reagiert nicht“).",
+        "Behoben: Eckenradius über 20, Anzeige der Schriftarten, Symbol des Papierkorb-Dialogs, Passwort-Dialoge in der gewählten Sprache, Zeitzonenfeld nach Abbruch, Einstellungsfenster auf kleinen Bildschirmen.",
+        "Monitore: neue Anzeigeeinstellungen müssen bestätigt werden, sonst kehrt nach 15 Sekunden die alte zurück. Netzwerk: ohne Kabel steht dort „Kein Kabel verbunden“."
       ],
       "en": [
         "The lock button in the start menu locks instead of signing out. Super+L works again on installed systems.",
@@ -45,7 +47,9 @@
         "Does and weather: the heading and paperclip are visible in light mode, texts follow the language at once and the weather icons no longer sit in grey boxes.",
         "Printing: a queue moved to another device is never sent back to the old one. Backups: incomplete backup points are marked as such when restoring.",
         "Installer: every bootloader choice now shows a picture of its boot menu.",
-        "Files: the window no longer hangs on the first start after boot (“application not responding”)."
+        "Files: the window no longer hangs on the first start after boot (“application not responding”).",
+        "Fixed: corner radius above 20, the font fields, the empty-trash dialog icon, password prompts in the chosen language, the time zone field after cancelling, the Settings window on small screens.",
+        "Monitors: new display settings must be confirmed, otherwise the old ones return after 15 seconds. Network: without a cable it says so."
       ]
     },
     {

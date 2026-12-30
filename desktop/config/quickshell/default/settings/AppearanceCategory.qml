@@ -2171,6 +2171,8 @@ Column {
                     model: settingsMenu ? settingsMenu.fontsModel : null
                     textRole: "name"
 
+                    // A family that is not in the list (a generic alias) is named as saved, not as the first entry.
+                    displayText: targetFamily
                     property string targetFamily: {
                         var val = settingsMenu ? settingsMenu.fontInterface : ""
                         var m = val.match(/^(.*)\s+\d+$/)
@@ -2263,6 +2265,8 @@ Column {
                     model: settingsMenu ? settingsMenu.fontsModel : null
                     textRole: "name"
 
+                    // A family that is not in the list (a generic alias) is named as saved, not as the first entry.
+                    displayText: targetFamily
                     property string targetFamily: {
                         var val = settingsMenu ? settingsMenu.fontDocument : ""
                         var m = val.match(/^(.*)\s+\d+$/)
@@ -2355,6 +2359,8 @@ Column {
                     model: settingsMenu ? settingsMenu.monospaceFontsModel : null
                     textRole: "name"
 
+                    // A family that is not in the list (a generic alias) is named as saved, not as the first entry.
+                    displayText: targetFamily
                     property string targetFamily: {
                         var val = settingsMenu ? settingsMenu.fontMonospace : ""
                         var m = val.match(/^(.*)\s+\d+$/)
