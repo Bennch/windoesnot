@@ -119,7 +119,7 @@ Column {
         var parts = String(code).split(":")
         return tr("sb.blocked." + parts[0]).replace("%1", parts.length > 1 ? parts[1] : "")
     }
-    function sbCanRun(id) { var step = sbStep(id); return !sbBusy && step.blocked === "" && (id === "verify" ? step.blocked === "" && sb.status.keys_present : id === sbPlan.next) }
+    function sbCanRun(id) { var step = sbStep(id); return !sbBusy && step.blocked === "" && (id === "verify" ? step.blocked === "" && !!(sb.status && sb.status.keys_present) : id === sbPlan.next) }
     function runSecureBoot(command) {
         if (sbBusy) return
         sbBusy = true
