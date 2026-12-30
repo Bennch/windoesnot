@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Emergency terminal of the recovery screen (live recovery session only): a plain launch, nothing else.
+grep -qw 'windoesnot.recovery=1' /proc/cmdline 2>/dev/null || exit 1
+[ -e /etc/windoesnot-image-build ] || exit 1
+terminal=ghostty; command -v "$terminal" >/dev/null 2>&1 || terminal=foot
+exec "$terminal"
