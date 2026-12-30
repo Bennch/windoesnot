@@ -49,6 +49,14 @@ Only needed if you build the ISO yourself; testing the released ISO needs none o
   It must match the sha256 in `iso/boot-language/sources.json`.
 - An x86_64 ISO cannot be built or tested at useful speed on Apple Silicon.
 
+## Package inventory and source offer
+
+The package inventory (`PACKAGES-<release>.txt`) and the written source offer (`SOURCE-OFFER.md`) are generated at
+release time, not edited by hand: `tools/make-package-inventory.py` reads the package list of the built profile
+(`--profile build/<id>/profile` or `--package-list <file>`, optionally `--pacman-qi <file>` with `pacman -Qi` output
+for versions and licenses) and renders the offer from `docs/SOURCE-OFFER.template.md`. Change the template, not the
+output. A lawyer should review the offer wording before a release relies on it.
+
 ## Deutsch
 
 WinDoesNot ist eine frühe öffentliche Vorschau. Ein kurzer Test auf deinem Rechner
