@@ -23,12 +23,29 @@ ShellRoot {
     function tr(de, en) { return lang === "de" ? de : en }
 
     // ---- state
-    property string page: "main"          // main | more | busy | done
+    property string page: "main"          // main | more | points | busy | done | rescue | systems | users | folders | dests | report | password
+    readonly property bool listPage: page !== "busy" && page !== "done" && page !== "password"
     property int current: 0               // keyboard selection
     property int countdown: 20            // seconds until the recommended action starts by itself (0 = stopped)
     property bool counting: true
     property string busyText: ""
     property string resultText: ""
+    // rescue: which action is running, on which installed system / user, and what the helper reported
+    property string rescueAction: ""      // diagnose | repair | password | files
+    property string rescueStep: ""
+    property string rescueStdin: ""
+    property string rescueSystem: ""
+    property string rescueUser: ""
+    property string rescueToken: ""
+    property string returnPage: "main"
+    property string password: ""
+    property bool terminalOpen: false
+    property var systems: []
+    property var rescueUsers: []
+    property var folderSel: ({})
+    property var destinations: []
+    property var diagChecks: []
+    property bool canRepair: false
     readonly property string recommendedId: info.recommended || ""
     readonly property bool hasRecommended: recommendedId !== ""
     readonly property var recommendedPoint: {
@@ -96,6 +113,7 @@ ShellRoot {
         if (can.safe_mode !== false) rows.push({ id: "safe", icon: "shield", title: tr("Abgesicherter Modus", "Safe mode"), sub: tr("Startet ohne Programme, die sich selbst starten", "Starts without programs that open by themselves") })
         if (can.check_disk !== false) rows.push({ id: "disk", icon: "disk", title: tr("Datenträger prüfen", "Check the disk"), sub: tr("Sucht Fehler, ohne etwas zu verändern", "Looks for errors without changing anything") })
         if (can.report !== false) rows.push({ id: "report", icon: "report", title: tr("Problem melden", "Report a problem"), sub: tr("Erstellt einen Bericht ohne persönliche Daten", "Creates a report without personal data") })
+        if (can.rescue !== false) rows.push({ id: "rescue", icon: "shield", chevron: true, title: tr("Rettungswerkzeuge", "Rescue tools"), sub: tr("Startdiagnose, Start reparieren, Passwort zurücksetzen, Dateien retten, Terminal", "Boot diagnosis, repair boot, reset password, rescue files, terminal") })
         rows.push({ id: "back", icon: "back", title: tr("Zurück", "Back"), sub: "" })
         return rows
     }
@@ -107,7 +125,67 @@ ShellRoot {
         rows.push({ id: "backmore", icon: "back", title: tr("Zurück", "Back"), sub: "" })
         return rows
     }
-    readonly property var rows: page === "points" ? pointRows : page === "more" ? moreRows : mainRows
+    function backRow(to) { return { id: "goto:" + to, icon: "back", title: tr("Zurück", "Back"), sub: "" } }
+    readonly property var rescueRows: [
+        { id: "r:diagnose", icon: "report", chevron: true, title: tr("Startdiagnose", "Boot diagnosis"), sub: tr("Prüft Kernel, Bootloader, Firmware-Eintrag und fstab, ohne etwas zu ändern", "Checks kernel, bootloader, firmware entry and fstab without changing anything") },
+        { id: "r:repair", icon: "tools", chevron: true, title: tr("Start reparieren", "Repair boot"), sub: tr("Installiert den Bootloader neu und legt den UEFI-Eintrag an (nur UEFI)", "Reinstalls the bootloader and creates the UEFI entry (UEFI only)") },
+        { id: "r:password", icon: "shield", chevron: true, title: tr("Passwort zurücksetzen", "Reset password"), sub: tr("Neues Passwort für einen Benutzer des installierten Systems", "New password for a user of the installed system") },
+        { id: "r:files", icon: "disk", chevron: true, title: tr("Dateien retten", "Rescue files"), sub: tr("Ordner schreibgeschützt auf einen USB-Stick oder eine Platte kopieren", "Copy folders read-only to a USB stick or disk") },
+        { id: "r:terminal", icon: "tools", title: tr("Notfall-Terminal", "Emergency terminal"), sub: tr("Öffnet ein Terminal im Rettungssystem", "Opens a terminal in the rescue system") },
+        backRow("more")
+    ]
+    readonly property var systemRows: {
+        var rows = []
+        for (var i = 0; i < systems.length; i++)
+            rows.push({ id: "sys:" + systems[i].id, icon: "disk", title: systems[i].name, sub: systems[i].device + " · " + systems[i].fstype })
+        rows.push(backRow("rescue"))
+        return rows
+    }
+    readonly property var userRows: {
+        var rows = []
+        for (var i = 0; i < rescueUsers.length; i++)
+            rows.push({ id: "usr:" + rescueUsers[i].name, icon: "shield", chevron: true, title: rescueUsers[i].name, sub: "" })
+        rows.push(backRow("rescue"))
+        return rows
+    }
+    readonly property var folderRows: {
+        var rows = [], f = []
+        for (var i = 0; i < rescueUsers.length; i++) if (rescueUsers[i].name === rescueUser) f = rescueUsers[i].folders || []
+        var any = false
+        for (var j = 0; j < f.length; j++) {
+            var on = folderSel[f[j]] === true
+            any = any || on
+            rows.push({ id: "fol:" + f[j], icon: on ? "shield" : "disk", title: (on ? "✔ " : "") + f[j], sub: on ? tr("Wird kopiert", "Will be copied") : tr("Zum Auswählen drücken", "Press to select") })
+        }
+        if (any) rows.push({ id: "fol-next", icon: "chevron", chevron: true, recommended: true, title: tr("Weiter: Ziel wählen", "Next: choose the destination"), sub: "" })
+        rows.push(backRow("rescue"))
+        return rows
+    }
+    readonly property var destRows: {
+        var rows = []
+        for (var i = 0; i < destinations.length; i++)
+            rows.push({ id: "dst:" + destinations[i].path, icon: "disk", title: destinations[i].path, sub: tr("Frei: ", "Free: ") + Math.round(destinations[i].free / 1048576) + " MB" })
+        if (destinations.length === 0) rows.push({ id: "goto:rescue", icon: "report", title: tr("Kein Datenträger gefunden", "No disk found"), sub: tr("Stecke einen USB-Stick an und versuche es noch einmal", "Plug in a USB stick and try again") })
+        rows.push(backRow("rescue"))
+        return rows
+    }
+    readonly property var reportRows: {
+        var rows = []
+        for (var i = 0; i < diagChecks.length; i++) {
+            var c = diagChecks[i]
+            rows.push({ id: "none", icon: c.status === "ok" ? "shield" : c.status === "warn" ? "report" : "tools",
+                        title: (c.status === "ok" ? "✔ " : c.status === "warn" ? "! " : "✘ ") + c.text, sub: "" })
+        }
+        if (rescueAction === "repair" && canRepair)
+            rows.push({ id: "do-repair", icon: "tools", recommended: true, title: tr("Bootloader jetzt reparieren", "Repair the bootloader now"), sub: tr("Installiert den Bootloader neu und legt den UEFI-Eintrag an", "Reinstalls the bootloader and creates the UEFI entry") })
+        else if (rescueAction === "repair")
+            rows.push({ id: "none", icon: "report", title: tr("Reparatur nicht möglich", "Repair is not possible"), sub: tr("Nur UEFI-Systeme mit erkannter Installation werden repariert", "Only recognised UEFI installations can be repaired") })
+        rows.push(backRow("rescue"))
+        return rows
+    }
+    readonly property var rows: page === "points" ? pointRows : page === "more" ? moreRows : page === "rescue" ? rescueRows
+        : page === "systems" ? systemRows : page === "users" ? userRows : page === "folders" ? folderRows
+        : page === "dests" ? destRows : page === "report" ? reportRows : mainRows
 
     // ---- helper calls
     Process {
@@ -133,7 +211,7 @@ ShellRoot {
         }
     }
     Timer { id: rebootTimer; interval: 2500; onTriggered: runHelper(["reboot"], false) }
-    Timer { id: doneTimer; interval: 4000; onTriggered: { root.page = "main"; root.current = 0 } }
+    Timer { id: doneTimer; interval: 4000; onTriggered: { root.page = root.returnPage; root.current = 0; root.returnPage = "main" } }
 
     function runHelper(args, showBusy) {
         if (demo) { if (showBusy) { busyText = tr("Demo: nichts wird verändert", "Demo: nothing is changed"); demoTimer.start() } return }
@@ -142,8 +220,101 @@ ShellRoot {
     }
     Timer { id: demoTimer; interval: 1500; onTriggered: { busyText = ""; page = "main" } }
 
+    // ---- rescue: one JSON line per call, the password only on stdin
+    Process {
+        id: rescueProc
+        stdinEnabled: true
+        stdout: StdioCollector { id: rescueOut }
+        onRunningChanged: { if (running && root.rescueStdin !== "") { write(root.rescueStdin + "\n"); root.rescueStdin = "" } }
+        onExited: root.rescueFinished()
+    }
+    Process {
+        id: terminalProc
+        command: ["windoesnot-recovery-terminal"]
+        onExited: root.terminalOpen = false
+    }
+    function callRescue(step, args, stdin, text) {
+        stopCountdown()
+        page = "busy"; busyText = text
+        if (demo) { demoTimer.start(); return }
+        rescueStep = step; rescueStdin = stdin || ""
+        rescueProc.command = ["sudo", "-n", "windoesnot-recovery-env"].concat(args)
+        rescueProc.running = true
+    }
+    function rescueFail(err) {
+        password = ""
+        busyText = ""; page = "done"; returnPage = "rescue"
+        resultText = tr("Das hat nicht geklappt", "That did not work") + (err ? " (" + err + ")" : "")
+        doneTimer.start()
+    }
+    function rescueNotice(text) { busyText = ""; page = "done"; returnPage = "rescue"; resultText = text; doneTimer.start() }
+    function rescueFinished() {
+        var d = null
+        try { d = JSON.parse(rescueOut.text) } catch (e) {}
+        if (!d || d.ok !== true) { rescueFail(d && d.error ? d.error : ""); return }
+        busyText = ""
+        if (rescueStep === "systems") {
+            systems = d.systems || []
+            if (systems.length === 0) { rescueNotice(tr("Kein installiertes Linux gefunden", "No installed Linux system found")); return }
+            if (systems.length === 1) { chooseSystem(systems[0].id); return }
+            page = "systems"; current = 0
+        } else if (rescueStep === "diagnose") {
+            diagChecks = d.checks || []; rescueToken = d.token || ""; canRepair = d.can_repair === true
+            page = "report"; current = 0
+        } else if (rescueStep === "list") {
+            rescueUsers = d.users || []
+            if (rescueUsers.length === 0) { rescueNotice(tr("Keine Benutzer auf diesem System", "No users on this system")); return }
+            page = "users"; current = 0
+        } else if (rescueStep === "destinations") {
+            destinations = d.destinations || []
+            page = "dests"; current = 0
+        } else if (rescueStep === "repair") {
+            rescueNotice(tr("Der Start wurde repariert. Starte den Rechner jetzt neu.", "Boot repaired. Restart the computer now."))
+        } else if (rescueStep === "password") {
+            rescueNotice(tr("Das Passwort wurde geändert.", "The password was changed."))
+        } else if (rescueStep === "files") {
+            rescueNotice(tr("Fertig: ", "Done: ") + d.copied + tr(" Dateien kopiert in ", " files copied to ") + d.folder)
+        }
+    }
+    function chooseSystem(id) {
+        rescueSystem = id
+        if (rescueAction === "diagnose") callRescue("diagnose", ["diagnose", id], "", tr("System wird geprüft …", "Checking the system …"))
+        else if (rescueAction === "repair") callRescue("diagnose", ["diagnose", id], "", tr("System wird geprüft …", "Checking the system …"))
+        else callRescue("list", ["rescue-list", id], "", tr("Benutzer werden gelesen …", "Reading users …"))
+    }
+    function startRescue(action) {
+        rescueAction = action; folderSel = ({}); password = ""; rescueUser = ""
+        callRescue("systems", ["rescue-systems"], "", tr("Installierte Systeme werden gesucht …", "Looking for installed systems …"))
+    }
+
     function activate(row) {
         stopCountdown()
+        if (row.id === "rescue") { page = "rescue"; current = 0; return }
+        if (row.id.indexOf("goto:") === 0) { page = row.id.substring(5); current = 0; return }
+        if (row.id === "none") return
+        if (row.id === "do-repair") { callRescue("repair", ["repair-boot", rescueSystem, rescueToken], "", tr("Der Start wird repariert …", "Repairing the boot …")); return }
+        if (row.id === "r:diagnose") { startRescue("diagnose"); return }
+        if (row.id === "r:repair") { startRescue("repair"); return }
+        if (row.id === "r:password") { startRescue("password"); return }
+        if (row.id === "r:files") { startRescue("files"); return }
+        if (row.id === "r:terminal") { if (!demo) { terminalOpen = true; terminalProc.running = true } return }
+        if (row.id.indexOf("sys:") === 0) { chooseSystem(row.id.substring(4)); return }
+        if (row.id.indexOf("usr:") === 0) {
+            rescueUser = row.id.substring(4)
+            if (rescueAction === "password") { password = ""; page = "password" }
+            else { folderSel = ({}); page = "folders"; current = 0 }
+            return
+        }
+        if (row.id.indexOf("fol:") === 0) {
+            var name = row.id.substring(4), sel = Object.assign({}, folderSel)
+            if (sel[name]) delete sel[name]; else sel[name] = true
+            folderSel = sel; return
+        }
+        if (row.id === "fol-next") { callRescue("destinations", ["rescue-destinations"], "", tr("Datenträger werden gesucht …", "Looking for disks …")); return }
+        if (row.id.indexOf("dst:") === 0) {
+            callRescue("files", ["rescue-files", rescueSystem, rescueUser, row.id.substring(4)].concat(Object.keys(folderSel)), "", tr("Dateien werden kopiert …", "Copying files …"))
+            return
+        }
         if (row.id === "goback") { page = "busy"; busyText = tr("Frühere Version wird wiederhergestellt …", "Restoring the earlier version …"); runHelper(["go-back", recommendedId], true) }
         else if (row.id === "again") { page = "busy"; busyText = tr("Wird gestartet …", "Starting …"); runHelper(["try-again"], true) }
         else if (row.id === "more") { page = "more"; current = 0 }
@@ -173,7 +344,7 @@ ShellRoot {
     // ---- windows: full screen layer-shell window in the recovery system; WINDOESNOT_RECOVERY_WINDOW=floating for tests
     readonly property bool floating: Quickshell.env("WINDOESNOT_RECOVERY_WINDOW") === "floating"
     PanelWindow {
-        visible: !root.floating
+        visible: !root.floating && !root.terminalOpen
         anchors { top: true; bottom: true; left: true; right: true }
         color: "#000000"
         WlrLayershell.layer: WlrLayer.Overlay
@@ -182,7 +353,7 @@ ShellRoot {
         Scene { r: root }
     }
     FloatingWindow {
-        visible: root.floating
+        visible: root.floating && !root.terminalOpen
         title: "windoesnot-recovery-test"
         implicitWidth: 1440; implicitHeight: 900
         color: "#000000"
@@ -200,11 +371,14 @@ ShellRoot {
         Keys.onPressed: function(event) {
             r.stopCountdown()
             if (r.page === "busy") { event.accepted = true; return }
+            if (r.page === "password" && event.key !== Qt.Key_Escape) return
             if (event.key === Qt.Key_Down) { r.current = Math.min(r.rows.length - 1, r.current + 1); event.accepted = true }
             else if (event.key === Qt.Key_Up) { r.current = Math.max(0, r.current - 1); event.accepted = true }
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) { r.activate(r.rows[r.current]); event.accepted = true }
             else if (event.key === Qt.Key_Escape && r.page === "points") { r.page = "more"; r.current = 0; event.accepted = true }
             else if (event.key === Qt.Key_Escape && r.page === "more") { r.page = "main"; r.current = 0; event.accepted = true }
+            else if (event.key === Qt.Key_Escape && r.page === "rescue") { r.page = "more"; r.current = 0; event.accepted = true }
+            else if (event.key === Qt.Key_Escape && (r.page === "systems" || r.page === "users" || r.page === "folders" || r.page === "dests" || r.page === "report" || r.page === "password")) { r.password = ""; r.page = "rescue"; r.current = 0; event.accepted = true }
         }
         MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton; onPositionChanged: r.stopCountdown() }
 
@@ -227,7 +401,14 @@ ShellRoot {
                 Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 30
                 horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true; wrapMode: Text.WordWrap
                 color: "#ffffff"; font.family: r.family; font.pixelSize: 30; font.weight: Font.DemiBold
-                text: r.page === "points" ? r.tr("Wiederherstellungspunkt wählen", "Choose a restore point")
+                text: r.page === "rescue" ? r.tr("Rettungswerkzeuge", "Rescue tools")
+                    : r.page === "systems" ? r.tr("Welches System?", "Which system?")
+                    : r.page === "users" ? r.tr("Welcher Benutzer?", "Which user?")
+                    : r.page === "folders" ? r.tr("Welche Ordner retten?", "Which folders to rescue?")
+                    : r.page === "dests" ? r.tr("Wohin kopieren?", "Where to copy?")
+                    : r.page === "report" ? r.tr("Ergebnis der Prüfung", "Result of the check")
+                    : r.page === "password" ? r.tr("Neues Passwort für ", "New password for ") + r.rescueUser
+                    : r.page === "points" ? r.tr("Wiederherstellungspunkt wählen", "Choose a restore point")
                     : r.page === "more" ? r.tr("Weitere Optionen", "More options")
                     : r.page === "busy" ? r.busyText
                     : r.page === "done" ? r.resultText
@@ -236,7 +417,7 @@ ShellRoot {
             Text {
                 Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 14; Layout.fillWidth: true; Layout.maximumWidth: 480
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-                visible: r.page === "main" || r.page === "more" || r.page === "points"
+                visible: r.listPage && r.page !== "rescue" && r.page !== "systems" && r.page !== "users" && r.page !== "folders" && r.page !== "dests" && r.page !== "report"
                 color: "#a4a4ad"; font.family: r.family; font.pixelSize: 16; lineHeight: 1.25
                 text: r.page === "points"
                     ? r.tr("Dein Rechner geht auf den Stand des gewählten Punktes zurück. Deine Dateien im Home-Ordner bleiben unverändert.", "Your computer goes back to the state of the chosen point. The files in your home folder are not changed.")
@@ -257,9 +438,32 @@ ShellRoot {
                 }
             }
 
+            // new password (rescue): typed here, handed to the helper on stdin, never shown or stored
+            Rectangle {
+                Layout.fillWidth: true; Layout.topMargin: 36; Layout.preferredHeight: 56; radius: 14
+                visible: r.page === "password"
+                color: "#0d0d10"; border.width: 2; border.color: r.accent
+                TextInput {
+                    id: pwInput
+                    anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 20; verticalAlignment: TextInput.AlignVCenter
+                    echoMode: TextInput.Password; color: "#ffffff"; font.family: r.family; font.pixelSize: 18
+                    focus: r.page === "password"
+                    onVisibleChanged: if (visible) { text = ""; forceActiveFocus() }
+                    function submit() { if (text.length > 0) { var p = text; text = ""; r.callRescue("password", ["reset-password", r.rescueSystem, r.rescueUser], p, r.tr("Passwort wird gesetzt …", "Setting the password …")) } }
+                    Keys.onReturnPressed: submit()
+                    Keys.onEnterPressed: submit()
+                }
+            }
+            Text {
+                Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 14; Layout.fillWidth: true; Layout.maximumWidth: 480
+                visible: r.page === "password"; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                color: "#a4a4ad"; font.family: r.family; font.pixelSize: 15
+                text: r.tr("Passwort eingeben und Eingabe drücken. Esc bricht ab.", "Type the password and press Enter. Esc cancels.")
+            }
+
             // option rows
             Repeater {
-                model: r.page === "main" || r.page === "more" || r.page === "points" ? r.rows : []
+                model: r.listPage ? r.rows : []
                 delegate: Rectangle {
                     id: rowItem
                     required property var modelData
@@ -304,7 +508,7 @@ ShellRoot {
             // hint line with the countdown
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 30; spacing: 10
-                visible: r.page === "main" || r.page === "more" || r.page === "points"
+                visible: r.listPage
                 KeyboardGlyph { glyphColor: "#8a8a94"; scale: 0.8 }
                 Text {
                     color: "#8a8a94"; font.family: r.family; font.pixelSize: 14
