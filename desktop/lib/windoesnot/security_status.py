@@ -241,14 +241,51 @@ def overall(items):
     return 'unknown'
 
 
-def run_checks(root=ROOT, home=None, cache=None, now=None, user=None, runner=_passwd, fingerprint_detector=None):
+def _resolvectl():
+    result = subprocess.run(['resolvectl', 'status', '--no-pager'], capture_output=True, text=True, timeout=5, check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def parse_dns_status(text):
+    """DNS over TLS mode from `resolvectl status`: 'strict', 'opportunistic', 'off', or None when nothing is known.
+
+    Each link and the global section print a Protocols line: `+DNSOverTLS` (yes), `DNSOverTLS=opportunistic`, `-DNSOverTLS` (no).
+    The strongest mode of any link wins, because the user chose it for the connection that is in use."""
+    modes = set()
+    for line in (text or '').splitlines():
+        if 'DNSOverTLS' not in line:
+            continue
+        if '+DNSOverTLS' in line:
+            modes.add('strict')
+        elif 'DNSOverTLS=opportunistic' in line:
+            modes.add('opportunistic')
+        elif '-DNSOverTLS' in line or 'DNSOverTLS=no' in line:
+            modes.add('off')
+    for mode in ('strict', 'opportunistic', 'off'):
+        if mode in modes:
+            return mode
+    return None
+
+
+def check_dns(runner=_resolvectl):
+    """Informational (state 'info' never changes the overall level): is DNS encrypted?"""
+    try:
+        mode = parse_dns_status(runner())
+    except (OSError, subprocess.SubprocessError):
+        mode = None
+    if mode is None:
+        return item('dns', 'unknown', 'unknown')
+    return item('dns', 'ok' if mode in ('strict', 'opportunistic') else 'info', mode)
+
+
+def run_checks(root=ROOT, home=None, cache=None, now=None, user=None, runner=_passwd, fingerprint_detector=None, dns_runner=_resolvectl):
     home = Path(home) if home else Path.home()
     cache = Path(cache) if cache else Path(os.environ.get('XDG_CACHE_HOME') or home / '.cache')
     now = time.time() if now is None else now
     user = user or getpass.getuser()
     items = [check_firewall(root), check_updates(root, now), check_backups(home, cache, now), check_restore_points(root),
              check_encryption(root), check_secure_boot(root), check_screen_lock(root, home), check_password(user, runner),
-             check_hardening(root)]
+             check_hardening(root), check_dns(dns_runner)]
     fingerprint_item = check_fingerprint(root, fingerprint_detector)
     if fingerprint_item:
         items.append(fingerprint_item)

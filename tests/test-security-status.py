@@ -162,14 +162,28 @@ class SecurityStatus(unittest.TestCase):
         put(self.root, 'etc/sysctl.d/99-windoesnot-hardening.conf', 'kernel.kptr_restrict = 0\n')
         self.assertEqual(sec.check_hardening(self.root), {'id': 'hardening', 'state': 'warn', 'detail': 'custom'})
 
+    def test_dns(self):
+        strict = 'Link 2 (eth0)\n    Protocols: +DefaultRoute -LLMNR -mDNS +DNSOverTLS DNSSEC=no/unsupported\n'
+        opportunistic = 'Link 2 (eth0)\n    Protocols: +DefaultRoute -LLMNR -mDNS DNSOverTLS=opportunistic DNSSEC=no/unsupported\n'
+        off = 'Global\n       Protocols: +LLMNR +mDNS -DNSOverTLS DNSSEC=no/unsupported\nLink 2 (eth0)\n    Protocols: +DefaultRoute -DNSOverTLS\n'
+        self.assertEqual(sec.check_dns(lambda: strict), {'id': 'dns', 'state': 'ok', 'detail': 'strict'})
+        self.assertEqual(sec.check_dns(lambda: opportunistic), {'id': 'dns', 'state': 'ok', 'detail': 'opportunistic'})
+        self.assertEqual(sec.check_dns(lambda: off), {'id': 'dns', 'state': 'info', 'detail': 'off'})
+        self.assertEqual(sec.check_dns(lambda: off + strict)['detail'], 'strict')
+        self.assertEqual(sec.check_dns(lambda: None), {'id': 'dns', 'state': 'unknown', 'detail': 'unknown'})
+        self.assertEqual(sec.check_dns(lambda: 'nothing useful'), {'id': 'dns', 'state': 'unknown', 'detail': 'unknown'})
+        def missing():
+            raise FileNotFoundError('resolvectl')
+        self.assertEqual(sec.check_dns(missing)['state'], 'unknown')
+
     def test_overall_and_run(self):
         self.assertEqual(sec.overall([]), 'unknown')
         self.assertEqual(sec.overall([{'state': 'unknown'}, {'state': 'ok'}]), 'ok')
         self.assertEqual(sec.overall([{'state': 'ok'}, {'state': 'warn'}]), 'warn')
         self.assertEqual(sec.overall([{'state': 'warn'}, {'state': 'bad'}, {'state': 'ok'}]), 'bad')
-        result = sec.run_checks(self.root, self.home, self.home / '.cache', NOW, 'al', lambda u: 'al P x')
+        result = sec.run_checks(self.root, self.home, self.home / '.cache', NOW, 'al', lambda u: 'al P x', dns_runner=lambda: None)
         self.assertEqual([entry['id'] for entry in result['items']],
-                         ['firewall', 'updates', 'backups', 'restore_points', 'encryption', 'secure_boot', 'screen_lock', 'password', 'hardening'])
+                         ['firewall', 'updates', 'backups', 'restore_points', 'encryption', 'secure_boot', 'screen_lock', 'password', 'hardening', 'dns'])
         self.assertEqual(result['level'], 'warn')
         json.dumps(result)
 

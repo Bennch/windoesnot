@@ -36,7 +36,7 @@ Column {
     // Where the setting lives: a Settings page, or a tool of its own. Items without a target show no button.
     readonly property var pages: ({ updates: "updates", backups: "backups", restore_points: "backups", screen_lock: "power", password: "maintenance", fingerprint: "maintenance" })
     readonly property var pageLabels: ({ updates: "updates", backups: "backups", restore_points: "backups", screen_lock: "power", password: "account", fingerprint: "account" })
-    readonly property var tools: ({ firewall: ["windoesnot-open-network", "--page", "firewall"] })
+    readonly property var tools: ({ firewall: ["windoesnot-open-network", "--page", "firewall"], dns: ["windoesnot-open-network", "--page", "dns"] })
     function hasTarget(id) { return pages[id] !== undefined || tools[id] !== undefined }
     function openItem(id) {
         if (pages[id]) { settingsMenu.currentCategory = pages[id]; return }

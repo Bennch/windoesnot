@@ -21,6 +21,8 @@ timeout --kill-after=2 30 systemctl enable windoesnot-boot-health.service 2>/dev
 timeout --kill-after=2 30 systemctl enable "windoesnot-super-tap@$install_user.service"
 # Keep Avahi as the only mDNS responder. Existing drop-ins are preserved.
 bash /usr/share/windoesnot/iso/configure-mdns.sh
+# DNS goes through systemd-resolved on installed systems (encrypted DNS in the Network app). Never stops the installation.
+bash /usr/share/windoesnot/iso/configure-dns.sh || echo 'DNS configuration was not applied' >&2
 # sddm writes /etc/sddm.conf itself on its first run, with a stray, broken
 # [Autologin] Session=hyprland (no matching session, no User=, so autologin
 # never actually triggers) that only causes a spurious "Autologin failed"
