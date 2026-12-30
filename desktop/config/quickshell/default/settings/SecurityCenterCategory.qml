@@ -34,8 +34,8 @@ Column {
         return tr("d." + entry.id + "." + parts[0]).replace("%1", parts.length > 1 ? parts.slice(1).join(":") : "")
     }
     // Where the setting lives: a Settings page, or a tool of its own. Items without a target show no button.
-    readonly property var pages: ({ updates: "updates", backups: "backups", restore_points: "backups", screen_lock: "power", password: "maintenance" })
-    readonly property var pageLabels: ({ updates: "updates", backups: "backups", restore_points: "backups", screen_lock: "power", password: "account" })
+    readonly property var pages: ({ updates: "updates", backups: "backups", restore_points: "backups", screen_lock: "power", password: "maintenance", fingerprint: "maintenance" })
+    readonly property var pageLabels: ({ updates: "updates", backups: "backups", restore_points: "backups", screen_lock: "power", password: "account", fingerprint: "account" })
     readonly property var tools: ({ firewall: ["windoesnot-open-network", "--page", "firewall"] })
     function hasTarget(id) { return pages[id] !== undefined || tools[id] !== undefined }
     function openItem(id) {

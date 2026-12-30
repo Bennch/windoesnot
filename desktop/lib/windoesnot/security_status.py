@@ -198,6 +198,22 @@ def check_password(user, runner=_passwd):
     return item('password', 'unknown', 'unknown')
 
 
+def check_fingerprint(root, detector=None):
+    """Informational. None (no row) when there is no reader. State "info" never changes the overall level."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import fingerprint
+        found = (detector or fingerprint.detect)()
+        pam = fingerprint.pam_state(Path(root) / 'etc/pam.d')
+    except Exception:
+        return None
+    if not found.get('reader'):
+        return None
+    if not found.get('enrolled'):
+        return item('fingerprint', 'info', 'none')
+    return item('fingerprint', 'ok' if pam.get('sudo') else 'info', 'sudo' if pam.get('sudo') else 'enrolled')
+
+
 def overall(items):
     states = [entry['state'] for entry in items]
     for level in ('bad', 'warn', 'ok'):
@@ -206,13 +222,16 @@ def overall(items):
     return 'unknown'
 
 
-def run_checks(root=ROOT, home=None, cache=None, now=None, user=None, runner=_passwd):
+def run_checks(root=ROOT, home=None, cache=None, now=None, user=None, runner=_passwd, fingerprint_detector=None):
     home = Path(home) if home else Path.home()
     cache = Path(cache) if cache else Path(os.environ.get('XDG_CACHE_HOME') or home / '.cache')
     now = time.time() if now is None else now
     user = user or getpass.getuser()
     items = [check_firewall(root), check_updates(root, now), check_backups(home, cache, now), check_restore_points(root),
              check_encryption(root), check_secure_boot(root), check_screen_lock(root, home), check_password(user, runner)]
+    fingerprint_item = check_fingerprint(root, fingerprint_detector)
+    if fingerprint_item:
+        items.append(fingerprint_item)
     return {'level': overall(items), 'items': items}
 
 
