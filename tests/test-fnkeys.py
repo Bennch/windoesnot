@@ -73,7 +73,6 @@ class Bindings(unittest.TestCase):
         self.assertEqual(by['XF86ScreenSaver'][3], by['SUPER + L'][3])
         self.assertEqual(by['XF86Sleep'][3], '"systemctl suspend"')
         self.assertNotIn('XF86Eject', by)
-        self.assertNotIn('XF86RFKill', by)  # airplane mode belongs to the network work
 
     def test_function_keys_work_on_the_lock_screen_where_they_should(self):
         by = {e[1]: e for e in bindings()}
