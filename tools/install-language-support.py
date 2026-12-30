@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = [
     ('desktop/lib/windoesnot/system_tools.py', '/usr/lib/windoesnot/system_tools.py', 0o755),
     ('desktop/lib/windoesnot/update_channel.py', '/usr/lib/windoesnot/update_channel.py', 0o644),
+    ('desktop/lib/windoesnot/hardening.py', '/usr/lib/windoesnot/hardening.py', 0o644),
     ('desktop/share/polkit-1/actions/org.windoesnot.system.policy', '/usr/share/polkit-1/actions/org.windoesnot.system.policy', 0o644),
 ]
 
