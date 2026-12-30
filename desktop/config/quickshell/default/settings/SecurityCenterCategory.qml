@@ -61,7 +61,7 @@ Column {
         hardeningConfirm.open()
     }
     function loadHardening() { runHardening(["python3", "-I", "/usr/lib/windoesnot/system_tools.py", "hardening-status", "{}"]) }
-    function refresh() { if (busy) return; busy = true; failedToLoad = false; probe.running = true; loadHardening() }
+    function refresh() { if (busy) return; busy = true; failedToLoad = false; probe.running = true; loadHardening(); loadSecureBoot() }
     Component.onCompleted: if (autoLoad) refresh()
 
     Process {
@@ -102,6 +102,58 @@ Column {
         confirmText: page.tr("hardening.apply")
         destructive: page.pendingLevel === "maximum"
         onAccepted: { page.hardeningResult = ""; page.runHardening(["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/windoesnot/system_tools.py", "hardening-set", JSON.stringify({level: page.pendingLevel})]) }
+    }
+
+    // Secure Boot (opt in, never automatic): status is read without root; every step is one pkexec call after a confirm dialog.
+    property var sb: ({})
+    property bool sbBusy: false
+    property string sbPending: ""
+    property string sbResult: ""
+    readonly property var sbSteps: ["create-keys", "enroll-keys", "sign-all", "verify"]
+    readonly property var sbPlan: sb.plan ? sb.plan : ({steps: [], blocked: "", next: "", complete: false})
+    function sbStep(id) {
+        for (var i = 0; i < sbPlan.steps.length; i++) if (sbPlan.steps[i].id === id) return sbPlan.steps[i]
+        return ({done: false, blocked: ""})
+    }
+    function sbReason(code) {
+        var parts = String(code).split(":")
+        return tr("sb.blocked." + parts[0]).replace("%1", parts.length > 1 ? parts[1] : "")
+    }
+    function sbCanRun(id) { var step = sbStep(id); return !sbBusy && step.blocked === "" && (id === "verify" ? step.blocked === "" && sb.status.keys_present : id === sbPlan.next) }
+    function runSecureBoot(command) {
+        if (sbBusy) return
+        sbBusy = true
+        sbWorker.command = command
+        sbWorker.running = true
+    }
+    function loadSecureBoot() { runSecureBoot(["python3", "-I", "/usr/lib/windoesnot/system_tools.py", "secureboot-status", "{}"]) }
+    function askSbStep(id) { if (!sbCanRun(id)) return; sbPending = id; sbConfirm.open() }
+    Process {
+        id: sbWorker
+        stdout: StdioCollector { id: sbOut }
+        onExited: function(code) {
+            page.sbBusy = false
+            var data = {}
+            try { data = JSON.parse(sbOut.text) } catch (e) {}
+            if (command.indexOf("secureboot-status") >= 0) {
+                if (code === 0 && data.plan) page.sb = data
+                return
+            }
+            if (code === 0 && !data.error) page.sbResult = page.tr(data.step === "verify" ? (data.ok ? "sb.verifyOk" : "sb.verifyBad") : (data.reboot === true ? "sb.doneRestart" : "sb.done"))
+            else page.sbResult = Lang.get(code === 126 ? "systemTools.cancelled" : "systemTools.failed", page._lang)
+            page.loadSecureBoot()
+        }
+    }
+    Tools.SystemToolsConfirm {
+        id: sbConfirm
+        settingsMenu: page.settingsMenu
+        title: page.tr("sb.confirm." + page.sbPending)
+        description: page.tr("sb.what." + page.sbPending)
+            + (page.sbPending === "enroll-keys" ? "\n\n" + page.tr("sb.restart") : "")
+            + (page.sbPending !== "verify" && page.sb.status && page.sb.status.windows ? "\n\n" + page.tr("sb.bitlocker") : "")
+        confirmText: page.tr("sb.run." + page.sbPending)
+        destructive: page.sbPending === "enroll-keys"
+        onAccepted: { page.sbResult = ""; page.runSecureBoot(["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/windoesnot/system_tools.py", "secureboot-step", JSON.stringify({step: page.sbPending})]) }
     }
 
     component Card: Rectangle {
@@ -207,6 +259,49 @@ Column {
             }
             Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.warnColor; text: page.tr("hardening.warnMaximum") }
             Text { visible: page.hardeningResult !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor; text: page.hardeningResult }
+        }
+    }
+    // Secure Boot card: opt-in wizard, one confirmed step at a time. Nothing runs by itself.
+    Card {
+        visible: page.sb.plan !== undefined
+        Column {
+            x: 14; width: parent.width - 28; spacing: 10; topPadding: 14; bottomPadding: 14
+            Text { text: page.tr("sb.title"); font.pixelSize: UiI.UiScale.px(15); font.bold: true; color: page.textColor }
+            Text { width: parent.width; text: page.tr("sb.intro"); wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(13); font.bold: true; color: page.textColor
+                text: page.sbPlan.blocked !== "" ? page.sbReason(page.sbPlan.blocked) : page.tr(page.sbPlan.complete ? "sb.summary.complete" : "sb.summary.todo")
+            }
+            Text { visible: page.sbPlan.notes && page.sbPlan.notes.indexOf("foreign-keys-reused") >= 0; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor; text: page.tr("sb.foreignKeys") }
+            Repeater {
+                model: page.sbPlan.blocked === "" ? page.sbSteps : []
+                Column {
+                    required property string modelData
+                    width: parent.width; spacing: 4
+                    Row {
+                        spacing: 10
+                        Pill { label: page.tr(page.sbStep(modelData).done ? "sb.stepDone" : "sb.stepTodo"); tint: page.sbStep(modelData).done ? page.okColor : page.mutedColor }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: page.tr("sb.step." + modelData); font.pixelSize: UiI.UiScale.px(13); color: page.textColor }
+                    }
+                    Text {
+                        visible: page.sbStep(modelData).blocked !== ""
+                        width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.warnColor
+                        text: page.sbReason(page.sbStep(modelData).blocked)
+                    }
+                    Tools.SystemToolsButton {
+                        visible: modelData === page.sbPlan.next || modelData === "verify"
+                        settingsMenu: page.settingsMenu
+                        primary: modelData === page.sbPlan.next
+                        enabled: page.sbCanRun(modelData)
+                        text: page.tr("sb.run." + modelData)
+                        onClicked: page.askSbStep(modelData)
+                    }
+                }
+            }
+            Text { visible: page.sbPlan.blocked === "" && page.sbStep("enroll-keys").blocked === "not-setup-mode"; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor; text: page.tr("sb.setupMode") }
+            Text { visible: page.sb.status !== undefined && page.sb.status.windows === true; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.warnColor; text: page.tr("sb.bitlocker") }
+            Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.mutedColor; text: page.tr("sb.undo") }
+            Text { visible: page.sbResult !== ""; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: UiI.UiScale.px(12); color: page.textColor; text: page.sbResult }
         }
     }
 }

@@ -173,6 +173,7 @@ ghostty-terminfo
 cachyos-recovery
 efibootmgr
 kexec-tools
+sbctl
 sushi
 wf-recorder
 restic
