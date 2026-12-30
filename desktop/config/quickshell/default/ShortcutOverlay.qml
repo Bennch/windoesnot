@@ -67,6 +67,7 @@ FloatingWindow {
                 "ALT + Tab": "nextWindow", "ALT + SHIFT + Tab": "previousWindow",
                 "SUPER + mouse:272": "drag", "SUPER + mouse:273": "resize",
                 "SUPER + mouse_down": "nextWorkspace", "SUPER + mouse_up": "previousWorkspace",
+                "SUPER + SHIFT + P": "displayMode", "XF86Display": "displayMode",
                 "XF86AudioRaiseVolume": "volumeUp", "XF86AudioLowerVolume": "volumeDown",
                 "XF86AudioMute": "mute", "XF86AudioMicMute": "micMute",
                 "XF86MonBrightnessUp": "brightnessUp", "XF86MonBrightnessDown": "brightnessDown",

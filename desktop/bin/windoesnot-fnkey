@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""windoesnot-fnkey: laptop function keys with an on-screen display.
+
+  kbd-up | kbd-down | kbd-toggle          keyboard backlight (brightnessctl, device '*::kbd_backlight')
+  touchpad-toggle | touchpad-on | touchpad-off
+"""
+import os
+import sys
+
+for directory in ('/usr/lib/windoesnot', os.path.join(os.path.dirname(os.path.realpath(__file__)), '../lib/windoesnot'),
+                  os.path.expanduser('~/.local/lib/windoesnot')):
+    if os.path.isfile(os.path.join(directory, 'fnkeys.py')):
+        sys.path.insert(0, directory)
+        break
+import fnkeys
+
+
+def main(argv):
+    if len(argv) != 2 or '-' not in argv[1]:
+        print(__doc__, file=sys.stderr)
+        return 2
+    group, _, action = argv[1].partition('-')
+    try:
+        if group == 'kbd':
+            kind, value = fnkeys.keyboard_backlight(action)
+        elif group == 'touchpad':
+            sys.path.append(os.path.expanduser('~/.config/hypr/lua/bin'))
+            from hypr_bridge import lua
+            kind, value = fnkeys.touchpad(action, lua)
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
+    except (fnkeys.FnKeyError, OSError, ImportError) as error:
+        print('windoesnot-fnkey:', error, file=sys.stderr)
+        return 1
+    fnkeys.show_osd(kind, value)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

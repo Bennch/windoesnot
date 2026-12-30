@@ -330,6 +330,13 @@ FloatingWindow {
     property bool touchpadNaturalScroll: false
     property bool touchpadDisableWhileTyping: true
     property bool touchpadTapToClick: true
+    property string touchpadClickMethod: "areas"       // "areas" or "clickfinger"
+    property bool touchpadMiddleEmulation: false
+    property bool touchpadTapAndDrag: true
+    property bool touchpadDragLock: false
+    property real touchpadScrollFactor: 1.0            // 0.1 to 10
+    property bool touchpadSpeedCustom: false           // false: the touchpad follows the global speed above
+    property real touchpadSpeed: 0.0                   // -1.0 to 1.0, only used with touchpadSpeedCustom
 
     // UI Language
     property string uiLanguage: Qt.locale().name.indexOf("de") === 0 ? "de" : "en"
@@ -1199,6 +1206,13 @@ FloatingWindow {
             'else if (key === "touchpadNaturalScroll") settingsMenu.touchpadNaturalScroll = (value === "true"); ' +
             'else if (key === "touchpadDisableWhileTyping") settingsMenu.touchpadDisableWhileTyping = (value === "true"); ' +
             'else if (key === "touchpadTapToClick") settingsMenu.touchpadTapToClick = (value === "true"); ' +
+            'else if (key === "touchpadClickMethod") settingsMenu.touchpadClickMethod = (value === "clickfinger" ? "clickfinger" : "areas"); ' +
+            'else if (key === "touchpadMiddleEmulation") settingsMenu.touchpadMiddleEmulation = (value === "true"); ' +
+            'else if (key === "touchpadTapAndDrag") settingsMenu.touchpadTapAndDrag = (value === "true"); ' +
+            'else if (key === "touchpadDragLock") settingsMenu.touchpadDragLock = (value === "true"); ' +
+            'else if (key === "touchpadScrollFactor") settingsMenu.touchpadScrollFactor = Math.max(0.1, Math.min(10, parseFloat(value) || 1)); ' +
+            'else if (key === "touchpadSpeedCustom") settingsMenu.touchpadSpeedCustom = (value === "true"); ' +
+            'else if (key === "touchpadSpeed") settingsMenu.touchpadSpeed = Math.max(-1, Math.min(1, parseFloat(value) || 0)); ' +
             'else if (key === "uiLanguage") settingsMenu.uiLanguage = value; ' +
             'else if (key === "systemLocale") settingsMenu.systemLocale = value; ' +
             'else if (key === "timeZone") settingsMenu.timeZone = value; ' +
@@ -1391,6 +1405,13 @@ FloatingWindow {
                       "touchpadNaturalScroll=" + (touchpadNaturalScroll ? "true" : "false") + "\\n" +
                       "touchpadDisableWhileTyping=" + (touchpadDisableWhileTyping ? "true" : "false") + "\\n" +
                       "touchpadTapToClick=" + (touchpadTapToClick ? "true" : "false") + "\\n" +
+                      "touchpadClickMethod=" + touchpadClickMethod + "\\n" +
+                      "touchpadMiddleEmulation=" + (touchpadMiddleEmulation ? "true" : "false") + "\\n" +
+                      "touchpadTapAndDrag=" + (touchpadTapAndDrag ? "true" : "false") + "\\n" +
+                      "touchpadDragLock=" + (touchpadDragLock ? "true" : "false") + "\\n" +
+                      "touchpadScrollFactor=" + touchpadScrollFactor + "\\n" +
+                      "touchpadSpeedCustom=" + (touchpadSpeedCustom ? "true" : "false") + "\\n" +
+                      "touchpadSpeed=" + touchpadSpeed + "\\n" +
                       "uiLanguage=" + uiLanguage + "\\n" +
                       "systemLocale=" + systemLocale + "\\n" +
                       "timeZone=" + timeZone + "\\n" +
@@ -2056,6 +2077,55 @@ FloatingWindow {
         }
     }
 
+    onTouchpadClickMethodChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadMiddleEmulationChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadTapAndDragChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadDragLockChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadScrollFactorChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadSpeedCustomChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadSpeedChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
     onShowDockerTrayChanged: {
         if (!isLoadingSettings) {
             saveSettings()
@@ -2330,7 +2400,13 @@ FloatingWindow {
             numlock_by_default: numlockByDefault,
             natural_scroll: touchpadNaturalScroll,
             disable_while_typing: touchpadDisableWhileTyping,
-            tap_to_click: touchpadTapToClick
+            tap_to_click: touchpadTapToClick,
+            touchpad_click_method: touchpadClickMethod,
+            touchpad_middle_emulation: touchpadMiddleEmulation,
+            touchpad_tap_and_drag: touchpadTapAndDrag,
+            touchpad_drag_lock: touchpadDragLock,
+            touchpad_scroll_factor: touchpadScrollFactor,
+            touchpad_speed: touchpadSpeedCustom ? touchpadSpeed : null
         })
     }
 

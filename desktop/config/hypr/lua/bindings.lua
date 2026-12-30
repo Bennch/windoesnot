@@ -68,6 +68,18 @@ hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), {["locked"]=t
 hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), {["locked"]=true}) -- legacy:353
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), {["locked"]=true}) -- legacy:354
 hl.bind("XF86PowerOff", hl.dsp.exec_cmd("windoesnot-power-key"), {["locked"]=true}) -- only acts for the power button choice "Ask me"; logind handles all other choices
+-- Laptop function keys (keyboard backlight and touchpad with an on-screen display, display modes, sleep, lock).
+hl.bind("XF86KbdBrightnessUp", hl.dsp.exec_cmd("windoesnot-fnkey kbd-up"), {["repeating"]=true,["locked"]=true})
+hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd("windoesnot-fnkey kbd-down"), {["repeating"]=true,["locked"]=true})
+hl.bind("XF86KbdLightOnOff", hl.dsp.exec_cmd("windoesnot-fnkey kbd-toggle"), {["locked"]=true})
+hl.bind("XF86TouchpadToggle", hl.dsp.exec_cmd("windoesnot-fnkey touchpad-toggle"), {["locked"]=true})
+hl.bind("XF86TouchpadOn", hl.dsp.exec_cmd("windoesnot-fnkey touchpad-on"), {["locked"]=true})
+hl.bind("XF86TouchpadOff", hl.dsp.exec_cmd("windoesnot-fnkey touchpad-off"), {["locked"]=true})
+hl.bind("XF86Display", hl.dsp.exec_cmd("windoesnot-display-mode pick"), {})
+hl.bind("SUPER + SHIFT + P", hl.dsp.exec_cmd("windoesnot-display-mode pick"), {}) -- Win+P of Windows; Super+P stays the colour picker
+hl.bind("XF86Sleep", hl.dsp.exec_cmd("systemctl suspend"), {["locked"]=true})
+hl.bind("XF86ScreenSaver", hl.dsp.exec_cmd("~/.config/quickshell/default/hyprlock/lock.sh"), {})
+hl.bind("XF86Calculator", hl.dsp.exec_cmd("gnome-calculator"), {})
 hl.bind("SUPER + TAB", hl.dsp.exec_cmd("qs ipc -c overview call overview toggle"), {}) -- legacy:356
 hl.bind("SUPER + Z", hl.dsp.exec_cmd("qs ipc call windoesnot-snap toggle"), {})
 hl.bind("ALT + Tab", hl.dsp.exec_cmd("snappy-switcher next"), {}) -- legacy:358

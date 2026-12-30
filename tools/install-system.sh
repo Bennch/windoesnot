@@ -35,6 +35,14 @@ if ! pacman -Qo /usr/lib/windoesnot/idle_config.py >/dev/null 2>&1; then
     install -Dm644 "$project/desktop/share/windoesnot/idle/hypridle.conf" /usr/share/windoesnot/idle/hypridle.conf
 fi
 
+# Display modes (Win+P) and laptop function keys: helper libraries and their commands.
+if ! pacman -Qo /usr/lib/windoesnot/display_mode.py >/dev/null 2>&1; then
+    install -Dm644 "$project/desktop/lib/windoesnot/display_mode.py" /usr/lib/windoesnot/display_mode.py
+    install -Dm644 "$project/desktop/lib/windoesnot/fnkeys.py" /usr/lib/windoesnot/fnkeys.py
+    install -Dm755 "$project/desktop/bin/windoesnot-display-mode" /usr/local/bin/windoesnot-display-mode
+    install -Dm755 "$project/desktop/bin/windoesnot-fnkey" /usr/local/bin/windoesnot-fnkey
+fi
+
 # Local source installs need the same wallpaper assets as packaged installations.
 for background in "$project"/desktop/share/backgrounds/windoesnot/*.jpg; do
     target="/usr/share/backgrounds/windoesnot/$(basename -- "$background")"

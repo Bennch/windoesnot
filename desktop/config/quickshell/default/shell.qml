@@ -211,6 +211,17 @@ SnapLayouts {
     settingsMenu: settingsMenu
 }
 
+// Win+P style display mode picker (XF86Display, Super+Shift+P) and the on-screen display of the laptop function keys.
+DisplayModePicker {
+    id: displayModePicker
+    settingsMenu: settingsMenu
+}
+
+Osd {
+    id: functionKeyOsd
+    settingsMenu: settingsMenu
+}
+
 Connections {
     target: snapManager
     function onLayoutPickerRequested(monitorName, anchorX, anchorY) {
