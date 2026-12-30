@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hardening
 import update_channel
 import fingerprint
+import hibernate
 
 LANGUAGE_SETUP_API = 1
 LOCALE_GEN = Path("/etc/locale.gen")
@@ -505,7 +506,151 @@ def power_profiles():
 def power_status():
     profiles, current = power_profiles()
     return {'battery': battery_info(), 'profiles': profiles, 'currentProfile': current,
-            'profilesAvailable': available('powerprofilesctl')}
+            'profilesAvailable': available('powerprofilesctl'),
+            'criticalPolicy': critical_policy(), 'criticalAction': critical_upower_action(),
+            'hibernate': hibernate_status()}
+
+
+def critical_policy():
+    """'' on systems that never made a choice: UPower keeps doing whatever it did before."""
+    try:
+        value = hibernate.CRITICAL_POLICY_FILE.read_text().strip()
+    except OSError:
+        return ''
+    return value if value in hibernate.CRITICAL_CHOICES else ''
+
+
+def critical_upower_action():
+    try:
+        return hibernate.parse_upower_conf(hibernate.UPOWER_CONF.read_text()).get('CriticalPowerAction', '')
+    except OSError:
+        return ''
+
+
+def status_run(argv):
+    """Read-only systemctl query for hibernate.status(); (returncode, stdout)."""
+    try:
+        result = subprocess.run(argv, env=ENV, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return 1, ''
+    return result.returncode, result.stdout
+
+
+def hibernate_status():
+    return hibernate.status(run=status_run)
+
+
+def battery_critical_sync(policy=None):
+    """Write the critical action (and thresholds) into UPower.conf for the stored policy and the current hibernate state."""
+    policy = policy or critical_policy()
+    if not policy:
+        return ''   # existing install without an explicit choice: never change UPower silently
+    action = hibernate.critical_action(policy, hibernate_status()['available'])
+    try:
+        text = hibernate.UPOWER_CONF.read_text()
+    except OSError:
+        text = '[UPower]\n'
+    new = hibernate.upower_conf_with(text, action)
+    if new != text:
+        atomic_write(hibernate.UPOWER_CONF, new)
+        command('/usr/bin/systemctl', 'try-restart', 'upower.service', timeout=30)
+    return action
+
+
+def battery_critical_set(payload):
+    atomic_write(hibernate.CRITICAL_POLICY_FILE, payload['action'] + '\n')
+    return {'reboot': False, 'criticalAction': battery_critical_sync(payload['action'])}
+
+
+def root_mount():
+    fields = query('/usr/bin/findmnt', '-n', '-o', 'FSROOT,FSTYPE,UUID,OPTIONS', '--mountpoint', '/', timeout=10).split()
+    if len(fields) < 3:
+        raise ValueError('Cannot read the root filesystem')
+    return {'fsroot': fields[0], 'fstype': fields[1], 'uuid': fields[2] if fields[1] == 'btrfs' else '',
+            'options': fields[3] if len(fields) > 3 else ''}
+
+
+def hibernate_run(argvs):
+    for argv in argvs:
+        command(*argv, timeout=900)
+
+
+def hibernate_enable():
+    info = hibernate_status()
+    if info['enabled']:
+        return {'reboot': False, 'hibernate': info}
+    if info['reason'] != 'not-enabled':
+        raise ValueError(info['reason'])
+    mount = root_mount()
+    if mount['fstype'] == 'btrfs' and mount['fsroot'] != '/@':
+        raise ValueError('Hibernation requires the standard @ root layout')
+    size = info['sizeBytes']
+    hibernate.preflight(info['totalBytes'], info['freeBytes'], size)
+    top = Path('/run/windoesnot-hibernate/top')
+    plan = hibernate.plan_enable(mount['fstype'], size, mount['uuid'], str(top))
+    fstab_path = Path('/etc/fstab')
+    old_fstab = fstab_path.read_text()
+    block = hibernate.fstab_block(mount['fstype'], mount['uuid'], mount['options'])
+    new_fstab = hibernate.fstab_with_block(old_fstab, block)
+    swapfile = plan['swapfile']
+    try:
+        if mount['fstype'] == 'btrfs':
+            top.mkdir(parents=True, mode=0o700, exist_ok=True)
+            hibernate_run(plan['prepare'])
+            try:
+                if not (top / hibernate.SWAP_SUBVOLUME).exists():
+                    command(*plan['subvolume'])
+            finally:
+                hibernate_run(plan['release'])
+            Path(hibernate.BTRFS_SWAP_DIR).mkdir(mode=0o700, exist_ok=True)
+            command('/usr/bin/mount', '-t', 'btrfs', '-o', hibernate.btrfs_mount_options(mount['options']),
+                    'UUID=' + mount['uuid'], hibernate.BTRFS_SWAP_DIR)
+        if Path(swapfile).exists():
+            raise ValueError('A swap file already exists at ' + swapfile)
+        hibernate_run(plan['file'])
+        hibernate_run(hibernate.plan_activate(swapfile))
+        hibernate.write_atomic(fstab_path, new_fstab)
+    except Exception:
+        # Roll back what was created so a failed enable leaves no half-configured swap.
+        try:
+            hibernate_disable(mount)
+        except Exception:
+            pass
+        raise
+    battery_critical_sync()
+    return {'reboot': False, 'hibernate': hibernate_status()}
+
+
+def hibernate_disable(mount=None):
+    mount = mount or root_mount()
+    top = Path('/run/windoesnot-hibernate/top')
+    plan = hibernate.plan_disable(mount['fstype'], str(top), mount['uuid'] or None)
+    swapfile = hibernate.BTRFS_SWAPFILE if mount['fstype'] == 'btrfs' else hibernate.EXT4_SWAPFILE
+    # fstab first: a failed removal below must not leave a boot-time entry for a half deleted file.
+    fstab_path = Path('/etc/fstab')
+    text = fstab_path.read_text()
+    if hibernate.has_fstab_block(text):
+        hibernate.write_atomic(fstab_path, hibernate.fstab_without_block(text))
+    if swapfile in Path('/proc/swaps').read_text():
+        command(*plan['off'][0], timeout=900)
+    if mount['fstype'] == 'btrfs':
+        if os.path.ismount(hibernate.BTRFS_SWAP_DIR):
+            command(*plan['unmount'][0])
+        top.mkdir(parents=True, mode=0o700, exist_ok=True)
+        hibernate_run(plan['prepare'])
+        try:
+            if (top / hibernate.SWAP_SUBVOLUME).exists():
+                command(*plan['subvolume'])
+        finally:
+            hibernate_run(plan['release'])
+        try:
+            Path(hibernate.BTRFS_SWAP_DIR).rmdir()
+        except OSError:
+            pass
+    else:
+        Path(plan['remove']).unlink(missing_ok=True)
+    battery_critical_sync()
+    return {'reboot': False, 'hibernate': hibernate_status()}
 
 
 def can_hibernate():
@@ -1185,11 +1330,14 @@ def validate(action, payload):
         raise ValueError('Arguments must be an object')
     if action in ('kernel-status', 'kernel-check', 'eac-tools-install', 'maintenance-status', 'shell-status', 'power-status', 'power-policy-status', 'sddm-theme-status',
                   'bootloader-theme-status',
-                  'hardening-status', 'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
+                  'hardening-status', 'hibernate-status', 'hibernate-enable', 'hibernate-disable', 'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
                   'drivers-configure', 'printer-service-start', 'firmware-apply',
                   'gaming-next-set', 'gaming-next-clear') + STDIN_ACTIONS:
         if payload:
             raise ValueError('This action takes no arguments')
+    elif action == 'battery-critical-set':
+        if set(payload) != {'action'} or payload['action'] not in hibernate.CRITICAL_CHOICES:
+            raise ValueError('Unsupported critical battery action')
     elif action == 'taskmgr-service-control':
         if (set(payload) != {'unit', 'verb'} or type(payload['unit']) is not str
                 or not TASKMGR_UNIT.fullmatch(payload['unit']) or payload['verb'] not in TASKMGR_VERBS):
@@ -1552,6 +1700,12 @@ def set_language_locale(locale):
 
 
 def apply(action, payload):
+    if action == 'hibernate-enable':
+        return hibernate_enable()
+    if action == 'hibernate-disable':
+        return hibernate_disable()
+    if action == 'battery-critical-set':
+        return battery_critical_set(payload)
     if action == 'fingerprint-pam-set':
         pam = fingerprint.pam_apply(payload)
         try:
@@ -1719,8 +1873,8 @@ def main():
     payload = json.loads(sys.argv[2]) if len(sys.argv) == 3 else {}
     validate(action, payload)
     if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'power-policy-status', 'sddm-theme-status',
-                  'bootloader-theme-status', 'hardening-status'):
-        print(json.dumps({'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
+                  'bootloader-theme-status', 'hardening-status', 'hibernate-status'):
+        print(json.dumps({'hibernate-status': hibernate_status, 'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
                           'shell-status': shell_status, 'power-status': power_status,
                           'power-policy-status': power_policy_status,
                           'sddm-theme-status': sddm_theme_status,

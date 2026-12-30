@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""windoesnot-battery-watch: low / very low / critical battery notifications (user session helper).
+
+    windoesnot-battery-watch               run the watcher (autostart; exits 0 at once when there is no battery)
+    windoesnot-battery-watch config        print the effective settings as JSON
+    windoesnot-battery-watch set KEY VALUE change one setting (enabled, low, verylow, critical, full, countdown)
+
+Source of truth for the battery: UPower's DisplayDevice, read with `upower -i` (argv, timeout) every few seconds. We
+poll instead of using `upower --monitor-detail` or D-Bus signals because it needs no Python packages, a hung or
+restarted upowerd cannot wedge a blocking read, and a laptop that resumes from sleep is re-evaluated at the next tick.
+
+Critical stage: on systems with a WinDoesNot critical-battery policy (/etc/windoesnot/battery-critical: new installs or
+an explicit Settings choice) a countdown notification starts at the `critical` percentage (default 60 s); plugging in
+the charger cancels it, otherwise the action UPower is configured for runs (Windows: hibernate, then shut down). UPower
+itself acts at PercentageAction, below our threshold, so it is only the backstop. Plain suspend is never used.
+On older installs without that file we only notify: what UPower does stays exactly as it was.
+"""
+import json
+import locale
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'windoesnot/battery-watch.json'
+UPOWER_CONF = Path('/etc/UPower/UPower.conf')
+POLICY_FILE = Path('/etc/windoesnot/battery-critical')
+DISPLAY_DEVICE = '/org/freedesktop/UPower/devices/DisplayDevice'
+DEFAULTS = {'enabled': True, 'low': 20, 'verylow': 10, 'critical': 5, 'full': False, 'countdown': 60}
+HYSTERESIS = 2          # a level re-arms only after the battery was this many percent above it again
+ACTIONS = {'Hibernate': 'hibernate', 'HybridSleep': 'hybrid-sleep', 'PowerOff': 'poweroff'}
+LEVELS = ('low', 'verylow', 'critical')
+
+TEXT = {
+    'de': {
+        'low': ('Akku niedrig', 'Noch {pct} % übrig. Bitte bald das Ladegerät anschließen.'),
+        'verylow': ('Akku sehr niedrig: Ladegerät anschließen', 'Noch {pct} % übrig. Speichere deine Arbeit.'),
+        'notice': ('Akku kritisch: Ladegerät anschließen', 'Noch {pct} % übrig. Der Computer kann jeden Moment ausgehen.'),
+        'critical': {
+            'hibernate': ('Kritisch: Der Computer geht in {s} Sekunden in den Ruhezustand', 'Noch {pct} % übrig. Ladegerät anschließen bricht das ab.'),
+            'hybrid-sleep': ('Kritisch: Der Computer schläft in {s} Sekunden ein', 'Noch {pct} % übrig. Ladegerät anschließen bricht das ab.'),
+            'poweroff': ('Kritisch: Der Computer fährt in {s} Sekunden herunter', 'Noch {pct} % übrig. Speichere jetzt deine Arbeit. Ladegerät anschließen bricht das ab.'),
+        },
+        'cancelled': ('Ladegerät erkannt', 'Der Computer bleibt an.'),
+        'full': ('Akku voll', 'Du kannst das Ladegerät abziehen.'),
+    },
+    'en': {
+        'low': ('Battery low', '{pct} % left. Plug in the charger soon.'),
+        'verylow': ('Battery very low: plug in the charger', '{pct} % left. Save your work.'),
+        'notice': ('Battery critical: plug in the charger', '{pct} % left. The computer may turn off at any moment.'),
+        'critical': {
+            'hibernate': ('Critical: the computer will hibernate in {s} seconds', '{pct} % left. Plugging in the charger cancels this.'),
+            'hybrid-sleep': ('Critical: the computer will sleep in {s} seconds', '{pct} % left. Plugging in the charger cancels this.'),
+            'poweroff': ('Critical: the computer will shut down in {s} seconds', '{pct} % left. Save your work now. Plugging in the charger cancels this.'),
+        },
+        'cancelled': ('Charger connected', 'The computer stays on.'),
+        'full': ('Battery full', 'You can unplug the charger.'),
+    },
+}
+
+
+# ------------------------------------------------------------------ settings
+
+def sanitize(raw):
+    """Valid settings from anything: ordered thresholds low > verylow > critical, countdown 10..300 s."""
+    cfg = dict(DEFAULTS)
+    if isinstance(raw, dict):
+        for key in ('enabled', 'full'):
+            if isinstance(raw.get(key), bool):
+                cfg[key] = raw[key]
+        for key, low, high in (('low', 8, 60), ('verylow', 5, 59), ('critical', 3, 40), ('countdown', 10, 300)):
+            if type(raw.get(key)) is int and low <= raw[key] <= high:
+                cfg[key] = raw[key]
+    if not cfg['low'] > cfg['verylow'] > cfg['critical']:
+        cfg.update({k: DEFAULTS[k] for k in LEVELS})
+    return cfg
+
+
+def load_config(path=CONFIG):
+    try:
+        return sanitize(json.loads(Path(path).read_text()))
+    except (OSError, ValueError):
+        return dict(DEFAULTS)
+
+
+def save_config(cfg, path=CONFIG):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix='.battery-watch-')
+    with os.fdopen(handle, 'w') as out:
+        json.dump(cfg, out)
+        out.write('\n')
+    os.replace(name, path)
+
+
+def set_value(cfg, key, value):
+    """Return a new settings dict with one key changed; ValueError when it would be invalid."""
+    if key not in DEFAULTS:
+        raise ValueError('unknown setting')
+    new = dict(cfg)
+    new[key] = (value in ('true', '1', 'yes')) if isinstance(DEFAULTS[key], bool) else int(value)
+    if sanitize(new) != new:
+        raise ValueError('invalid value')
+    return new
+
+
+# ------------------------------------------------------------------ pure level logic
+
+def new_state():
+    return {'armed': {level: True for level in LEVELS}, 'full_armed': True, 'deadline': None, 'acted': False}
+
+
+def evaluate(state, pct, battery_state, cfg, now, countdown=True):
+    """One tick. Returns (state, actions). `battery_state` is UPower's word (discharging, charging, fully-charged...).
+
+    Actions: ('notify', level) | ('countdown', remaining_seconds) | ('cancelled',) | ('act',) | ('full',)
+    - Alerts only while discharging; one alert per level until the battery was HYSTERESIS above it again.
+    - When several levels are crossed at once (e.g. after resume) only the most severe fires.
+    - Charger plugged in (state no longer discharging) cancels a running countdown.
+    - countdown=False: the critical level is only a notification (no countdown, no action).
+    """
+    state = {'armed': dict(state['armed']), 'full_armed': state['full_armed'], 'deadline': state['deadline'], 'acted': state['acted']}
+    actions = []
+    discharging = battery_state in ('discharging', 'empty')
+    for level in LEVELS:
+        if pct >= cfg[level] + HYSTERESIS:
+            state['armed'][level] = True
+    if battery_state == 'fully-charged':
+        if state['full_armed'] and cfg['full']:
+            actions.append(('full',))
+        state['full_armed'] = False
+    elif discharging:
+        state['full_armed'] = True
+    if state['deadline'] is not None and not discharging:
+        state['deadline'] = None
+        actions.append(('cancelled',))
+    if not discharging:
+        return state, actions
+    hit = [level for level in LEVELS if pct <= cfg[level]]
+    fire = next((level for level in reversed(LEVELS) if level in hit and state['armed'][level]), None)
+    if fire:
+        for level in hit:
+            state['armed'][level] = False   # the milder levels are covered by the severe one
+        actions.append(('notify', fire))
+        if fire == 'critical' and countdown:
+            state['deadline'] = now + cfg['countdown']
+            state['acted'] = False
+    elif state['deadline'] is not None:
+        remaining = state['deadline'] - now
+        if remaining <= 0:
+            state['deadline'] = None
+            if not state['acted']:
+                state['acted'] = True
+                actions.append(('act',))
+        else:
+            actions.append(('countdown', int(remaining + 0.999)))
+    return state, actions
+
+
+def effective_action(conf_text, hibernate_ok):
+    """The action UPower is configured for, as a systemctl verb. Without working hibernation an unusable
+    Hibernate/HybridSleep becomes poweroff, never suspend."""
+    value = ''
+    for line in conf_text.splitlines():
+        line = line.strip()
+        if line.startswith('CriticalPowerAction') and '=' in line:
+            value = line.split('=', 1)[1].strip()
+    verb = ACTIONS.get(value, 'poweroff')
+    return verb if verb == 'poweroff' or hibernate_ok else 'poweroff'
+
+
+# ------------------------------------------------------------------ system access (injectable)
+
+def run(argv, timeout=5):
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env={**os.environ, 'LC_ALL': 'C'})
+    except (OSError, subprocess.SubprocessError):
+        return 1, ''
+    return result.returncode, result.stdout
+
+
+def has_battery(runner=run):
+    code, out = runner(['upower', '-e'])
+    return code == 0 and '/battery_' in out
+
+
+def read_battery(runner=run):
+    """(percentage float, state str) from UPower's DisplayDevice, or None when unreadable / no battery present."""
+    code, out = runner(['upower', '-i', DISPLAY_DEVICE])
+    if code != 0:
+        return None
+    fields = {}
+    for line in out.splitlines():
+        key, sep, value = line.strip().partition(':')
+        if sep:
+            fields[key.strip()] = value.strip()
+    if fields.get('present', 'yes') != 'yes':
+        return None
+    try:
+        return float(fields['percentage'].rstrip('%')), fields.get('state', '')
+    except (KeyError, ValueError):
+        return None
+
+
+def hibernate_ok(runner=run):
+    code, out = runner(['systemctl', 'can-hibernate'])
+    return code == 0 and out.strip() == 'yes'
+
+
+def language():
+    code = os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or locale.getlocale()[0] or ''
+    return 'de' if code.lower().startswith('de') else 'en'
+
+
+def make_sender(runner=run):
+    """notify-send through the session's notification daemon (swaync). Returns the notification id for replacing."""
+    def send(title, body, urgency='normal', replace_id=None, icon='battery-caution', timeout_ms=0):
+        argv = ['notify-send', '-a', 'WinDoesNot', '-i', icon, '-u', urgency, '-t', str(timeout_ms), '-p']
+        if replace_id:
+            argv += ['-r', str(replace_id)]
+        code, out = runner(argv + [title, body])
+        return int(out.strip()) if code == 0 and out.strip().isdigit() else replace_id
+    return send
+
+
+def fmt(lang, kind, **values):
+    title, body = TEXT[lang][kind]
+    return title.format(**values), body.format(**values)
+
+
+def deliver(actions, pct, cfg, send, act, verb, lang, ids, countdown=True):
+    """Turn actions into notifications. `ids` keeps the countdown notification id so ticks replace it."""
+    pct = round(pct)
+    for item in actions:
+        kind = item[0]
+        if kind == 'notify' and item[1] in ('low', 'verylow'):
+            title, body = fmt(lang, item[1], pct=pct)
+            send(title, body, 'normal' if item[1] == 'low' else 'critical', None,
+                 'battery-low' if item[1] == 'low' else 'battery-caution', 15000 if item[1] == 'low' else 0)
+        elif kind == 'notify' and not countdown:
+            title, body = fmt(lang, 'notice', pct=pct)
+            send(title, body, 'critical', None, 'battery-empty', 0)
+        elif kind in ('notify', 'countdown'):
+            seconds = cfg['countdown'] if kind == 'notify' else item[1]
+            title, body = (t.format(s=seconds, pct=pct) for t in TEXT[lang]['critical'][verb])
+            ids['countdown'] = send(title, body, 'critical', ids.get('countdown'), 'battery-empty', 0)
+        elif kind == 'cancelled':
+            title, body = fmt(lang, 'cancelled')
+            send(title, body, 'normal', ids.pop('countdown', None), 'battery-full-charging', 8000)
+        elif kind == 'act':
+            ids.pop('countdown', None)
+            act(verb)
+        elif kind == 'full':
+            title, body = fmt(lang, 'full')
+            send(title, body, 'low', None, 'battery-full', 15000)
+
+
+def watch(cfg_loader=load_config, runner=run, send=None, act=None, clock=time.monotonic, sleep=time.sleep, ticks=None,
+          managed=None):
+    """The main loop; `ticks` limits the iterations for tests. Returns 0 (also at once without a battery)."""
+    if not has_battery(runner):
+        return 0
+    send = send or make_sender(runner)
+    act = act or (lambda verb: runner(['systemctl', verb], timeout=30))
+    state, ids, n = new_state(), {}, 0
+    while ticks is None or n < ticks:
+        n += 1
+        cfg = cfg_loader()
+        reading = read_battery(runner) if cfg['enabled'] else None
+        wait = 20
+        if reading:
+            pct, battery_state = reading
+            countdown = POLICY_FILE.exists() if managed is None else managed
+            state, actions = evaluate(state, pct, battery_state, cfg, clock(), countdown)
+            if actions:
+                try:
+                    conf = UPOWER_CONF.read_text()
+                except OSError:
+                    conf = ''
+                verb = effective_action(conf, hibernate_ok(runner))
+                deliver(actions, pct, cfg, send, act, verb, language(), ids, countdown)
+            if state['deadline'] is not None or (battery_state == 'discharging' and pct <= cfg['critical'] + 3):
+                wait = 5
+        sleep(wait)
+    return 0
+
+
+def main(argv):
+    if not argv:
+        return watch()
+    if argv[0] == 'config' and len(argv) == 1:
+        print(json.dumps(load_config()))
+        return 0
+    if argv[0] == 'set' and len(argv) == 3:
+        try:
+            save_config(set_value(load_config(), argv[1], argv[2]))
+        except ValueError as error:
+            print(json.dumps({'error': str(error)}))
+            return 1
+        print(json.dumps(load_config()))
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -412,4 +412,25 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">power-policy-set</annotate>
   </action>
+  <action id="org.windoesnot.system.hibernate-enable">
+    <description>Enable hibernation (creates a swap file)</description><description xml:lang="de">Ruhezustand aktivieren (legt eine Auslagerungsdatei an)</description>
+    <message>Please confirm: Enable hibernation (creates a swap file)</message><message xml:lang="de">Bitte bestätigen: Ruhezustand aktivieren (legt eine Auslagerungsdatei an)</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">hibernate-enable</annotate>
+  </action>
+  <action id="org.windoesnot.system.hibernate-disable">
+    <description>Disable hibernation (removes the swap file)</description><description xml:lang="de">Ruhezustand deaktivieren (entfernt die Auslagerungsdatei)</description>
+    <message>Please confirm: Disable hibernation (removes the swap file)</message><message xml:lang="de">Bitte bestätigen: Ruhezustand deaktivieren (entfernt die Auslagerungsdatei)</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">hibernate-disable</annotate>
+  </action>
+  <action id="org.windoesnot.system.battery-critical-set">
+    <description>Change the action at a critical battery level</description><description xml:lang="de">Aktion bei kritischem Akkustand ändern</description>
+    <message>Please confirm: Change the action at a critical battery level</message><message xml:lang="de">Bitte bestätigen: Aktion bei kritischem Akkustand ändern</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">battery-critical-set</annotate>
+  </action>
 </policyconfig>
