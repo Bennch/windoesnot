@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import grub_boot_count
 import recovery_entries
 
+GRUB_BOOT_COUNTER = False
 BOOT_PACKAGES = {
     'grub': ['grub', 'os-prober'],
     'refind': ['refind'],
@@ -590,7 +591,9 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
     found = re.search(r'(?m)^LANG=(\S*)', locale_file.read_text() if locale_file.is_file() else '')
     # The counter drop-in is written after the recovery entry so the fallback detection sees the image; both need a regenerated grub.cfg.
     recovery_changed = recovery_entries.configure(bootloader, firmware, root, selected_locale or (found[1] if found else None))
-    counter_changed = grub_boot_count.configure(bootloader, firmware, root)
+    # Off for 0.2.2: GRUB counts boots of the other system too, so three Windows starts in a row would pick the recovery
+    # entry (grub_boot_count.py stays, with its tests, until a start of another system resets the counter).
+    counter_changed = grub_boot_count.configure(bootloader, firmware, root) if GRUB_BOOT_COUNTER else []
     if (recovery_changed or counter_changed) and bootloader == 'grub':
         # The drop-in only takes effect in a regenerated grub.cfg; failures here must never stop the installation.
         try:
