@@ -25,11 +25,12 @@ Item {
     readonly property real textW: Math.max(0, (hasText && ctrlW > 0 && !stacked) ? width - 2 * pad - ctrlW - 12 : width - 2 * pad)
     readonly property real contentH: stacked ? textCol.height + (ctrlH > 0 ? 8 + ctrlH : 0)
                                              : Math.max(hasText ? textCol.height : 0, ctrlH)
+    readonly property bool isSettingsRow: true   // dividers are only drawn between rows, not after notes or headers
     readonly property bool firstVisible: {
         var siblings = row.parent ? row.parent.children : []
         for (var i = 0; i < siblings.length; ++i) {
             if (siblings[i] === row) return true
-            if (siblings[i].visible && siblings[i].height > 0) return false
+            if (siblings[i].isSettingsRow === true && siblings[i].visible && siblings[i].height > 0) return false
         }
         return true
     }
