@@ -7,11 +7,14 @@ Column {
     property var settingsMenu: null
     property int section: 0
     width: parent.width
-    height: sectionTabs.height + spacing + sectionLoader.height
+    // Grouped layout: each tab is its own sidebar entry, so the switcher would only repeat the sidebar.
+    readonly property bool tabsShown: !(settingsMenu && settingsMenu.navLayout === "grouped")
+    height: (tabsShown ? sectionTabs.height + spacing : 0) + sectionLoader.height
     spacing: 18
 
     Tools.SegmentedTabs {
         id: sectionTabs
+        visible: page.tabsShown
         width: parent.width
         settingsMenu: page.settingsMenu
         model: [page.tr("system.account"), page.tr("system.maintenance"), page.tr("system.kernel"), page.tr("system.diagnose")]
