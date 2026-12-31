@@ -148,7 +148,7 @@ void BootSelectionWidget::build() {
     auto* help=new QLabel(text("Der Bootloader ist das Startmenü vor dem Betriebssystem. Lass GRUB ausgewählt, wenn du unsicher bist. Alle Optionen sind auch offline verfügbar.\n\nWindows oder Linux behalten? Wähle im nächsten Schritt bei der Speicheraufteilung „Parallel dazu installieren“, sofern angeboten. Die Wahl des Startmenüs allein legt das noch nicht fest.", "The bootloader is the menu shown before the operating system starts. Keep GRUB selected if you are unsure. All options are also available offline.\n\nWant to keep Windows or Linux? In the next step, choose “Install alongside” when offered. Choosing a boot menu alone does not decide how your disk is used."),this);
     help->setWordWrap(true);outer->addWidget(help);
     auto* scroll=new QScrollArea(this);scroll->setWidgetResizable(true);outer->addWidget(scroll,1);
-    auto* content=new QWidget(scroll);auto* list=new QVBoxLayout(content);list->setSpacing(12);
+    auto* content=new QWidget(scroll);auto* list=new QVBoxLayout(content);list->setSpacing(4);
     m_detection=new QLabel(content);
     m_detection->setObjectName("boot-detection");
     m_detection->setTextFormat(Qt::PlainText);
@@ -174,17 +174,20 @@ void BootSelectionWidget::build() {
     });
     updateDetectionText();
     auto* group=new QButtonGroup(content);
+    QWidget* reuseCard=nullptr;
     for(const auto& choice:choices) {
         if(choice.efi && !m_efi) continue;
-        auto* card=new QWidget(content);auto* row=new QHBoxLayout(card);row->setContentsMargins(12,10,12,10);row->setSpacing(16);
+        auto* card=new QWidget(content);auto* row=new QHBoxLayout(card);row->setContentsMargins(12,4,12,4);row->setSpacing(16);
         auto* column=new QVBoxLayout;row->addLayout(column,1);
-        column->setSpacing(6);card->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
+        column->setSpacing(2);card->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
         // A picture of the menu this choice brings up, so nobody has to guess from the name.
         const QPixmap preview(QStringLiteral(":/windoesnotboot/preview/%1-%2.jpg").arg(QString::fromUtf8(choice.id),m_german?QStringLiteral("de"):QStringLiteral("en")));
         if(!preview.isNull()) {
             const qreal ratio=devicePixelRatioF();
-            auto scaled=preview.scaled(QSize(280,175)*ratio,Qt::KeepAspectRatio,Qt::SmoothTransformation);scaled.setDevicePixelRatio(ratio);
+            auto scaled=preview.scaled(QSize(128,80)*ratio,Qt::KeepAspectRatio,Qt::SmoothTransformation);scaled.setDevicePixelRatio(ratio);
             auto* picture=new QLabel(card);picture->setObjectName(QStringLiteral("preview-")+choice.id);picture->setPixmap(scaled);
+            // Small so that all four choices fit on one screen; pointing at it shows the whole menu.
+            picture->setToolTip(QStringLiteral("<img src=':/windoesnotboot/preview/%1-%2.jpg' width='560'>").arg(QString::fromUtf8(choice.id),m_german?QStringLiteral("de"):QStringLiteral("en")));
             picture->setAccessibleName(text("So sieht das Startmenü aus: ","What the boot menu looks like: ")+QString::fromUtf8(choice.name));
             row->addWidget(picture,0,Qt::AlignTop);
         }
@@ -197,7 +200,7 @@ void BootSelectionWidget::build() {
         connect(button,&QRadioButton::toggled,this,[this,id=QString::fromUtf8(choice.id)](bool checked) { if(checked) { m_userSelected=true;m_selected=id;m_reuseMode=false;if(selectionChanged) selectionChanged(); } });
         list->addWidget(card);
         if(QString::fromUtf8(choice.id)=="grub" && m_efi) {
-            auto* existing=new QWidget(content);auto* options=new QVBoxLayout(existing);options->setContentsMargins(12,10,12,10);
+            auto* existing=new QWidget(content);auto* options=new QVBoxLayout(existing);options->setContentsMargins(12,4,12,4);options->setSpacing(2);
             auto* reuse=new QRadioButton(text("Vorhandenes Linux-Startmenü weiterverwenden", "Reuse an existing Linux boot menu"),existing);
             reuse->setObjectName("bootloader-existing");reuse->setEnabled(!m_reuseOptions.isEmpty());reuse->setChecked(m_reuseMode);
             group->addButton(reuse);options->addWidget(reuse);
@@ -213,9 +216,10 @@ void BootSelectionWidget::build() {
                 connect(menus,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int index) { m_reuseIndex=index;if(selectionChanged) selectionChanged(); });
             }
             connect(reuse,&QRadioButton::toggled,this,[this](bool checked) { if(checked) { m_userSelected=true;m_reuseMode=true;m_selected="grub";if(selectionChanged) selectionChanged(); } });
-            list->addWidget(existing);
+            reuseCard=existing;
         }
     }
+    if(reuseCard) list->addWidget(reuseCard);
     auto addHelp=[&](const char* id,const QString& heading,const QString& body) {
         auto* button=new QToolButton(content);
         button->setObjectName(QStringLiteral("help-")+id);
