@@ -29,12 +29,12 @@ TEXT = {
     'de': dict(icon='installier', next=['Weiter'], install=['Jetzt installieren', 'Installieren'], erase='Festplatte löschen', alongside='Parallel dazu',
                ok=['OK'], failed=['fehlgeschlagen'], done=['Alle Schritte', 'wurde auf Ihrem', 'wurde auf deinem', 'Jetzt neu starten', 'abgeschlossen'],
                users='Vor- und Nachname', fields=['Dein vollständiger Name', 'Passwort', 'Passwort wiederholen'], summary='bersicht', partitions='Speichermedium', boot='Bootmenü',
-               alongside='Neben', encrypt='verschlüsseln', passphrase=['Passphrase', 'Passwort'], passphrase_again=['bestätigen', 'wiederholen'], filesystem='Dateisystem',
+               encrypt='verschlüsseln', passphrase=['Passphrase', 'Passwort'], passphrase_again=['bestätigen', 'wiederholen'], filesystem='Dateisystem',
                refuse=['Mindestanforderungen', 'nicht erfüllt']),
-    'en': dict(icon='Install', next=['Next'], install=['Install now', 'Install'], erase='Erase disk',
+    'en': dict(icon='Install', next=['Next'], install=['Install now', 'Install'], erase='Erase disk', alongside='Install alongside',
                ok=['OK'], failed=['Installation Failed'], done=['All done', 'has been installed', 'Restart now'],
                users='What is your name', fields=['Your Full Name', 'Password', 'Repeat Password'], summary='This is an overview', partitions='Select storage', boot='Boot menu',
-               alongside='alongside', encrypt='Encrypt', passphrase=['Passphrase'], passphrase_again=['Confirm', 'Repeat'], filesystem='File system',
+               encrypt='Encrypt', passphrase=['Passphrase'], passphrase_again=['Confirm', 'Repeat'], filesystem='File system',
                refuse=['minimum requirements', 'does not meet']),
 }
 
