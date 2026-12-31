@@ -95,7 +95,8 @@ with tempfile.TemporaryDirectory(prefix='wdn-rows-ui-') as temp:
     result = subprocess.run(['quickshell', '--no-color', '-p', str(profile / 'shell.qml')], env=env, text=True,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
     print(result.stdout)
-    assert 'SETTINGS_ROWS_UI_PASS' in result.stdout
+    output = '\n'.join(line for line in result.stdout.splitlines() if 'built against Qt' not in line)   # CI image: quickshell/Qt version skew, not our QML
+    assert 'SETTINGS_ROWS_UI_PASS' in output
     for error in ['ReferenceError', 'TypeError', 'Failed to load configuration', 'Cannot assign', 'Binding loop', 'SETTINGS_ROWS_UI_FAIL', 'WARN', 'Unable to assign', 'is not a type']:
-        assert error not in result.stdout, error
+        assert error not in output, error
 print('PASS: settings sections/rows (classic and grouped, dark and light, wrapping, dividers, no QML warnings)')
