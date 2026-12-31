@@ -1,6 +1,6 @@
 # Secure Boot plan
 
-Status: planning document from reading code. Nothing here was run in a VM or on hardware, and no Secure Boot
+Status: planning document from reading code. Phase 0/1 are implemented since (see section 10 and `desktop/lib/windoesnot/secureboot.py`); statements below that say nothing signs or enrols describe the state before that work. Nothing here was run in a VM or on hardware, and no Secure Boot
 firmware has ever booted a WinDoesNot image. Every statement is tagged:
 **[code]** = read in our tree, **[assumed]** = follows from how the tool or firmware normally behaves (from upstream
 documentation and general knowledge, not checked here), **[untested]** = needs the test plan in section 8.

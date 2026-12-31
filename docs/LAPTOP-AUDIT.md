@@ -1,5 +1,7 @@
 # Laptop readiness audit
 
+> Update: gaps 1-10 below have been implemented since this audit was written (idle/lock, battery alerts, lid and power button, hibernation, touchpad, Fn keys, display modes, hybrid GPU info, airplane mode, captive portal, RTC). Rows marked MISSING in section 2 are historical; see ROADMAP.md for the current status.
+
 Status: audit from reading code, nothing was run on a laptop. Branch state: `claude/bold-carson-44sqx9` (with the fingerprint and SDDM work).
 Evidence tags: **[code]** = read in this repo (file:line), **[assumed]** = follows from upstream defaults of CachyOS/systemd/UPower/libinput/Hyprland but not verified here, **[nothing found]** = searched the repo and found no trace, **[unknown]** = test on a laptop.
 Classes: **HAVE** (works by design), **PARTIAL**, **MISSING**, **NEEDS-HW** (cannot be judged from code). Rows marked **(+)** are additions to the maintainer's checklist.

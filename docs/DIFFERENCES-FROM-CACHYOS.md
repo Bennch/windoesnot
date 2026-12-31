@@ -17,7 +17,7 @@ claim yourself.
 
 ## 2. Packages added
 
-`iso/packages-extra.txt` (194 lines) is merged into the profile package list after the removals, so a name in both lists stays installed (`prepare-profile.py:204-206`: `packages -= DROP`, then `|= extra`). **[code]** Grouped by purpose (some names appear in the list for the image build, see `iso/packages-build-only.txt` for what is removed again):
+`iso/packages-extra.txt` (203 lines) is merged into the profile package list after the removals, so a name in both lists stays installed (`prepare-profile.py:204-206`: `packages -= DROP`, then `|= extra`). **[code]** Grouped by purpose (some names appear in the list for the image build, see `iso/packages-build-only.txt` for what is removed again):
 
 | Purpose | Packages |
 |---|---|
