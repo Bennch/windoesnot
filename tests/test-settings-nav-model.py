@@ -4,7 +4,7 @@
 NavModel.qml holds the data for both sidebars. This test reads its JSON block and checks it against Settings.qml, the
 i18n files, NavPages.qml and the search index: every target page exists, no classic page is orphaned in the grouped
 layout, ids are unique, every label key exists in de and en, icons exist, tabs are all reachable. The classic list must
-equal the sidebar ListModel in Settings.qml (the classic layout is the default and must stay as it was).
+equal the sidebar ListModel in Settings.qml (the classic layout stays selectable and must stay as it was).
 """
 import json
 import re
@@ -102,8 +102,8 @@ for key in ('layout.title', 'layout.desc', 'layout.classic', 'layout.grouped', '
             'layout.revert', 'layout.countdown', 'navpages.panelsHint', 'navpages.gamingHint', 'navpages.openKernel'):
     check(has_key(de, key) and has_key(en, key), 'i18n key missing in de/en: ' + key)
 
-# --- wiring: default stays classic, persisted, listed in qmldir, search carries tabs -------------------------------
-check('property string settingsLayout: "classic"' in settings, 'settingsLayout must default to classic')
+# --- wiring: grouped is the default, persisted, listed in qmldir, search carries tabs -------------------------------
+check('property string settingsLayout: "grouped"' in settings, 'settingsLayout must default to grouped')
 check('key === "settingsLayout"' in settings and '"settingsLayout=" +' in settings, 'settingsLayout must be loaded and saved with the other settings')
 check('settings-layout-override' in settings, 'Settings.qml must honour the settings-layout-override file')
 check('[settings-nav]' in settings, 'Settings.qml must log fallbacks with [settings-nav]')

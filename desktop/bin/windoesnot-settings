@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """User-independent entry point for persistent desktop settings.
 
-`windoesnot-settings --layout classic|grouped|status` switches the Settings window between the classic and the experimental
-grouped sidebar (docs/SETTINGS-LAYOUT.md). `--layout classic` is the escape hatch: it writes
+`windoesnot-settings --layout classic|grouped|status` switches the Settings window between the grouped (default) and the
+classic sidebar (docs/SETTINGS-LAYOUT.md). `--layout classic` is the escape hatch: it writes
 ~/.config/windoesnot/settings-layout-override, which wins over the saved choice, and never needs the shell to be running.
 """
 import os
@@ -23,7 +23,7 @@ def layout_command(argv):
         return 2
     if action == 'status':
         forced = override.read_text().strip().lower() == 'classic' if override.is_file() else False
-        value = 'classic'
+        value = 'grouped'
         if saved.is_file():
             for line in saved.read_text().splitlines():
                 if line.startswith('settingsLayout='):

@@ -2583,6 +2583,6 @@ Column {
         color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
     }
 
-    // Experimental regrouped sidebar (classic stays the default); see docs/SETTINGS-LAYOUT.md
+    // Grouped sidebar (default) or the classic one; see docs/SETTINGS-LAYOUT.md
     SettingsLayoutCard { settingsMenu: parent.settingsMenu }
 }

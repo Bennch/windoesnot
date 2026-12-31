@@ -90,10 +90,10 @@ FloatingWindow {
     }
 
     property string currentCategory: "desktop"
-    // Experimental grouped sidebar (docs/SETTINGS-LAYOUT.md). The classic layout is the default and works without any of this:
+    // Grouped sidebar (docs/SETTINGS-LAYOUT.md) is the default; the classic one remains selectable and is the fallback:
     // when the nav model cannot be loaded, is inconsistent, or ~/.config/windoesnot/settings-layout-override says "classic",
     // navLayout stays "classic".
-    property string settingsLayout: "classic"
+    property string settingsLayout: "grouped"
     property string layoutOverride: ""
     property string layoutRequest: ""
     property bool layoutConfirmActive: false
@@ -1322,7 +1322,7 @@ FloatingWindow {
             '} ' +
             'else if (key === "startOrbStyle") settingsMenu.startOrbStyle = value; ' +
             'else if (key === "startOrbCustomSource") settingsMenu.startOrbCustomSource = value; ' +
-            'else if (key === "settingsLayout") settingsMenu.settingsLayout = (value === "grouped" ? "grouped" : "classic"); ' +
+            'else if (key === "settingsLayout") settingsMenu.settingsLayout = (value === "classic" ? "classic" : "grouped"); ' +
             'else if (key === "darkMode") settingsMenu.darkMode = (value === "true"); ' +
             'else if (key === "gtkThemeDark") settingsMenu.gtkThemeDark = value; ' +
             'else if (key === "gtkThemeLight") settingsMenu.gtkThemeLight = value; ' +
