@@ -37,7 +37,7 @@
     "note": "qcow2 base image of an installed evaluation Windows (UEFI, GPT, own ESP). Cases use copy-on-write overlays. See tools/vm-test/README.md."
   },
   "cases": [
-    {"id": "bios-grub-btrfs-en", "title": "BIOS, GRUB, Btrfs, erase disk", "firmware": "bios", "priority": "smoke"},
+    {"id": "bios-grub-btrfs-en", "title": "BIOS, GRUB: Btrfs default falls back to ext4 (no system restore points in BIOS mode)", "firmware": "bios", "priority": "smoke", "expect": ["sddm_login", {"check": "root_fs", "fstype": "ext4"}, {"check": "bootloader_entry"}, {"check": "journal_clean", "units": ["sddm.service", "systemd-logind.service", "NetworkManager.service"]}], "expect_remove": ["subvolumes", "snapshot_present"]},
     {"id": "bios-grub-ext4-en", "title": "BIOS, GRUB, ext4, erase disk", "firmware": "bios", "filesystem": "ext4"},
     {"id": "uefi-systemd-boot-btrfs-de", "title": "UEFI, systemd-boot, Btrfs, German UI", "bootloader": "systemd-boot", "language": "de", "priority": "smoke"},
     {"id": "uefi-grub-btrfs-de", "title": "UEFI, GRUB, Btrfs, German UI", "language": "de"},
