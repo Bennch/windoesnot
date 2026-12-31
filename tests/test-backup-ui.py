@@ -53,7 +53,7 @@ ShellRoot {
      page.bootInfo={loader:"grub",configured:true}; page.packageSnapshots=true; page.numberLimit="20"; page.importantLimit="5"
      testWindow.check(instructions.text.indexOf("WinDoesNot-Wiederherstellungspunkte") >= 0, "German GRUB guidance")
      page.bootInfo={loader:"systemd-boot",configured:false}
-     testWindow.check(instructions.text.indexOf("nicht direkt") >= 0, "honest systemd-boot limit")
+    testWindow.check(instructions.text.indexOf("WinDoesNot restore point") >= 0 && instructions.text.indexOf("0.1.0-34") >= 0, "honest systemd-boot guidance")
      page.bootInfo={loader:"refind",configured:true}
      testWindow.check(instructions.text.indexOf("Kopie") >= 0, "rEFInd writable copy")
      page.deleteCandidateId="1"; page.deleteCandidateImportant=true; page.confirmDeleteVisible=true
