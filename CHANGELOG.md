@@ -7,7 +7,7 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 
 
 
-## 0.2.2-1 (not released yet)
+## 0.2.2-1 (2026-12-31)
 
 - The lock button in the start menu locks instead of signing out. Super+L works again on installed systems.
 - The screen is locked before the computer goes to sleep.

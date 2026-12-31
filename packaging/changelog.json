@@ -3,8 +3,7 @@
   "releases": [
     {
       "version": "0.2.2-1",
-      "date": "2026-12-29",
-      "unreleased": true,
+      "date": "2026-12-31",
       "de": [
         "Sperren-Knopf im Startmenü sperrt, statt abzumelden. Super+L tut auf installierten Systemen wieder etwas.",
         "Der Bildschirm wird vor dem Ruhezustand gesperrt.",
