@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory(prefix='wdn-power-ui-') as temp:
     shutil.copy2(SOURCE / 'settings/SystemCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/DiagnoseCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/KernelCategory.qml', profile / 'settings')
+    shutil.copy2(SOURCE / 'settings/HybridGpuCard.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/MaintenanceCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/AccountCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/ExportSystem.qml', profile / 'settings')

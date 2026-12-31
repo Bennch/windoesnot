@@ -160,7 +160,7 @@ Item {
         Tools.SystemToolsToggle {
             settingsMenu: page.settingsMenu
             text: page.tr("power.trayToggle")
-            checked: page.settingsMenu ? page.settingsMenu.showBatteryTray : false
+            checked: !!(page.settingsMenu && page.settingsMenu.showBatteryTray)
             onToggled: if (page.settingsMenu) page.settingsMenu.showBatteryTray = checked
         }
         Note { text: page.tr("apps.batteryTrayDesc") }
