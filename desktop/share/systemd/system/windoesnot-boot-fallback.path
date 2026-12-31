@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep an armed WinDoesNot loader fallback valid when the boot menu is regenerated
+ConditionPathExists=/var/lib/windoesnot/boot-fallback.json
+
+[Path]
+PathChanged=/boot/limine.conf
+PathChanged=/boot/EFI/refind/refind.conf
+PathChanged=/boot/EFI/refind/windoesnot-linux.conf
+Unit=windoesnot-boot-fallback-refresh.service
+
+[Install]
+WantedBy=multi-user.target

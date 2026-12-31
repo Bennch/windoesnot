@@ -777,3 +777,110 @@ def rescue_files(env, uuid, username, destination, folders, live_home=None, now=
             done, left = copy_tree(str(source), str(base / source.name))
             copied, skipped = copied + done, skipped + left
         return {'ok': True, 'copied': copied, 'skipped': skipped, 'folder': str(base)}
+
+
+# ---------------------------------------------------------------- boot once into recovery (installed, running system)
+# The next start only, then the normal default again. Native one-shot where the loader has one (systemd-boot, GRUB). Limine and
+# rEFInd have none, but the recovery image is a standalone EFI binary, so the firmware can start it directly: a firmware entry
+# that is NOT added to BootOrder plus BootNext (the firmware clears BootNext after one use). Nothing is persisted otherwise.
+
+SYSFS_BLOCK = Path('/sys/class/block')
+RECOVERY_UKI = 'EFI/Linux/cachyos-recovery.efi'
+RECOVERY_LABEL = 'WinDoesNot Recovery'
+SDBOOT_ONCE = {'recovery': ('linux-cachyos-recovery.conf', 'cachyos-recovery.efi.conf'), 'lts': ('linux-cachyos-lts.conf',)}
+
+
+def recovery_mount(root):
+    """/boot or /boot/efi, whichever holds the recovery image; None when there is none."""
+    root = Path(root)
+    for mount in ('boot', 'boot/efi'):
+        if (root / mount / RECOVERY_UKI).is_file():
+            return '/' + mount
+    return None
+
+
+def grub_once_ids(cfg_text):
+    """{'recovery': id|None, 'lts': id|None} read from the generated grub.cfg, never guessed."""
+    recovery = re.search(r"--id\s+'?windoesnot-recovery'?[\s{]", cfg_text)
+    submenu = re.search(r"submenu\s+'[^']*'[^{\n]*?(?:\$menuentry_id_option|--id)\s+'(gnulinux-advanced-[0-9A-Za-z-]+)'", cfg_text)
+    lts = re.search(r"menuentry\s+'[^']*linux-cachyos-lts[^']*'[^{\n]*?(?:\$menuentry_id_option|--id)\s+'(gnulinux-linux-cachyos-lts-advanced-[0-9A-Za-z-]+)'", cfg_text)
+    return {'recovery': 'windoesnot-recovery' if recovery else None,
+            'lts': (submenu[1] + '>' + lts[1]) if submenu and lts else None}
+
+
+def firmware_recovery_entry(env, root):
+    """Number (e.g. '0005') of a firmware entry that starts the recovery image; created without touching BootOrder."""
+    mount = recovery_mount(root)
+    if not mount:
+        raise RescueError(tr('Das Wiederherstellungsabbild ist nicht installiert.', 'The recovery image is not installed.'))
+    source = env.runner(['findmnt', '-n', '-o', 'SOURCE', '--target', mount], timeout=30).stdout.strip()
+    if not re.fullmatch(r'/dev/[A-Za-z0-9/_.-]{1,60}', source):
+        raise RescueError(tr('Die Boot-Partition konnte nicht bestimmt werden.', 'The boot partition could not be determined.'))
+    facts = dict(re.findall(r'(\w+)="([^"]*)"', env.runner(['lsblk', '-n', '-P', '-o', 'PKNAME,PARTUUID', source], timeout=30).stdout))
+    partuuid = facts.get('PARTUUID', '').lower() or None
+
+    def find():
+        listing = env.runner(['efibootmgr', '-v'], timeout=30)
+        if listing.returncode:
+            raise RescueError(tr('efibootmgr ist nicht verfügbar.', 'efibootmgr is not available.'))
+        for item in parse_efibootmgr(listing.stdout):
+            if item['loader'] == '/' + RECOVERY_UKI.lower() and (not item['partuuid'] or not partuuid or item['partuuid'] == partuuid):
+                return item['num']
+        return None
+
+    number = find()
+    if number:
+        return number
+    disk = facts.get('PKNAME') or None
+    try:
+        part = int((SYSFS_BLOCK / Path(source).name / 'partition').read_text())
+    except (OSError, ValueError):
+        part = 0
+    if not disk or part < 1:
+        raise RescueError(tr('Datenträger oder Partitionsnummer der Boot-Partition sind unbekannt.', 'Disk or partition number of the boot partition are unknown.'))
+    create = plan_firmware_entry('/dev/' + disk, part, '/' + RECOVERY_UKI, RECOVERY_LABEL)
+    create[create.index('--create')] = '--create-only'     # never change BootOrder
+    result = env.runner(create, timeout=30)
+    number = find() if result.returncode == 0 else None
+    if not number:
+        raise RescueError(tr('Der Firmware-Eintrag konnte nicht angelegt werden.', 'The firmware entry could not be created.'))
+    return number
+
+
+def boot_once_recovery(env=None, bootloader='', firmware=None, root=Path('/'), prefer='recovery'):
+    """Select the recovery image (or, where there is none, the LTS kernel) for the next start only.
+
+    -> {'target': 'recovery'|'lts', 'method': ..., 'entry': ...}. Raises RescueError with a reason that fits the user."""
+    env = env or Env()
+    root = Path(root)
+    firmware = firmware or ('efi' if env.efi_present() else 'bios')
+    if bootloader not in BOOTLOADERS:
+        raise RescueError(tr('Der Bootloader ist unbekannt.', 'The boot loader is unknown.'))
+    has_image = firmware == 'efi' and recovery_mount(root) is not None
+    wanted = 'recovery' if prefer == 'recovery' and has_image else 'lts'
+    if bootloader == 'systemd-boot':
+        if firmware != 'efi':
+            raise RescueError(tr('systemd-boot braucht UEFI.', 'systemd-boot needs UEFI.'))
+        entries = root / 'boot/loader/entries'
+        name = next((n for n in SDBOOT_ONCE[wanted] if (entries / n).is_file()), None)
+        if not name:
+            raise RescueError(tr('Der Startmenü-Eintrag fehlt.', 'The boot menu entry is missing.'))
+        argv, method, entry = ['bootctl', 'set-oneshot', name], 'bootctl', name
+    elif bootloader == 'grub':
+        cfg = root / 'boot/grub/grub.cfg'
+        ids = grub_once_ids(cfg.read_text(errors='replace') if cfg.is_file() else '')
+        entry = ids[wanted] or (ids['lts'] if wanted == 'recovery' else None)
+        wanted = wanted if ids[wanted] else 'lts'
+        if not entry:
+            raise RescueError(tr('Der GRUB-Eintrag wurde in grub.cfg nicht gefunden.', 'The GRUB entry was not found in grub.cfg.'))
+        argv, method = ['grub-reboot', entry], 'grub-reboot'
+    else:
+        if firmware != 'efi' or not has_image or wanted != 'recovery':
+            raise RescueError(tr('Ohne UEFI und Wiederherstellungsabbild ist das bei diesem Bootloader nicht möglich.',
+                                 'Without UEFI and the recovery image this is not possible with this boot loader.'))
+        entry = firmware_recovery_entry(env, root)
+        argv, method = ['efibootmgr', '--bootnext', entry], 'efibootmgr'
+    result = env.runner(argv, timeout=30)
+    if result.returncode:
+        raise RescueError(tr('Der einmalige Start konnte nicht vorgemerkt werden: ', 'The one-time start could not be set: ') + (result.stderr or '').strip()[-200:])
+    return {'target': wanted, 'method': method, 'entry': entry}

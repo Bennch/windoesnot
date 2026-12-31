@@ -42,6 +42,8 @@ install -Dm644 "$project/desktop/lib/windoesnot/airplane.py" "$(dirname "$helper
 install -Dm644 "$project/desktop/lib/windoesnot/connectivity.py" "$(dirname "$helper")/connectivity.py"
 install -Dm644 "$project/desktop/lib/windoesnot/hybrid_gpu.py" "$(dirname "$helper")/hybrid_gpu.py"
 install -Dm644 "$project/desktop/lib/windoesnot/rtc.py" "$(dirname "$helper")/rtc.py"
+install -Dm755 "$project/desktop/lib/windoesnot/boot_fallback.py" "$(dirname "$helper")/boot_fallback.py"
+install -Dm644 "$project/desktop/lib/windoesnot/rescue.py" "$(dirname "$helper")/rescue.py"
 install -Dm644 "$project/desktop/lib/windoesnot/timezone_geo.py" "$(dirname "$helper")/timezone_geo.py"
 install -Dm644 "$project/desktop/lib/windoesnot/secureboot.py" "$(dirname "$helper")/secureboot.py"
 install -Dm644 "$project/desktop/share/polkit-1/actions/org.windoesnot.system.policy" "$policy"

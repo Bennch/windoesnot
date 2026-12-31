@@ -36,6 +36,7 @@ PAGES['alignment'] += ['NotificationSettings']
 PAGES['apps'] += ['FileManagerSettings', 'FlatpakPermissions', 'SharedFolders', 'CustomWebApp']
 PAGES['maintenance'] += ['DiagnoseCategory', 'ExportSystem']
 PAGES['backups'] += ['FileBackupCard']
+PAGES['backups'] += ['BootFallbackCard']
 # Settings that live in a panel opened from a page: found under that page.
 EXTRA_KEYS = {'power': ['power.brightness', 'power.nightLight'],
               'security': ['security.title'] + ['security.item.' + n for n in ('firewall', 'updates', 'backups', 'restore_points', 'encryption', 'secure_boot', 'screen_lock', 'password', 'fingerprint', 'dns', 'hardening')],

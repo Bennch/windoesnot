@@ -607,6 +607,15 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
             print('Initial boot counting:', boot_entry_migration.arm_boot_count(root))
         except Exception as error:  # an optional counter must never fail the install
             print('Initial boot counting skipped:', error, file=sys.stderr)
+    if bootloader in ('limine', 'refind') and firmware == 'efi':
+        # Software fallback for the two loaders without a boot counter (boot_fallback.py). New installations only; the helper
+        # checks the opt-out file, the layout and Limine's config hash/Secure Boot itself and then just says why it did nothing.
+        try:
+            sys.path.insert(0, str(root / 'usr/lib/windoesnot'))
+            import boot_fallback
+            print('Boot fallback:', boot_fallback.configure(bootloader, firmware, root) or 'not configured')
+        except Exception as error:  # an optional fallback must never fail the install
+            print('Boot fallback skipped:', error, file=sys.stderr)
     subprocess.run(['/usr/lib/windoesnot/boot_language.py', 'finish'], check=True)
     subprocess.run(['systemctl', 'enable', 'windoesnot-boot-language.path'], check=True, timeout=30)
     (root / 'var/lib/pacman/sync/windoesnot-apps.db').unlink(missing_ok=True)

@@ -228,6 +228,7 @@ Item {
             font.pixelSize: UiI.UiScale.px(13); color: settingsMenu.darkMode ? "#aaa" : "#666"
         }
         Tools.FileBackupCard { visible: backupsCategory.section === 0; showTitle: false; settingsMenu: backupsCategory.settingsMenu }
+        Tools.BootFallbackCard { visible: backupsCategory.section === 1 || !backupsCategory.rootBtrfs; settingsMenu: backupsCategory.settingsMenu }
     }
 
     Text {

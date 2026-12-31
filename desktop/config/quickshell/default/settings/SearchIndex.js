@@ -775,7 +775,19 @@ var PAGES = [
    "backups.deletePointTitle",
    "backups.deletePointText",
    "backups.deleteInstallationWarning",
-   "backups.deletePoint"
+   "backups.deletePoint",
+   "bootRecovery.fallbackOff",
+   "bootRecovery.fallbackArmed",
+   "bootRecovery.fallbackOn",
+   "bootRecovery.onceDoneLts",
+   "bootRecovery.title",
+   "bootRecovery.desc",
+   "bootRecovery.once",
+   "bootRecovery.restartNow",
+   "bootRecovery.fallbackTitle",
+   "bootRecovery.fallbackDesc",
+   "bootRecovery.enable",
+   "bootRecovery.disable"
   ],
   "texts": [],
   "extra": {}

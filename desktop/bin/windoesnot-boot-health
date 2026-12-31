@@ -5,6 +5,7 @@ This program is run by windoesnot-boot-health.service as root. No active login
 within ten minutes means no blessing; the bootloader can then try recovery.
 systemd-boot is blessed by systemd-bless-boot (boot-complete.target); for GRUB
 the counter in grubenv is set back to 0 here (see iso/grub_boot_count.py).
+Limine and rEFInd: boot_fallback.py bless, only when its state file exists.
 """
 import subprocess
 from pathlib import Path
@@ -72,6 +73,17 @@ def bless_grub(paths=GRUBENVS, runner=run):
     return done
 
 
+FALLBACK_STATE = '/var/lib/windoesnot/boot-fallback.json'
+FALLBACK_HELPER = '/usr/lib/windoesnot/boot_fallback.py'
+
+
+def bless_fallback(state=FALLBACK_STATE, runner=run):
+    """Limine/rEFInd software fallback (boot_fallback.py): only when its state file exists. True when the helper ran."""
+    if not Path(state).is_file():
+        return False
+    return runner('/usr/bin/python3', '-I', FALLBACK_HELPER, 'bless').returncode == 0
+
+
 def install():
     """Idempotent update migration. Preserve an existing administrator unit."""
     if os.geteuid() != 0:
@@ -100,6 +112,10 @@ def main():
                     bless_grub()
                 except (OSError, subprocess.SubprocessError):
                     pass  # a failed GRUB blessing must never fail boot-complete.target
+                try:
+                    bless_fallback()
+                except (OSError, subprocess.SubprocessError):
+                    pass  # same for the Limine/rEFInd fallback
                 return 0
         else:
             stable_since = None
