@@ -135,6 +135,7 @@ def evaluate(state, pct, battery_state, cfg, now, countdown=True):
         state['full_armed'] = True
     if state['deadline'] is not None and not discharging:
         state['deadline'] = None
+        state['armed']['critical'] = True   # unplugged again at this level: warn and count down again
         actions.append(('cancelled',))
     if not discharging:
         return state, actions

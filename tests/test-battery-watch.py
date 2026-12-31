@@ -54,6 +54,11 @@ class Levels(unittest.TestCase):
         self.assertEqual(flat_actions.count(('act',)), 1)
         self.assertEqual(flat_actions[-1], ('act',))
 
+    def test_unplugging_again_after_a_short_charge_counts_down_again(self):
+        result = flat(stream([(5, 'discharging'), (5, 'charging'), (4, 'discharging'), (4, 'discharging')], step=100))
+        self.assertEqual(result.count(('notify', 'critical')), 2)
+        self.assertEqual(result[-1], ('act',))
+
     def test_charger_cancels_countdown_and_no_act(self):
         result = flat(stream([(5, 'discharging'), (5, 'discharging'), (5, 'charging'), (5, 'discharging'), (5, 'discharging'), (5, 'discharging'), (5, 'discharging')]))
         self.assertIn(('cancelled',), result)

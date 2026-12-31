@@ -17,7 +17,8 @@ class PowerPolicy(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); base = Path(self.tmp.name)
         self.patches = [patch.object(m, 'LOGIND_USER_DROPIN', base / 'logind.conf.d/60-windoesnot-user.conf'),
-                        patch.object(m, 'LOGIND_PRESET_DROPIN', base / 'logind.conf.d/50-windoesnot-lid.conf')]
+                        patch.object(m, 'LOGIND_PRESET_DROPIN', base / 'logind.conf.d/50-windoesnot-lid.conf'),
+                        patch.object(m, 'LOGIND_CONF', base / 'logind.conf')]
         for p in self.patches: p.start()
 
     def tearDown(self):
@@ -62,6 +63,16 @@ class PowerPolicy(unittest.TestCase):
         self.assertIn('timeout', calls[0][1])
         self.assertEqual(result['policy'], {'lid_battery': 'hibernate', 'lid_ac': 'nothing', 'lid_docked': 'shutdown', 'power_key': 'ask'})
         self.assertEqual([p.name for p in m.LOGIND_USER_DROPIN.parent.iterdir()], ['60-windoesnot-user.conf'])
+
+    def test_only_changed_values_are_written(self):
+        m.LOGIND_CONF.write_text('[Login]\nHandleLidSwitch=ignore\n')
+        current = m.power_policy_read()
+        self.assertEqual(current['lid_battery'], 'nothing')
+        with patch.object(m, 'command', lambda *a, **k: None):
+            m.apply('power-policy-set', {**current, 'power_key': 'sleep'})
+        text = m.LOGIND_USER_DROPIN.read_text()
+        self.assertIn('HandlePowerKey=suspend\n', text)
+        self.assertNotIn('HandleLidSwitch', text)
 
     def test_hibernate_refused_when_unavailable(self):
         with patch.object(m, 'command', lambda *a, **k: self.fail('must not reload')), patch.object(m, 'can_hibernate', lambda: False):

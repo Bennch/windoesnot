@@ -60,6 +60,7 @@ SHELLS = ('bash', 'fish', 'zsh')
 DB_LOCK = Path('/var/lib/pacman/db.lck')
 MIRRORS_MARKER = Path('/var/lib/windoesnot/mirrors-ranked')
 LITE_MODE_FLAG = Path('/etc/windoesnot/lite-mode')
+LOGIND_CONF = Path('/etc/systemd/logind.conf')
 LOGIND_USER_DROPIN = Path('/etc/systemd/logind.conf.d/60-windoesnot-user.conf')
 LOGIND_PRESET_DROPIN = Path('/etc/systemd/logind.conf.d/50-windoesnot-lid.conf')  # copied there by the installer, new installs only
 # systemd's own defaults: what an existing machine does until the user chooses otherwise.
@@ -669,7 +670,7 @@ def power_policy_read(path=None):
     """What the lid and the power button do now: the user's drop-in over the installer preset over systemd's defaults."""
     values = dict(POWER_POLICY_DEFAULTS)
     text = ''
-    for source in ((LOGIND_PRESET_DROPIN, path or LOGIND_USER_DROPIN)):
+    for source in (LOGIND_CONF, LOGIND_PRESET_DROPIN, path or LOGIND_USER_DROPIN):
         try:
             text += source.read_text() + '\n'
         except OSError:
@@ -689,20 +690,29 @@ def power_policy_status():
     return {**power_policy_read(), 'canHibernate': can_hibernate()}
 
 
-def power_policy_render(payload):
+def power_policy_render(payload, names=None):
+    names = set(LOGIND_KEYS if names is None else names)
     lines = ['# Written by Settings > Power. Overrides 50-windoesnot-lid.conf.']
-    if payload['power_key'] == 'ask':
+    if payload['power_key'] == 'ask' and 'power_key' in names:
         lines.append(POWER_KEY_ASK_MARKER)
     lines.append('[Login]')
     for name, logind_key in LOGIND_KEYS.items():
-        lines.append(f'{logind_key}={LOGIND_ACTION[payload[name]]}')
+        if name in names:
+            lines.append(f'{logind_key}={LOGIND_ACTION[payload[name]]}')
     return '\n'.join(lines) + '\n'
 
 
 def power_policy_set(payload):
     if 'hibernate' in payload.values() and not can_hibernate():
         raise ValueError('Hibernate is not available on this system')
-    atomic_write(LOGIND_USER_DROPIN, power_policy_render(payload), 0o644)
+    # Write only what was changed here: a value set elsewhere (or one this page cannot show) stays in force.
+    current = power_policy_read()
+    try:
+        written = {line.partition('=')[0] for line in LOGIND_USER_DROPIN.read_text().splitlines()}
+    except OSError:
+        written = set()
+    names = [name for name, key in LOGIND_KEYS.items() if key in written or payload[name] != current[name]]
+    atomic_write(LOGIND_USER_DROPIN, power_policy_render(payload, names), 0o644)
     # logind rereads its configuration on SIGHUP; no reboot and no restart of the session.
     command('/usr/bin/systemctl', 'kill', '-s', 'HUP', 'systemd-logind', timeout=20)
     return {'reboot': False, 'policy': power_policy_read()}

@@ -2,6 +2,7 @@
 """Locks the session before the PC sleeps (Sleep in the start menu, closing the lid, power key).
 
 Holds a logind delay lock, so sleep waits until the lock screen is up."""
+import json
 import os
 import subprocess
 import sys
@@ -11,12 +12,24 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 LOCK_SCRIPT = Path.home() / ".config/quickshell/default/hyprlock/lock.sh"
+IDLE_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "hypr/hypridle.conf"
 WAIT = 4.0       # logind lets sleep wait 5 s by default
 DRAWN = 0.7      # from a running hyprlock to its first frame
 
 
 def locked():
     return subprocess.run(["pidof", "-q", "hyprlock"]).returncode == 0
+
+
+def password_wanted(path=IDLE_CONFIG):
+    """False only when Settings > Power says no password after sleep."""
+    try:
+        for line in Path(path).read_text().splitlines():
+            if line.startswith("# windoesnot-idle: "):
+                return json.loads(line.split(": ", 1)[1]).get("require_password") is not False
+    except (OSError, ValueError, AttributeError):
+        pass
+    return True
 
 
 def lock_and_wait(script=LOCK_SCRIPT, running=locked, start=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
@@ -60,7 +73,8 @@ class Sleeper:
         going_to_sleep = args[5].unpack()[0]
         if going_to_sleep:
             try:
-                lock_and_wait()
+                if password_wanted():
+                    lock_and_wait()
             finally:
                 self.release()
         else:

@@ -24,6 +24,17 @@ assert sl.lock_and_wait("lock.sh", lambda: True, lambda a, **k: started.append(a
 now[0] = 0
 assert not sl.lock_and_wait("lock.sh", lambda: False, lambda a, **k: None, lambda: now[0], tick)
 
+# "No password after sleep" in Settings > Power switches the sleep lock off; anything else keeps it on.
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    conf = Path(tmp) / "hypridle.conf"
+    assert sl.password_wanted(conf)                                  # no file: existing installs keep locking
+    for text, wanted in (('# windoesnot-idle: {"require_password":false}\n', False),
+                         ('# windoesnot-idle: {"require_password":true}\n', True),
+                         ('# windoesnot-idle: broken\n', True), ("general {}\n", True)):
+        conf.write_text(text)
+        assert sl.password_wanted(conf) is wanted, text
+
 source = (ROOT / "desktop/config/hyprdesk/hyprdesk.py").read_text()
 function = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "empty_trash")
 space = {"Path": Path, "os": os, "shutil": shutil, "sys": sys}
