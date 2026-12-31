@@ -90,6 +90,11 @@ def make_root(loader, config=None, health=True, health_enabled=False, extra=None
         (directory / 'refind.conf').write_text(REFIND if config is None else config)
         (directory / 'windoesnot-linux.conf').write_text(REFIND_LINUX)
         (directory / 'windoesnot-recovery.conf').write_text(REFIND_RECOVERY)
+    for name in (bf.NORMAL_KERNEL, bf.LTS_KERNEL, 'initramfs-linux-cachyos.img',
+                 'initramfs-linux-cachyos-lts.img', 'EFI/Linux/' + bf.RECOVERY_UKI):
+        path = root / 'boot' / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'boot image')
     for name, text in (extra or {}).items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)

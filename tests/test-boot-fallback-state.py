@@ -58,6 +58,56 @@ class Common:
         self.assertEqual(caught.exception.code, 'units')
         self.assertFalse((self.root / bf.STATE).exists())
 
+    def test_disable_keeps_armed_state_and_units_when_restore_write_fails(self):
+        self.enable()
+        for _ in range(3):
+            self.start()
+        before = self.state()
+        original = bf.atomic_write
+
+        def broken(path, text, backup_dir=None):
+            if Path(path) == self.config:
+                raise OSError('read-only boot volume')
+            return original(path, text, backup_dir)
+
+        bf.atomic_write = broken
+        self.addCleanup(setattr, bf, 'atomic_write', original)
+        with self.assertRaises(bf.Refusal) as caught:
+            bf.disable(self.root)
+        self.assertEqual(caught.exception.code, 'write-failed')
+        self.assertEqual(self.config.read_text(), self.armed_text('lts'))
+        self.assertEqual(self.state(), before)
+        self.assertEqual(self.systemctl.calls, [('enable',) + bf.UNITS])
+
+    def test_missing_boot_files_are_not_selected(self):
+        lts_initrd = self.root / 'boot/initramfs-linux-cachyos-lts.img'
+        lts_initrd.unlink()
+        self.assertEqual(bf.plan(self.root, secure_boot=False)['target'], 'recovery')
+        lts_initrd.write_bytes(b'boot image')
+        (self.root / 'boot' / bf.LTS_KERNEL).unlink()
+        self.assertEqual(bf.plan(self.root, secure_boot=False)['target'], 'recovery')
+        (self.root / 'boot/EFI/Linux' / bf.RECOVERY_UKI).unlink()
+        with self.assertRaises(bf.Refusal) as caught:
+            bf.plan(self.root, secure_boot=False)
+        self.assertEqual(caught.exception.code, 'no-fallback-entry')
+        self.assertEqual(self.config.read_text(), self.pristine)
+
+    def test_unverifiable_boot_volume_keeps_current_default(self):
+        if self.loader == 'limine':
+            self.config.write_text(self.pristine.replace('boot():/vmlinuz-linux-cachyos-lts',
+                                                         'other():/vmlinuz-linux-cachyos-lts'))
+        else:
+            menu = self.config.with_name('windoesnot-linux.conf')
+            menu.write_text(menu.read_text().replace('    loader /vmlinuz-linux-cachyos-lts',
+                                                    '    volume OtherDisk\n    loader /vmlinuz-linux-cachyos-lts'))
+        current_default = self.config.read_text()
+        (self.root / 'boot/EFI/Linux' / bf.RECOVERY_UKI).unlink()
+        with self.assertRaises(bf.Refusal) as caught:
+            self.enable()
+        self.assertEqual(caught.exception.code, 'no-fallback-entry')
+        self.assertEqual(self.config.read_text(), current_default)
+        self.assertFalse((self.root / bf.STATE).exists())
+
     def test_nothing_without_state_file(self):
         self.assertEqual(self.start(), {'action': 'not-enabled'})
         self.assertEqual(bf.bless(self.root), {'action': 'not-enabled'})

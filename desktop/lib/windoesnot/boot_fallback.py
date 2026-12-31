@@ -122,11 +122,14 @@ def limine_parse(text):
         match = HEADING.match(line)
         if match:
             entries.append({'index': len(entries) + 1, 'depth': len(match[1]), 'expanded': bool(match[2]),
-                            'title': match[3], 'line': number, 'opts': {}, 'dir': False, 'parent': None})
+                            'title': match[3], 'line': number, 'opts': {}, 'modules': [], 'dir': False, 'parent': None})
         elif entries and not line.lstrip().startswith('#'):
             option = OPTION.match(line)
-            if option and option[1] not in entries[-1]['opts']:
-                entries[-1]['opts'][option[1]] = option[2]
+            if option:
+                if option[1] == 'module_path':
+                    entries[-1]['modules'].append(option[2])
+                if option[1] not in entries[-1]['opts']:
+                    entries[-1]['opts'][option[1]] = option[2]
     stack = []
     for entry in entries:
         while stack and stack[-1]['depth'] >= entry['depth']:
@@ -168,9 +171,35 @@ def limine_candidates(entries):
     return found
 
 
-def limine_pick(entries, kind):
+def boot_file(root, value, prefix):
+    """Only paths on the mounted boot volume can be checked reliably."""
+    if not value.startswith(prefix):
+        return False
+    relative = (value if prefix == '/' else value[len(prefix):]).split('#', 1)[0].strip()
+    if not relative.startswith('/') or any(part in ('', '.', '..') for part in relative[1:].split('/')):
+        return False
+    boot = (Path(root) / 'boot').resolve()
+    path = (boot / relative.lstrip('/')).resolve()
+    return path.is_relative_to(boot) and path.is_file()
+
+
+def limine_entry_files_exist(root, entry, kind):
+    path = entry_path(entry).strip()
+    if kind == 'recovery':
+        return (entry['opts'].get('protocol') == 'efi' and
+                path.rsplit('/', 1)[-1] == RECOVERY_UKI and boot_file(root, path, 'boot():'))
+    modules = entry['modules']
+    return (entry['opts'].get('protocol') == 'linux' and
+            path.rsplit('/', 1)[-1] == (LTS_KERNEL if kind == 'lts' else NORMAL_KERNEL) and
+            bool(modules) and any('initramfs' in module.lower() or 'initrd' in module.lower() for module in modules) and
+            boot_file(root, path, 'boot():') and all(boot_file(root, module, 'boot():') for module in modules))
+
+
+def limine_pick(entries, kind, root=None):
     """The single entry of this kind, or a Refusal. Collapsed directories before it would make the index uncertain."""
     options = limine_candidates(entries)[kind]
+    if root is not None:
+        options = [entry for entry in options if limine_entry_files_exist(root, entry, kind)]
     if not options:
         raise Refusal('no-' + kind + '-entry')
     if len(options) > 1:
@@ -214,11 +243,11 @@ def limine_armed_line(lines):
     return None
 
 
-def limine_arm(text, kind, state):
+def limine_arm(text, kind, state, root=None):
     """-> (new text, record). `record` is merged into the state. Pure."""
     entries, global_lines = limine_parse(text)
     limine_check(text, entries, global_lines)
-    target = limine_pick(entries, kind)
+    target = limine_pick(entries, kind, root)
     lines = text.split('\n')
     ours = limine_armed_line(lines)
     written = str(target['index'])
@@ -316,7 +345,10 @@ def refind_entries(texts):
                 body.append(lines[end])
                 end += 1
             loader = next((m[1] for m in (re.match(r'^[ \t]*loader[ \t]+(\S+)', b) for b in body) if m), '')
-            entries.append({'title': match[1] if match[1] is not None else match[2], 'loader': loader, 'file': name})
+            initrds = [m[1] for m in (re.match(r'^[ \t]*initrd[ \t]+(\S+)', b) for b in body) if m]
+            volume = any(re.match(r'^[ \t]*volume[ \t]+', b) for b in body)
+            entries.append({'title': match[1] if match[1] is not None else match[2], 'loader': loader,
+                            'initrds': initrds, 'volume': volume, 'file': name})
             number = end
     return entries
 
@@ -337,8 +369,20 @@ def refind_candidates(entries):
     return found
 
 
-def refind_pick(entries, kind):
+def refind_entry_files_exist(root, entry, kind):
+    loader = entry['loader']
+    if entry['volume'] or loader.rsplit('/', 1)[-1] != (RECOVERY_UKI if kind == 'recovery' else
+                                                        LTS_KERNEL if kind == 'lts' else NORMAL_KERNEL):
+        return False
+    if not boot_file(root, loader, '/'):
+        return False
+    return kind == 'recovery' or (bool(entry['initrds']) and all(boot_file(root, path, '/') for path in entry['initrds']))
+
+
+def refind_pick(entries, kind, root=None):
     options = refind_candidates(entries)[kind]
+    if root is not None:
+        options = [entry for entry in options if refind_entry_files_exist(root, entry, kind)]
     if not options:
         raise Refusal('no-' + kind + '-entry')
     if len(options) > 1:
@@ -370,9 +414,9 @@ def refind_armed_line(lines):
     return None
 
 
-def refind_arm(text, kind, state, directory, reader):
+def refind_arm(text, kind, state, directory, reader, root=None):
     entries = refind_check(directory, text, reader)
-    target = refind_pick(entries, kind)
+    target = refind_pick(entries, kind, root)
     line = 'default_selection "' + target['title'] + '"'
     lines = text.split('\n')
     ours = refind_armed_line(lines)
@@ -445,9 +489,9 @@ def running_from_snapshot(cmdline=None):
 def arm_text(loader, text, kind, state, root, secure_boot):
     if loader == 'limine':
         limine_secure_boot_refusal(root, secure_boot)
-        return limine_arm(text, kind, state)
+        return limine_arm(text, kind, state, root)
     directory = config_path(root, 'refind').parent
-    return refind_arm(text, kind, state, directory, read_optional)
+    return refind_arm(text, kind, state, directory, read_optional, root)
 
 
 def disarm_text(loader, text, state):
@@ -460,15 +504,17 @@ def choose_kind(root, loader, state):
     if loader == 'limine':
         entries = limine_parse(text)[0]
         options = limine_candidates(entries)
+        valid = limine_entry_files_exist
     else:
         directory = config_path(root, loader).parent
         entries = refind_entries(refind_texts(directory, text, read_optional))
         options = refind_candidates(entries)
+        valid = refind_entry_files_exist
     if not entries:
         raise Refusal('unknown-layout', 'no boot entries found in the configuration')
     order = ['recovery', 'lts'] if state.get('escalate') else ['lts', 'recovery']
     for kind in order:
-        if options[kind]:
+        if any(valid(root, entry, kind) for entry in options[kind]):
             return kind
     raise Refusal('no-fallback-entry')
 
@@ -524,6 +570,8 @@ def disable(root):
     state = load_state(root)
     if state is not None and state.get('armed'):
         disarm(root, state)
+        if state.get('armed'):
+            raise Refusal('write-failed')
     systemctl(root, 'disable', *UNITS)
     try:
         (root / STATE).unlink()
