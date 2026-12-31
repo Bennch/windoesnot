@@ -30,6 +30,17 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 - Files: the window no longer hangs on the first start after boot (“application not responding”).
 - Fixed: corner radius above 20, the font fields, the empty-trash dialog icon, password prompts in the chosen language, the time zone field after cancelling, the Settings window on small screens.
 - Monitors: new display settings must be confirmed, otherwise the old ones return after 15 seconds. Network: without a cable it says so.
+- Settings: the grouped sidebar is now the default. The classic layout remains selectable under Appearance; search finds more settings.
+- Security: three selectable protection levels and a page for encrypted DNS. Fingerprint sign-in can be set up; it has not yet been tested with a reader.
+- Secure Boot: Security Center explains its status and guides setup with your own keys on systemd-boot. The installer warns when Secure Boot is on. Setup has not yet been tested on real firmware.
+- Battery & power: idle, screen lock, lid and power button settings, low-battery warnings and optional hibernation are here. Lid, battery and hibernation still need a laptop test.
+- Touchpad: adjust speed, clicks and scrolling. Function keys show feedback, and Super+Shift+P offers display modes. The touchpad and laptop keys have not yet been tested on real hardware.
+- Network and time: airplane mode, a prompt for Wi-Fi sign-in pages, time zone detection on request and help when the Windows clock differs. Radio and Wi-Fi features still need a laptop test.
+- Hybrid graphics: Settings shows which GPU draws the desktop and whether the other sleeps, with a command for individual apps. Not yet tested on a hybrid-GPU laptop.
+- Recovery: boot diagnosis, boot repair on UEFI systems, password reset, file rescue and an emergency terminal have been added. The recovery screen has not yet been tested in a real session.
+- Boot menu: new GRUB installs count failed starts for fallback to recovery or LTS. Limine and rEFInd can fall back to LTS after the system has started; early boot failures are not covered. Not yet tested through a real failed boot.
+- Restore points appear in the systemd-boot menu; a running system can boot into recovery once. That boot path has not yet been tested.
+- Sign-in screen: feedback for failed attempts, password visibility, keyboard layout and user selection have been improved; not yet tested at a real sign-in.
 
 ## 0.2.1-1 (2026-12-26)
 

@@ -26,7 +26,18 @@
         "Installer: Neben jedem Bootloader zeigt ein Bild, wie sein Startmenü aussieht.",
         "Dateien: Das Fenster hängt beim ersten Öffnen nach dem Start nicht mehr („Anwendung reagiert nicht“).",
         "Behoben: Eckenradius über 20, Anzeige der Schriftarten, Symbol des Papierkorb-Dialogs, Passwort-Dialoge in der gewählten Sprache, Zeitzonenfeld nach Abbruch, Einstellungsfenster auf kleinen Bildschirmen.",
-        "Monitore: neue Anzeigeeinstellungen müssen bestätigt werden, sonst kehrt nach 15 Sekunden die alte zurück. Netzwerk: ohne Kabel steht dort „Kein Kabel verbunden“."
+        "Monitore: neue Anzeigeeinstellungen müssen bestätigt werden, sonst kehrt nach 15 Sekunden die alte zurück. Netzwerk: ohne Kabel steht dort „Kein Kabel verbunden“.",
+        "Einstellungen: Die gruppierte Seitenleiste ist jetzt Standard. Der klassische Aufbau bleibt unter Aussehen wählbar; die Suche findet mehr Einstellungen.",
+        "Sicherheit: drei wählbare Schutzstufen und eine Seite für verschlüsseltes DNS. Fingerabdruck-Anmeldung lässt sich einrichten; mangels Lesegerät noch nicht am Gerät getestet.",
+        "Secure Boot: Die Sicherheitszentrale erklärt den Status und führt bei systemd-boot durch die Einrichtung mit eigenen Schlüsseln. Der Installer weist auf eingeschaltetes Secure Boot hin. Die Einrichtung ist noch nicht an echter Firmware getestet.",
+        "Akku & Energie: Leerlauf, Bildschirmsperre, Deckel und Ein/Aus-Taste lassen sich einstellen; Warnungen bei niedrigem Akku und Ruhezustand auf Wunsch sind hinzugekommen. Deckel, Akku und Ruhezustand sind noch nicht auf einem Laptop getestet.",
+        "Touchpad: Tempo, Klicks und Scrollen lassen sich einstellen. Funktionstasten zeigen Rückmeldung, Super+Shift+P bietet Anzeigemodi. Touchpad und Laptop-Tasten sind noch nicht an echter Hardware getestet.",
+        "Netzwerk und Uhrzeit: Flugmodus, Hinweis auf WLAN-Anmeldeseiten, Zeitzone auf Knopfdruck erkennen und Hilfe bei abweichender Windows-Uhrzeit. Die Funk- und WLAN-Funktionen brauchen noch einen Laptop-Test.",
+        "Hybrid-Grafik: Die Einstellungen zeigen, welche GPU den Desktop zeichnet und ob die zweite schläft, samt Befehl für einzelne Apps. Noch nicht auf einem Hybrid-GPU-Laptop getestet.",
+        "Wiederherstellung: Diagnose, Startreparatur auf UEFI-Systemen, Passwort zurücksetzen, Dateien retten und ein Notfall-Terminal sind hinzugekommen. Der Wiederherstellungsbildschirm wurde noch nicht in einer echten Sitzung getestet.",
+        "Bootmenü: Neue GRUB-Installationen zählen fehlgeschlagene Starts für den Rückfall auf Wiederherstellung oder LTS. Limine und rEFInd können nach einem begonnenen Systemstart auf LTS zurückfallen; frühe Startfehler bleiben davon ausgenommen. Noch nicht durch einen echten Fehlstart getestet.",
+        "Wiederherstellungspunkte stehen bei systemd-boot im Bootmenü; aus dem laufenden System lässt sich einmalig in die Wiederherstellung starten. Der Startpfad ist noch nicht getestet.",
+        "Anmeldebildschirm: Rückmeldung bei Fehlversuchen, Passwortsichtbarkeit, Tastaturlayout und Benutzerauswahl wurden überarbeitet; noch nicht bei einer echten Anmeldung getestet."
       ],
       "en": [
         "The lock button in the start menu locks instead of signing out. Super+L works again on installed systems.",
@@ -49,7 +60,18 @@
         "Installer: every bootloader choice now shows a picture of its boot menu.",
         "Files: the window no longer hangs on the first start after boot (“application not responding”).",
         "Fixed: corner radius above 20, the font fields, the empty-trash dialog icon, password prompts in the chosen language, the time zone field after cancelling, the Settings window on small screens.",
-        "Monitors: new display settings must be confirmed, otherwise the old ones return after 15 seconds. Network: without a cable it says so."
+        "Monitors: new display settings must be confirmed, otherwise the old ones return after 15 seconds. Network: without a cable it says so.",
+        "Settings: the grouped sidebar is now the default. The classic layout remains selectable under Appearance; search finds more settings.",
+        "Security: three selectable protection levels and a page for encrypted DNS. Fingerprint sign-in can be set up; it has not yet been tested with a reader.",
+        "Secure Boot: Security Center explains its status and guides setup with your own keys on systemd-boot. The installer warns when Secure Boot is on. Setup has not yet been tested on real firmware.",
+        "Battery & power: idle, screen lock, lid and power button settings, low-battery warnings and optional hibernation are here. Lid, battery and hibernation still need a laptop test.",
+        "Touchpad: adjust speed, clicks and scrolling. Function keys show feedback, and Super+Shift+P offers display modes. The touchpad and laptop keys have not yet been tested on real hardware.",
+        "Network and time: airplane mode, a prompt for Wi-Fi sign-in pages, time zone detection on request and help when the Windows clock differs. Radio and Wi-Fi features still need a laptop test.",
+        "Hybrid graphics: Settings shows which GPU draws the desktop and whether the other sleeps, with a command for individual apps. Not yet tested on a hybrid-GPU laptop.",
+        "Recovery: boot diagnosis, boot repair on UEFI systems, password reset, file rescue and an emergency terminal have been added. The recovery screen has not yet been tested in a real session.",
+        "Boot menu: new GRUB installs count failed starts for fallback to recovery or LTS. Limine and rEFInd can fall back to LTS after the system has started; early boot failures are not covered. Not yet tested through a real failed boot.",
+        "Restore points appear in the systemd-boot menu; a running system can boot into recovery once. That boot path has not yet been tested.",
+        "Sign-in screen: feedback for failed attempts, password visibility, keyboard layout and user selection have been improved; not yet tested at a real sign-in."
       ]
     },
     {
