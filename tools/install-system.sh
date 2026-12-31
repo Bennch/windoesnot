@@ -23,6 +23,8 @@ if ! pacman -Qo "$helper" >/dev/null 2>&1; then
     install -Dm644 "$project/desktop/lib/windoesnot/connectivity.py" /usr/lib/windoesnot/connectivity.py
     install -Dm644 "$project/desktop/lib/windoesnot/hybrid_gpu.py" /usr/lib/windoesnot/hybrid_gpu.py
     install -Dm644 "$project/desktop/lib/windoesnot/rtc.py" /usr/lib/windoesnot/rtc.py
+    install -Dm755 "$project/desktop/lib/windoesnot/boot_fallback.py" /usr/lib/windoesnot/boot_fallback.py
+    install -Dm644 "$project/desktop/lib/windoesnot/rescue.py" /usr/lib/windoesnot/rescue.py
     install -Dm644 "$project/desktop/lib/windoesnot/timezone_geo.py" /usr/lib/windoesnot/timezone_geo.py
     install -Dm644 "$project/desktop/lib/windoesnot/secureboot.py" /usr/lib/windoesnot/secureboot.py
     for level in standard strict maximum; do

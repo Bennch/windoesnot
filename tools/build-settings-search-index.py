@@ -30,6 +30,7 @@ PAGES = {
 PAGES['input'] += ['RtcCard', 'TimezoneDetectCard']
 PAGES['maintenance'] += ['HybridGpuCard']
 PAGES['info'] += ['ConnectivityCard']
+PAGES['backups'] += ['BootFallbackCard']
 # Settings that live in a panel opened from a page: found under that page.
 EXTRA_KEYS = {'power': ['power.brightness', 'power.nightLight'],
               'security': ['security.title'] + ['security.item.' + n for n in ('firewall', 'updates', 'backups', 'restore_points', 'encryption', 'secure_boot', 'screen_lock', 'password')]}

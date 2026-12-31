@@ -1,0 +1,19 @@
+[Unit]
+Description=Count unblessed boots and arm the WinDoesNot loader fallback (Limine, rEFInd)
+# Only exists on systems where the installer or the Settings page opted in (never from a package update alone).
+ConditionPathExists=/var/lib/windoesnot/boot-fallback.json
+ConditionPathExists=!/etc/windoesnot/boot-recovery.disabled
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target
+Conflicts=shutdown.target
+Before=shutdown.target
+RequiresMountsFor=/boot /var/lib/windoesnot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/windoesnot/boot_fallback.py boot-start
+TimeoutStartSec=60
+
+[Install]
+WantedBy=sysinit.target

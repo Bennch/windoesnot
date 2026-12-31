@@ -461,4 +461,18 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">secureboot-step</annotate>
   </action>
+  <action id="org.windoesnot.system.boot-fallback-set">
+    <description>Turn the automatic boot fallback on or off</description><description xml:lang="de">Automatische Boot-Rückfalloption ein- oder ausschalten</description>
+    <message>Please confirm: Change the automatic fallback after failed starts</message><message xml:lang="de">Bitte bestätigen: Automatischen Rückfall nach fehlgeschlagenen Starts ändern</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">boot-fallback-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.boot-recovery-once">
+    <description>Start the recovery environment once at the next boot</description><description xml:lang="de">Beim nächsten Start einmalig die Wiederherstellung starten</description>
+    <message>Please confirm: Start the recovery environment at the next boot</message><message xml:lang="de">Bitte bestätigen: Beim nächsten Start die Wiederherstellung starten</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">boot-recovery-once</annotate>
+  </action>
 </policyconfig>

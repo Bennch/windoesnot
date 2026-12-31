@@ -176,6 +176,11 @@ package_windoesnot-tools() {
     install -Dm644 desktop/share/systemd/system/windoesnot-sdboot-snapshots.path "$pkgdir/usr/lib/systemd/system/windoesnot-sdboot-snapshots.path"
     install -Dm644 desktop/share/systemd/system/windoesnot-sdboot-snapshots.service "$pkgdir/usr/lib/systemd/system/windoesnot-sdboot-snapshots.service"
     install -Dm644 desktop/share/systemd/system/windoesnot-boot-health.service "$pkgdir/usr/lib/systemd/system/windoesnot-boot-health.service"
+    install -Dm755 desktop/lib/windoesnot/boot_fallback.py "$pkgdir/usr/lib/windoesnot/boot_fallback.py"
+    install -Dm644 desktop/share/systemd/system/windoesnot-boot-fallback.service "$pkgdir/usr/lib/systemd/system/windoesnot-boot-fallback.service"
+    install -Dm644 desktop/share/systemd/system/windoesnot-boot-fallback.path "$pkgdir/usr/lib/systemd/system/windoesnot-boot-fallback.path"
+    install -Dm644 desktop/share/systemd/system/windoesnot-boot-fallback-refresh.service "$pkgdir/usr/lib/systemd/system/windoesnot-boot-fallback-refresh.service"
+    install -Dm644 desktop/share/libalpm/hooks/zzzzz-windoesnot-boot-fallback.hook "$pkgdir/usr/share/libalpm/hooks/zzzzz-windoesnot-boot-fallback.hook"
     install -Dm755 desktop/share/NetworkManager/dispatcher.d/90-windoesnot-first-network "$pkgdir/usr/lib/NetworkManager/dispatcher.d/90-windoesnot-first-network"
     # Public verification material for future images; repository setup is explicit.
     install -Dm644 packaging/release-key/RELEASE-KEY.asc "$pkgdir/usr/share/windoesnot/repository/RELEASE-KEY.asc"

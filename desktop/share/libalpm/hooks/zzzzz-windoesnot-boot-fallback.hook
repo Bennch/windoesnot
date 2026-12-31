@@ -1,0 +1,21 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/lib/modules/*/vmlinuz
+
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = limine
+Target = limine-mkinitcpio-hook
+Target = limine-snapper-sync
+Target = refind
+Target = refind-btrfs
+
+[Action]
+Description = Re-checking the WinDoesNot loader fallback (only acts when it is armed)...
+When = PostTransaction
+Exec = /usr/bin/python3 -I /usr/lib/windoesnot/boot_fallback.py refresh

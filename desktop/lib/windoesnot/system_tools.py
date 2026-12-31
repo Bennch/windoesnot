@@ -901,6 +901,34 @@ def bootloader_theme_set(payload):
     return {'reboot': False}
 
 
+def boot_fallback_status():
+    """Limine/rEFInd software fallback (boot_fallback.py) plus the loader, for the Settings card. Unprivileged."""
+    import boot_fallback
+    return boot_fallback.status()
+
+
+def boot_fallback_set(payload):
+    """Opt in to or out of the Limine/rEFInd fallback. Turning it off also restores the normal default."""
+    import boot_fallback
+    try:
+        if payload['enabled']:
+            boot_fallback.enable(Path('/'), require_health_enabled=True)
+        else:
+            boot_fallback.disable(Path('/'))
+    except boot_fallback.Refusal as refusal:
+        raise ValueError('boot-fallback:' + refusal.code) from None
+    return {'reboot': False}
+
+
+def boot_recovery_once():
+    """The next start (only) goes to the recovery image, or to the LTS kernel where there is no image."""
+    import rescue
+    try:
+        return {'reboot': False, **rescue.boot_once_recovery(bootloader=bootloader())}
+    except rescue.RescueError as error:
+        raise ValueError(str(error)) from None
+
+
 def sddm_theme_status():
     """Current SDDM login-screen theme and preset, as last written by sddm-set-theme."""
     current = 'windoesnot'
@@ -1382,6 +1410,12 @@ def validate(action, payload):
     elif action == 'bootloader-theme-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid bootloader-theme-set payload')
+    elif action in ('boot-fallback-status', 'boot-recovery-once'):
+        if payload:
+            raise ValueError('This action takes no arguments')
+    elif action == 'boot-fallback-set':
+        if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
+            raise ValueError('Invalid boot fallback setting')
     elif action == 'sddm-set-theme':
         theme = payload.get('theme')
         if (set(payload) != {'theme', 'preset'} or theme not in SDDM_PRESETS
@@ -1815,6 +1849,10 @@ def apply(action, payload):
         return sddm_set_wallpaper(payload)
     if action == 'bootloader-theme-set':
         return bootloader_theme_set(payload)
+    if action == 'boot-fallback-set':
+        return boot_fallback_set(payload)
+    if action == 'boot-recovery-once':
+        return boot_recovery_once()
     if action in ('mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove', 'orphans-remove', 'drivers-configure'):
         return maintenance_apply(action, payload)
     if action == 'printer-service-start':
@@ -1913,6 +1951,8 @@ def main():
     action = sys.argv[1]
     payload = json.loads(sys.argv[2]) if len(sys.argv) == 3 else {}
     validate(action, payload)
+    if action == 'boot-fallback-status':
+        print(json.dumps(boot_fallback_status())); return
     if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'power-policy-status', 'sddm-theme-status',
                   'bootloader-theme-status', 'hardening-status', 'hibernate-status', 'secureboot-status'):
         print(json.dumps({'hibernate-status': hibernate_status, 'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
