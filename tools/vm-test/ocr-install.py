@@ -100,6 +100,12 @@ def button(lines, names, below=0):
     return None
 
 
+def passphrase_field(rows, words):
+    """The first passphrase field. "Confirm passphrase" also contains the word and must not count."""
+    plain = [row for row in rows if not any(again.lower() in row[0].lower() for again in words['passphrase_again'])]
+    return next((find(plain, w) for w in words['passphrase'] if find(plain, w)), None)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('vm')
@@ -166,14 +172,14 @@ def main():
         elif erased and not options_done and find(lines, words['partitions']):
             if args.encrypt:
                 box, rows = find(lines, words['encrypt']), screen.read()
-                first = next((find(rows, w) for w in words['passphrase'] if find(rows, w)), None)
+                first = passphrase_field(rows, words)
                 if not box:
                     print('AXIS NOT FOUND: encrypt checkbox')
                     return 4
                 if not first:
                     screen.click(*box, wait=2)
                     rows = screen.read()
-                    first = next((find(rows, w) for w in words['passphrase'] if find(rows, w)), None)
+                    first = passphrase_field(rows, words)
                 again = next((find(rows, w) for w in words['passphrase_again'] if find(rows, w)), None)
                 if not first or not again:
                     print('AXIS NOT FOUND: passphrase fields')
