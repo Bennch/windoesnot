@@ -46,3 +46,6 @@ HybridGpuCard 1.0 HybridGpuCard.qml
 RtcCard 1.0 RtcCard.qml
 TimezoneDetectCard 1.0 TimezoneDetectCard.qml
 ConnectivityCard 1.0 ConnectivityCard.qml
+SettingsLayoutCard 1.0 SettingsLayoutCard.qml
+NavPages 1.0 NavPages.qml
+NavModel 1.0 NavModel.qml

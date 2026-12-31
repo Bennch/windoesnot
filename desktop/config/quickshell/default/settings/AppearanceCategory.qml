@@ -2566,4 +2566,13 @@ Column {
         }
 
 }
+
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
+    }
+
+    // Experimental regrouped sidebar (classic stays the default); see docs/SETTINGS-LAYOUT.md
+    SettingsLayoutCard { settingsMenu: parent.settingsMenu }
 }

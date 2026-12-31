@@ -36,4 +36,17 @@ Column {
     Component { id: kernelPage; Tools.KernelCategory { width: page.width; settingsMenu: page.settingsMenu } }
 
     function tr(key) { return Lang.get(key, settingsMenu ? settingsMenu.uiLanguage : "de") }
+
+    // Grouped Settings layout: an entry such as "Kernel & performance" opens this page with its tab preselected
+    // (settingsMenu.navTab, -1 = none). The classic layout never sets it, so nothing changes there.
+    function applyNavTab() {
+        var tab = settingsMenu ? settingsMenu.navTab : -1
+        if (typeof tab === "number" && tab >= 0 && tab <= 3) section = tab
+    }
+    Connections {
+        target: page.settingsMenu
+        ignoreUnknownSignals: true
+        function onNavTabChanged() { page.applyNavTab() }
+    }
+    Component.onCompleted: applyNavTab()
 }
