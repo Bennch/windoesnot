@@ -28,12 +28,12 @@ PASSWORD = 'Test12345'
 TEXT = {
     'de': dict(icon='installier', next=['Weiter'], install=['Jetzt installieren', 'Installieren'], erase='Festplatte löschen', alongside='Parallel dazu',
                ok=['OK'], failed=['fehlgeschlagen'], done=['Alle Schritte', 'wurde auf Ihrem', 'wurde auf deinem', 'Jetzt neu starten', 'abgeschlossen'],
-               users='Vor- und Nachname', fields=['Dein vollständiger Name', 'Passwort', 'Passwort wiederholen'], summary='bersicht', partitions='Speichermedium', boot='Bootmenü',
+               users='Vor- und Nachname', fields=['Dein vollständiger Name', 'Passwort', 'Passwort wiederholen'], summary='bersicht', partitions='Speichermedium', boot='Bootmenü', boot_heading='Computer starten',
                encrypt='verschlüsseln', passphrase=['Passphrase', 'Passwort'], passphrase_again=['bestätigen', 'wiederholen'], filesystem='Dateisystem',
                refuse=['Mindestanforderungen', 'nicht erfüllt']),
     'en': dict(icon='Install', next=['Next'], install=['Install now', 'Install'], erase='Erase disk', alongside='Install alongside',
                ok=['OK'], failed=['Installation Failed'], done=['All done', 'has been installed', 'Restart now'],
-               users='What is your name', fields=['Your Full Name', 'Password', 'Repeat Password'], summary='This is an overview', partitions='Select storage', boot='Boot menu',
+               users='What is your name', fields=['Your Full Name', 'Password', 'Repeat Password'], summary='This is an overview', partitions='Select storage', boot='Boot menu', boot_heading='computer start',
                encrypt='Encrypt', passphrase=['Passphrase'], passphrase_again=['Confirm', 'Repeat'], filesystem='File system',
                refuse=['minimum requirements', 'does not meet']),
 }
@@ -126,6 +126,7 @@ def main():
                     'Hyprland >/dev/null 2>&1; do sleep 4; done'], cwd=ROOT, check=True)
     time.sleep(20)
     erased = picked = named = started = False
+    scrolled = 0
     options_done = not (args.filesystem != 'btrfs' or args.encrypt)
     last, same = None, 0
     while time.time() < end:
@@ -199,6 +200,14 @@ def main():
                     return 4
                 screen.click(*entry, wait=1)
             options_done = True
+        elif args.loader and not picked and not loader_label(lines, args.loader) and find(lines, words['boot_heading']):
+            # The pictures make the list longer than the window: scroll until the wanted entry shows.
+            if scrolled == 8:
+                print('AXIS NOT FOUND: boot loader', args.loader)
+                return 4
+            screen.ctl('wheel', '-4', '700', '500')
+            scrolled += 1
+            time.sleep(2)
         elif args.loader and not picked and loader_label(lines, args.loader):
             screen.click(*loader_label(lines, args.loader), wait=2)
             picked = True
