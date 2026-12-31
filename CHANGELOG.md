@@ -38,7 +38,7 @@ Generated from `packaging/changelog.json` (newest first). Releases with download
 - Network and time: airplane mode, a prompt for Wi-Fi sign-in pages, time zone detection on request and help when the Windows clock differs. Radio and Wi-Fi features still need a laptop test.
 - Hybrid graphics: Settings shows which GPU draws the desktop and whether the other sleeps, with a command for individual apps. Not yet tested on a hybrid-GPU laptop.
 - Recovery: boot diagnosis, boot repair on UEFI systems, password reset, file rescue and an emergency terminal have been added. The recovery screen has not yet been tested in a real session.
-- Boot menu: Limine and rEFInd can fall back to LTS after the system has started; early boot failures are not covered. Not yet tested through a real failed boot.
+- Boot menu: rEFInd falls back to the LTS kernel after three starts without sign-in; early boot failures are not covered. Tested in a virtual machine.
 - Restore points appear in the systemd-boot menu; a running system can boot into recovery once. That boot path has not yet been tested.
 - Sign-in screen: feedback for failed attempts, password visibility, keyboard layout and user selection have been improved; not yet tested at a real sign-in.
 

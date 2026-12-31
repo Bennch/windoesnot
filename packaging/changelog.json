@@ -35,7 +35,7 @@
         "Netzwerk und Uhrzeit: Flugmodus, Hinweis auf WLAN-Anmeldeseiten, Zeitzone auf Knopfdruck erkennen und Hilfe bei abweichender Windows-Uhrzeit. Die Funk- und WLAN-Funktionen brauchen noch einen Laptop-Test.",
         "Hybrid-Grafik: Die Einstellungen zeigen, welche GPU den Desktop zeichnet und ob die zweite schläft, samt Befehl für einzelne Apps. Noch nicht auf einem Hybrid-GPU-Laptop getestet.",
         "Wiederherstellung: Diagnose, Startreparatur auf UEFI-Systemen, Passwort zurücksetzen, Dateien retten und ein Notfall-Terminal sind hinzugekommen. Der Wiederherstellungsbildschirm wurde noch nicht in einer echten Sitzung getestet.",
-        "Bootmenü: Limine und rEFInd können nach einem begonnenen Systemstart auf LTS zurückfallen; frühe Startfehler bleiben davon ausgenommen. Noch nicht durch einen echten Fehlstart getestet.",
+        "Bootmenü: rEFInd fällt nach drei Starts ohne Anmeldung auf den LTS-Kernel zurück; frühe Startfehler bleiben davon ausgenommen. In einer virtuellen Maschine getestet.",
         "Wiederherstellungspunkte stehen bei systemd-boot im Bootmenü; aus dem laufenden System lässt sich einmalig in die Wiederherstellung starten. Der Startpfad ist noch nicht getestet.",
         "Anmeldebildschirm: Rückmeldung bei Fehlversuchen, Passwortsichtbarkeit, Tastaturlayout und Benutzerauswahl wurden überarbeitet; noch nicht bei einer echten Anmeldung getestet."
       ],
@@ -69,7 +69,7 @@
         "Network and time: airplane mode, a prompt for Wi-Fi sign-in pages, time zone detection on request and help when the Windows clock differs. Radio and Wi-Fi features still need a laptop test.",
         "Hybrid graphics: Settings shows which GPU draws the desktop and whether the other sleeps, with a command for individual apps. Not yet tested on a hybrid-GPU laptop.",
         "Recovery: boot diagnosis, boot repair on UEFI systems, password reset, file rescue and an emergency terminal have been added. The recovery screen has not yet been tested in a real session.",
-        "Boot menu: Limine and rEFInd can fall back to LTS after the system has started; early boot failures are not covered. Not yet tested through a real failed boot.",
+        "Boot menu: rEFInd falls back to the LTS kernel after three starts without sign-in; early boot failures are not covered. Tested in a virtual machine.",
         "Restore points appear in the systemd-boot menu; a running system can boot into recovery once. That boot path has not yet been tested.",
         "Sign-in screen: feedback for failed attempts, password visibility, keyboard layout and user selection have been improved; not yet tested at a real sign-in."
       ]
