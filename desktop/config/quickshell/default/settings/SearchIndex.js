@@ -66,7 +66,9 @@ var PAGES = [
    "monitors.profileNewHint"
   ],
   "texts": [],
-  "extra": {}
+  "extra": {
+   "monitors.resolution": "bildschirm display auflösung hertz bildwiederholrate refresh rate"
+  }
  },
  {
   "page": "background",
@@ -182,10 +184,17 @@ var PAGES = [
    "appearance.startOrb",
    "appearance.startOrbDesc",
    "appearance.startOrbChoose",
-   "appearance.startOrbImages"
+   "appearance.startOrbImages",
+   "looks.title",
+   "looks.namePlaceholder",
+   "looks.saveCurrent",
+   "looks.saveHint",
+   "looks.restore"
   ],
   "texts": [],
-  "extra": {}
+  "extra": {
+   "appearance.mode": "dunkelmodus dark mode darkmode hell dunkel light theme"
+  }
  },
  {
   "page": "alignment",
@@ -223,10 +232,16 @@ var PAGES = [
    "alignment.link.downloads",
    "alignment.link.pictures",
    "alignment.link.music",
-   "alignment.link.videos"
+   "alignment.link.videos",
+   "notifySettings.title",
+   "notifySettings.popups",
+   "notifySettings.position"
   ],
   "texts": [],
-  "extra": {}
+  "extra": {
+   "notifySettings.title": "benachrichtigung benachrichtigungen meldungen notification notifications nicht stören do not disturb dnd popups",
+   "notifySettings.popups": "nicht stören do not disturb dnd stumm"
+  }
  },
  {
   "page": "input",
@@ -314,7 +329,9 @@ var PAGES = [
    "tzdetect.apply"
   ],
   "texts": [],
-  "extra": {}
+  "extra": {
+   "maintenance.printers": "scanner drucker printer cups"
+  }
  },
  {
   "page": "accessibility",
@@ -387,6 +404,8 @@ var PAGES = [
   ],
   "texts": [],
   "extra": {
+   "power.battery": "batterie energiesparen stromsparen laufzeit akkulaufzeit battery saver",
+   "power.idle.title": "sperrbildschirm bildschirmsperre lock screen sperren automatisch sperren",
    "power.brightness": "dimmen heller dunkler dim",
    "power.nightLight": "nachtlicht nachtmodus blaulicht night light blue light"
   }
@@ -446,8 +465,16 @@ var PAGES = [
    "apps.vmClipboardHint",
    "apps.vmClipboardToggle"
   ],
-  "texts": [],
+  "texts": [
+   "files",
+   "network",
+   "devices",
+   "downloads",
+   "gpu",
+   "session"
+  ],
   "extra": {
+   "apps.defaultApps": "standard-apps standardapps standardprogramme default apps programme öffnen mit",
    "apps.shellTitle": "bash fish zsh terminal",
    "apps.vmClipboardTitle": "vm vmware qemu spice virtualbox clipboard copy paste kopieren einfügen zwischenablage virtuelle maschine"
   }
@@ -683,12 +710,19 @@ var PAGES = [
    "gpu.hybridDesc",
    "gpu.singleDesc",
    "gpu.install",
-   "gpu.noSwitch"
+   "gpu.noSwitch",
+   "diagnose.open.network",
+   "diagnose.open.bluetooth",
+   "diagnose.open.audio"
   ],
   "texts": [],
   "extra": {
-   "kernel.eac": "anticheat anti-cheat easy anti cheat secure boot tpm iommu fortnite epic",
-   "kernel.kernels": "linux arch cachyos lto mainline kernel update aktualisieren"
+   "hwcheck.disks": "festplatte ssd hdd speicher laufwerk disk storage",
+   "kernel.eac": "anticheat anti-cheat easy anti cheat secure boot tpm iommu fortnite epic spiele games gaming",
+   "kernel.kernels": "linux arch cachyos lto mainline kernel update aktualisieren",
+   "diagnose.open.network": "netzwerk network wlan wifi wi-fi internet vpn hotspot flugmodus airplane mode proxy lan ethernet",
+   "diagnose.open.bluetooth": "bluetooth kopfhörer headset funk maus pairing",
+   "diagnose.open.audio": "ton sound lautstärke volume audio lautsprecher mikrofon"
   }
  },
  {
@@ -757,10 +791,18 @@ var PAGES = [
    "security.item.encryption",
    "security.item.secure_boot",
    "security.item.screen_lock",
-   "security.item.password"
+   "security.item.password",
+   "security.item.fingerprint",
+   "security.item.dns",
+   "security.item.hardening"
   ],
   "texts": [],
-  "extra": {}
+  "extra": {
+   "security.item.screen_lock": "sperrbildschirm lock screen bildschirm sperren",
+   "security.item.fingerprint": "fingerabdruck fingerprint finger sensor fprintd",
+   "security.item.dns": "dns verschlüsselt encrypted dns dot doh nameserver",
+   "security.item.hardening": "hardening härtung haerten sysctl schutzstufe"
+  }
  },
  {
   "page": "updates",
