@@ -161,6 +161,7 @@ or [report a bug](https://github.com/Bennch/windoesnot/issues/new?template=bug_r
 English and German are both welcome.
 See the [hardware compatibility matrix](docs/HARDWARE.md) for what is tested so far.
 How WinDoesNot differs from stock CachyOS: [docs/DIFFERENCES-FROM-CACHYOS.md](docs/DIFFERENCES-FROM-CACHYOS.md).
+What is done, open or postponed: [ROADMAP.md](ROADMAP.md).
 
 Issues and ideas are welcome. The project is developed by one person with the help
 of AI coding agents (Claude Code and Codex).

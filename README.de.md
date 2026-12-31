@@ -151,6 +151,7 @@ oder [beschreibe einen Fehler](https://github.com/Bennch/windoesnot/issues/new?t
 Deutsch und Englisch sind willkommen.
 Was bisher getestet ist, zeigt die [Hardware-Kompatibilitätsmatrix](docs/HARDWARE.md) (englisch).
 Wie sich WinDoesNot von CachyOS unterscheidet: [docs/DIFFERENCES-FROM-CACHYOS.md](docs/DIFFERENCES-FROM-CACHYOS.md) (englisch).
+Was fertig, offen oder zurückgestellt ist: [ROADMAP.md](ROADMAP.md) (mit deutscher Kurzfassung).
 
 Fehlermeldungen und Ideen sind willkommen. Das Projekt wird von einer Person mit Hilfe
 von KI-Programmieragenten (Claude Code und Codex) entwickelt.
