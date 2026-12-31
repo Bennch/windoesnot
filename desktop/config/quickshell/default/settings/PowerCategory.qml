@@ -35,6 +35,8 @@ Item {
     readonly property var lidChoices: policy.canHibernate ? ["sleep", "hibernate", "nothing", "shutdown"] : ["sleep", "nothing", "shutdown"]
     readonly property var keyChoices: policy.canHibernate ? ["sleep", "hibernate", "shutdown", "ask"] : ["sleep", "shutdown", "ask"]
     readonly property bool hasBattery: !!state.battery
+    // New section/row look only in the experimental grouped Settings layout (docs/SETTINGS-LAYOUT.md); classic stays as it was.
+    readonly property bool grouped: !!(settingsMenu && settingsMenu.navLayout === "grouped")
     width: parent ? parent.width : 650
     height: content.height
 
@@ -157,192 +159,238 @@ Item {
         Note { text: page.tr("power.intro") }
         Tools.SettingsSpinner { width: 32; height: 32; running: page.busy; visible: running; color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
 
+        // Classic layout: the tray toggle sits above the battery heading as before. Grouped layout: the same switch is a
+        // row inside the "Battery" section below (same property, same handler).
         Tools.SystemToolsToggle {
+            visible: !page.grouped
             settingsMenu: page.settingsMenu
             text: page.tr("power.trayToggle")
             checked: !!(page.settingsMenu && page.settingsMenu.showBatteryTray)
             onToggled: if (page.settingsMenu) page.settingsMenu.showBatteryTray = checked
         }
-        Note { text: page.tr("apps.batteryTrayDesc") }
+        Note { visible: !page.grouped; text: page.tr("apps.batteryTrayDesc") }
 
-        Heading { text: page.tr("power.battery") }
-        Note { visible: !page.ready && page.busy; text: page.tr("systemTools.loading") }
-        Note { visible: page.ready && !page.state.battery; text: page.tr("power.noBattery") }
-        Rectangle {
-            visible: page.ready && !!page.state.battery
-            width: parent.width
-            height: batteryRows.height + 32
-            radius: settingsMenu ? settingsMenu.borderRadius : 10
-            color: page.dark ? "#141414" : "#f5f5f5"
-            border.width: 1
-            border.color: page.dark ? "#3a3a3a" : "#d0d0d0"
-            Column {
-                id: batteryRows
-                x: 16; y: 16; width: parent.width - 32; spacing: 8
-                Text {
-                    text: (page.state.battery ? page.state.battery.percentage : "0") + "%"
-                    color: page.foreground
-                    font.pixelSize: UiI.UiScale.px(28)
-                    font.bold: true
-                }
-                Note { text: page.state.battery ? page.batteryStateLabel(page.state.battery.state) : "" }
-                Note {
-                    readonly property string remaining: page.state.battery && page.state.battery.state === "charging" && page.state.battery.timeToFull
-                        ? page.tr("power.timeToFull") + " " + page.state.battery.timeToFull
-                        : (page.state.battery && page.state.battery.timeToEmpty ? page.tr("power.timeToEmpty") + " " + page.state.battery.timeToEmpty : "")
-                    visible: remaining.length > 0
-                    text: remaining
-                }
-            }
-        }
-
-        Heading { text: page.tr("power.profile") }
-        Note { text: page.tr("power.profileHint") }
-        Note { visible: page.ready && !page.state.profilesAvailable; text: page.tr("power.profileUnavailable") }
-        Row {
-            spacing: 10
-            visible: page.ready && page.state.profilesAvailable
-            Repeater {
-                model: ["power-saver", "balanced", "performance"]
-                delegate: Rectangle {
-                    required property string modelData
-                    // a plan the hardware driver does not offer stays visible but greyed out
-                    readonly property bool supported: page.state.profiles.indexOf(modelData) >= 0
-                    readonly property bool active: supported && page.state.currentProfile === modelData
-                    width: 140
-                    height: 35
-                    radius: 6
-                    color: active ? (settingsMenu ? settingsMenu.accentColor : "#fe6f2d") : (page.dark ? "#2a2a2a" : "#f0f0f0")
-                    border.width: 1
-                    border.color: page.dark ? "#3a3a3a" : "#d0d0d0"
-                    opacity: !supported ? 0.4 : (profileWorker.running ? 0.5 : 1)
-                    Behavior on color { ColorAnimation { duration: 150 } }
+        // Sections: classic layout renders them like the old page (heading + controls); grouped layout shows a muted
+        // header above a rounded container (settings/SettingsSection.qml).
+        Tools.SettingsSection {
+            settingsMenu: page.settingsMenu
+            title: page.tr("power.battery")
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: !page.ready && page.busy; text: page.tr("systemTools.loading") }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: page.ready && !page.state.battery; text: page.tr("power.noBattery") }
+            Rectangle {
+                visible: page.ready && !!page.state.battery
+                width: parent.width
+                height: batteryRows.height + 32
+                radius: page.grouped ? 0 : (settingsMenu ? settingsMenu.borderRadius : 10)
+                color: page.grouped ? "transparent" : (page.dark ? "#141414" : "#f5f5f5")
+                border.width: page.grouped ? 0 : 1
+                border.color: page.dark ? "#3a3a3a" : "#d0d0d0"
+                Column {
+                    id: batteryRows
+                    x: 16; y: 16; width: parent.width - 32; spacing: 8
                     Text {
-                        anchors.centerIn: parent
-                        text: page.tr("power.profile." + modelData)
-                        color: active ? "#ffffff" : (page.dark ? "#ffffff" : "#1a1a1a")
-                        font.pixelSize: UiI.UiScale.px(12)
+                        text: (page.state.battery ? page.state.battery.percentage : "0") + "%"
+                        color: page.foreground
+                        font.pixelSize: UiI.UiScale.px(28)
+                        font.bold: true
                     }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: supported && !profileWorker.running
-                        cursorShape: supported ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: page.setProfile(modelData)
+                    Note { text: page.state.battery ? page.batteryStateLabel(page.state.battery.state) : "" }
+                    Note {
+                        readonly property string remaining: page.state.battery && page.state.battery.state === "charging" && page.state.battery.timeToFull
+                            ? page.tr("power.timeToFull") + " " + page.state.battery.timeToFull
+                            : (page.state.battery && page.state.battery.timeToEmpty ? page.tr("power.timeToEmpty") + " " + page.state.battery.timeToEmpty : "")
+                        visible: remaining.length > 0
+                        text: remaining
                     }
                 }
             }
-        }
-        Note { visible: page.ready && page.state.profilesAvailable && page.state.profiles.indexOf("performance") < 0; text: page.tr("power.performanceMissing") }
-        Note { visible: page.profileError.length > 0; text: page.profileError; color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
-
-        Heading { text: page.tr("power.idle.title") }
-        Note { text: page.tr("power.idle.hint") }
-        Note { visible: !page.idleExists; text: page.tr("power.idle.off") }
-        Tools.SystemToolsButton {
-            visible: !page.idleExists
-            settingsMenu: page.settingsMenu
-            text: page.tr("power.idle.enable")
-            onClicked: page.setIdle("all", "", 0)
-        }
-        Note { visible: page.idleCustom; text: page.tr("power.idle.custom"); color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
-        Row {
-            visible: page.idleExists
-            width: parent.width; spacing: 10
-            Item { width: parent.width - (page.hasBattery ? 380 : 190) - (page.hasBattery ? 20 : 10); height: 1 }
-            Note { visible: page.hasBattery; width: 180; text: page.tr("power.idle.onBattery") }
-            Note { width: 180; text: page.tr("power.idle.pluggedIn") }
-        }
-        Repeater {
-            model: page.idleExists ? page.idleSteps : []
-            delegate: Row {
-                required property string modelData
-                width: content.width; spacing: 10
-                Text {
-                    width: parent.width - (page.hasBattery ? 380 : 190) - (page.hasBattery ? 20 : 10)
-                    anchors.verticalCenter: parent.verticalCenter
-                    wrapMode: Text.WordWrap
-                    text: page.tr("power.idle." + modelData)
-                    color: page.foreground
-                    font.pixelSize: UiI.UiScale.px(14)
-                }
-                Tools.SystemToolsChoice {
-                    visible: page.hasBattery
-                    settingsMenu: page.settingsMenu; width: 180
-                    labelPrefix: "power.idle.time"
-                    model: page.idleChoices[modelData]
-                    currentIndex: Math.max(0, model.indexOf(page.idle.battery[modelData]))
-                    onActivated: function(index) { page.setIdle("battery", modelData, model[index]) }
-                }
-                Tools.SystemToolsChoice {
-                    settingsMenu: page.settingsMenu; width: 180
-                    labelPrefix: "power.idle.time"
-                    model: page.idleChoices[modelData]
-                    currentIndex: Math.max(0, model.indexOf(page.idle.ac[modelData]))
-                    onActivated: function(index) { page.setIdle("ac", modelData, model[index]) }
+            Tools.SettingsRow {
+                visible: page.grouped
+                settingsMenu: page.settingsMenu
+                title: page.tr("power.trayToggle")
+                description: page.tr("apps.batteryTrayDesc")
+                Tools.SystemToolsToggle {
+                    width: 50
+                    settingsMenu: page.settingsMenu
+                    checked: !!(page.settingsMenu && page.settingsMenu.showBatteryTray)
+                    onToggled: if (page.settingsMenu) page.settingsMenu.showBatteryTray = checked
                 }
             }
         }
-        Tools.SystemToolsToggle {
-            visible: page.idleExists
-            settingsMenu: page.settingsMenu
-            text: page.tr("power.idle.password")
-            checked: page.idle.require_password
-            onToggled: page.setIdle("require_password", "", checked)
-        }
-        Note { visible: page.idleExists; text: page.tr("power.idle.passwordHint") }
-        Note { visible: page.idleError.length > 0; text: page.idleError; color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
 
-        Heading { text: page.tr("power.lid.title") }
-        Note { text: page.tr("power.lid.hint") }
-        Tools.SystemToolsButton {
-            visible: !page.samePolicy(page.policy, page.recommendedPolicy)
+        Tools.SettingsSection {
             settingsMenu: page.settingsMenu
-            text: page.tr("power.lid.recommended")
-            onClicked: page.setPolicy("all", page.recommendedPolicy)
-        }
-        Repeater {
-            model: page.hasBattery ? ["lid_battery", "lid_ac", "lid_docked"] : ["lid_ac", "lid_docked"]
-            delegate: Row {
-                required property string modelData
-                width: content.width; spacing: 10
-                Text {
-                    width: parent.width - 260 - parent.spacing
-                    anchors.verticalCenter: parent.verticalCenter
-                    wrapMode: Text.WordWrap
-                    text: page.tr("power.lid." + modelData)
-                    color: page.foreground
-                    font.pixelSize: UiI.UiScale.px(14)
+            title: page.tr("power.profile")
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; text: page.tr("power.profileHint") }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: page.ready && !page.state.profilesAvailable; text: page.tr("power.profileUnavailable") }
+            Tools.SettingsRow {
+                visible: page.ready && page.state.profilesAvailable
+                settingsMenu: page.settingsMenu
+                leftControl: true
+                Row {
+                    spacing: 10
+                    Repeater {
+                        model: ["power-saver", "balanced", "performance"]
+                        delegate: Rectangle {
+                            required property string modelData
+                            // a plan the hardware driver does not offer stays visible but greyed out
+                            readonly property bool supported: page.state.profiles.indexOf(modelData) >= 0
+                            readonly property bool active: supported && page.state.currentProfile === modelData
+                            width: page.grouped ? 130 : 140
+                            height: 35
+                            radius: 6
+                            color: active ? (settingsMenu ? settingsMenu.accentColor : "#fe6f2d") : (page.dark ? "#2a2a2a" : "#f0f0f0")
+                            border.width: 1
+                            border.color: page.dark ? "#3a3a3a" : "#d0d0d0"
+                            opacity: !supported ? 0.4 : (profileWorker.running ? 0.5 : 1)
+                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Text {
+                                anchors.centerIn: parent
+                                text: page.tr("power.profile." + modelData)
+                                color: active ? "#ffffff" : (page.dark ? "#ffffff" : "#1a1a1a")
+                                font.pixelSize: UiI.UiScale.px(12)
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: supported && !profileWorker.running
+                                cursorShape: supported ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: page.setProfile(modelData)
+                            }
+                        }
+                    }
                 }
+            }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: page.ready && page.state.profilesAvailable && page.state.profiles.indexOf("performance") < 0; text: page.tr("power.performanceMissing") }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: page.profileError.length > 0; text: page.profileError; textColor: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
+        }
+
+        Tools.SettingsSection {
+            settingsMenu: page.settingsMenu
+            title: page.tr("power.idle.title")
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; text: page.tr("power.idle.hint") }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: !page.idleExists; text: page.tr("power.idle.off") }
+            Tools.SettingsRow {
+                visible: !page.idleExists
+                settingsMenu: page.settingsMenu
+                leftControl: true
+                Tools.SystemToolsButton {
+                    settingsMenu: page.settingsMenu
+                    text: page.tr("power.idle.enable")
+                    onClicked: page.setIdle("all", "", 0)
+                }
+            }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: page.idleCustom; text: page.tr("power.idle.custom"); textColor: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
+            Tools.SettingsRow {
+                visible: page.idleExists
+                settingsMenu: page.settingsMenu
+                Row {
+                    spacing: 10
+                    Note { visible: page.hasBattery; width: 180; text: page.tr("power.idle.onBattery") }
+                    Note { width: 180; text: page.tr("power.idle.pluggedIn") }
+                }
+            }
+            Repeater {
+                model: page.idleExists ? page.idleSteps : []
+                delegate: Tools.SettingsRow {
+                    required property string modelData
+                    settingsMenu: page.settingsMenu
+                    title: page.tr("power.idle." + modelData)
+                    Row {
+                        spacing: 10
+                        Tools.SystemToolsChoice {
+                            visible: page.hasBattery
+                            settingsMenu: page.settingsMenu; width: 180
+                            labelPrefix: "power.idle.time"
+                            model: page.idleChoices[modelData]
+                            currentIndex: Math.max(0, model.indexOf(page.idle.battery[modelData]))
+                            onActivated: function(index) { page.setIdle("battery", modelData, model[index]) }
+                        }
+                        Tools.SystemToolsChoice {
+                            settingsMenu: page.settingsMenu; width: 180
+                            labelPrefix: "power.idle.time"
+                            model: page.idleChoices[modelData]
+                            currentIndex: Math.max(0, model.indexOf(page.idle.ac[modelData]))
+                            onActivated: function(index) { page.setIdle("ac", modelData, model[index]) }
+                        }
+                    }
+                }
+            }
+            Tools.SystemToolsToggle {
+                visible: page.idleExists && !page.grouped
+                settingsMenu: page.settingsMenu
+                text: page.tr("power.idle.password")
+                checked: page.idle.require_password
+                onToggled: page.setIdle("require_password", "", checked)
+            }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: page.idleExists && !page.grouped; text: page.tr("power.idle.passwordHint") }
+            Tools.SettingsRow {
+                visible: page.idleExists && page.grouped
+                settingsMenu: page.settingsMenu
+                title: page.tr("power.idle.password")
+                description: page.tr("power.idle.passwordHint")
+                Tools.SystemToolsToggle {
+                    width: 50
+                    settingsMenu: page.settingsMenu
+                    checked: page.idle.require_password
+                    onToggled: page.setIdle("require_password", "", checked)
+                }
+            }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: page.idleError.length > 0; text: page.idleError; textColor: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
+        }
+
+        Tools.SettingsSection {
+            settingsMenu: page.settingsMenu
+            title: page.tr("power.lid.title")
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; text: page.tr("power.lid.hint") }
+            Tools.SettingsRow {
+                visible: !page.samePolicy(page.policy, page.recommendedPolicy)
+                settingsMenu: page.settingsMenu
+                leftControl: true
+                Tools.SystemToolsButton {
+                    settingsMenu: page.settingsMenu
+                    text: page.tr("power.lid.recommended")
+                    onClicked: page.setPolicy("all", page.recommendedPolicy)
+                }
+            }
+            Repeater {
+                model: page.hasBattery ? ["lid_battery", "lid_ac", "lid_docked"] : ["lid_ac", "lid_docked"]
+                delegate: Tools.SettingsRow {
+                    required property string modelData
+                    settingsMenu: page.settingsMenu
+                    title: page.tr("power.lid." + modelData)
+                    Tools.SystemToolsChoice {
+                        settingsMenu: page.settingsMenu; width: 260
+                        labelPrefix: "power.action"
+                        model: page.lidChoices
+                        currentIndex: Math.max(0, model.indexOf(page.policy[modelData]))
+                        onActivated: function(index) { page.setPolicy(modelData, model[index]) }
+                    }
+                }
+            }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; text: page.tr("power.lid.dockedHint") }
+            Tools.SettingsRow {
+                settingsMenu: page.settingsMenu
+                title: page.tr("power.key.label")
                 Tools.SystemToolsChoice {
                     settingsMenu: page.settingsMenu; width: 260
                     labelPrefix: "power.action"
-                    model: page.lidChoices
-                    currentIndex: Math.max(0, model.indexOf(page.policy[modelData]))
-                    onActivated: function(index) { page.setPolicy(modelData, model[index]) }
+                    model: page.keyChoices
+                    currentIndex: Math.max(0, model.indexOf(page.policy.power_key))
+                    onActivated: function(index) { page.setPolicy("power_key", model[index]) }
                 }
             }
+            Tools.SettingsNote { settingsMenu: page.settingsMenu; visible: page.policyError.length > 0; text: page.policyError; textColor: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
         }
-        Note { text: page.tr("power.lid.dockedHint") }
-        Row {
-            width: parent.width; spacing: 10
-            Text {
-                width: parent.width - 260 - parent.spacing
-                anchors.verticalCenter: parent.verticalCenter
-                wrapMode: Text.WordWrap
-                text: page.tr("power.key.label")
-                color: page.foreground
-                font.pixelSize: UiI.UiScale.px(14)
-            }
-            Tools.SystemToolsChoice {
-                settingsMenu: page.settingsMenu; width: 260
-                labelPrefix: "power.action"
-                model: page.keyChoices
-                currentIndex: Math.max(0, model.indexOf(page.policy.power_key))
-                onActivated: function(index) { page.setPolicy("power_key", model[index]) }
-            }
+
+        // The two cards keep their own look and headings; the grouped layout only adds a muted header above them.
+        Tools.SettingsSection {
+            settingsMenu: page.settingsMenu
+            title: page.tr("power.section.more")
+            framed: false
+            plainHeader: false
+            visible: page.ready
+            Tools.BatteryAlertsCard { visible: page.ready && !!page.state.battery; settingsMenu: page.settingsMenu; power: page.state; onRefreshRequested: page.refresh() }
+            Tools.HibernateCard { visible: page.ready; settingsMenu: page.settingsMenu; status: page.state.hibernate || ({}); onRefreshRequested: page.refresh() }
         }
-        Note { visible: page.policyError.length > 0; text: page.policyError; color: settingsMenu ? settingsMenu.accentColor : "#fe6f2d" }
-        Tools.BatteryAlertsCard { visible: page.ready && !!page.state.battery; settingsMenu: page.settingsMenu; power: page.state; onRefreshRequested: page.refresh() }
-        Tools.HibernateCard { visible: page.ready; settingsMenu: page.settingsMenu; status: page.state.hibernate || ({}); onRefreshRequested: page.refresh() }
     }
 }

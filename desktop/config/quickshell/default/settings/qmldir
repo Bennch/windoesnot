@@ -49,3 +49,7 @@ ConnectivityCard 1.0 ConnectivityCard.qml
 SettingsLayoutCard 1.0 SettingsLayoutCard.qml
 NavPages 1.0 NavPages.qml
 NavModel 1.0 NavModel.qml
+SettingsSection 1.0 SettingsSection.qml
+SettingsRow 1.0 SettingsRow.qml
+SettingsNote 1.0 SettingsNote.qml
+SettingsSectionHeader 1.0 SettingsSectionHeader.qml

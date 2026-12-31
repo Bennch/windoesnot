@@ -94,3 +94,40 @@ Quickshell läuft in der Entwicklungsumgebung nicht: nichts davon wurde gerender
 Abstände der Seitenleiste (Scrollen bei 700 px Höhe), Aktiv-Markierung beim Tab-Wechsel innerhalb von "Wartung & Kernel"
 (die Markierung bleibt auf dem Eintrag, der geöffnet wurde), Wechsel der Seite Wrapper <-> klassisch, Bestätigungsleiste
 (Position, Countdown), Hell/Dunkel, Hybrid-GPU-Karte auf einem Gerät mit zwei GPUs, Drucker-Wrapper mit CUPS.
+
+## Abschnitte und Zeilen (Pilot: Akku & Energie, Aussehen)
+
+Gemeinsame Bausteine in `settings/` (alle nehmen `settingsMenu`, folgen Hell/Dunkel, Akzentfarbe und `borderRadius`):
+
+* `SettingsSection`: Titel + Kinder. Gruppiert (`settingsMenu.navLayout === "grouped"`): kleiner blasser Kopf über einem
+  abgerundeten Container; klassisch: wie bisher (fette Überschrift, Kinder mit Abstand 20, kein Container). `framed: false`
+  lässt vorhandene Karten unverändert (nur Kopf), `plainHeader: false` blendet die Überschrift klassisch aus.
+* `SettingsRow`: `title`, optional `description`, Steuerelement als Kind (rechts; mit eigener Breite, ein Switch `width: 50`).
+  Dünner Trenner über jeder sichtbaren Zeile außer der ersten (nur gruppiert); schmale Zeilen setzen das Steuerelement unter
+  den Text; `leftControl: true` für Knöpfe/Chips; `enabled: false` dimmt.
+* `SettingsNote`: erklärender Text, klassisch identisch zur seiteneigenen `Note`, gruppiert eingerückt.
+* `SettingsSectionHeader`: nur gruppiert sichtbarer Kopf für Seiten, die ihre Blöcke behalten (Aussehen).
+
+Umsetzung ohne zweite Seite: dieselben Kinder in beiden Aufbauten; Bausteine schalten nur Optik um. Wo klassisch ein anderes
+Steuerelement steht (Schalter mit Text, `SystemToolsToggle`), gibt es ein Paar mit `visible: !grouped` / `visible: grouped`.
+
+Rezept für eine weitere Seite:
+
+1. `readonly property bool grouped: !!(settingsMenu && settingsMenu.navLayout === "grouped")` in die Seite.
+2. Je `Heading` samt zugehörigen Steuerelementen ein `Tools.SettingsSection { settingsMenu: page.settingsMenu; title: ... }`.
+3. `Note` -> `Tools.SettingsNote`; Fehlerfarbe über `textColor`.
+4. Zeile "Text links, Auswahl/Schalter rechts" -> `Tools.SettingsRow { title: ...; <Steuerelement mit fester Breite> }`.
+5. Einzelne Knöpfe/Chips -> `SettingsRow { leftControl: true; ... }`.
+6. Eigene Karten: `framed: false`, `plainHeader: false` im Abschnitt.
+7. Neue Dateien in `qmldir`, Texte de+en, `PAGES` im Suchindex-Generator, Testfixtures kopieren die vier Dateien.
+8. Ids und Funktionen bleiben; `tests/test-settings-rows-ui.py` und der Seitentest müssen ohne QML-Warnung laufen.
+9. Klassisch muss pixelgleich bleiben (Abstand, Schriftgrößen): vergleichen.
+10. Visuell in beiden Aufbauten, Hell/Dunkel, 650 px und schmaler prüfen.
+
+Pilot: Akku & Energie (Abschnitte Akku, Energieprofil, Inaktivität und Sperre, Deckel und Netzschalter, dazu "Warnungen und
+Ruhezustand" mit den unveränderten Karten). Aussehen: nur Kopfzeilen (Farben und Modus, Fenster, Themes und Symbole, Titelleiste)
+über den bestehenden Blöcken; die Theme-Kacheln oben (`ThemePresets`) blieben unangetastet. Als Nächstes nach Nutzen:
+Bildschirm (`MonitorsCategory`), Eingabe/Zeit, Barrierefreiheit, Sicherheit, Backups, Apps; danach Aussehen-Blöcke in echte
+Zeilen umbauen (Modus, Radius, Abstände als `SettingsRow` mit Schieber). Nicht gerendert (kein quickshell hier): visuell prüfen
+sind Abstände klassisch gegen vorher, Kartenhöhe/Trenner gruppiert, Akku-Status ohne Rahmen im Container, Profil-Chips (130 px)
+bei schmaler Seite, Idle-Zeile mit zwei Auswahlfeldern (370 px) bei 500 px Breite, Hell-Modus.

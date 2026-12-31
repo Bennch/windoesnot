@@ -37,6 +37,9 @@ PAGES['apps'] += ['FileManagerSettings', 'FlatpakPermissions', 'SharedFolders', 
 PAGES['maintenance'] += ['DiagnoseCategory', 'ExportSystem']
 PAGES['backups'] += ['FileBackupCard']
 PAGES['backups'] += ['BootFallbackCard']
+# Shared section/row building blocks (docs/SETTINGS-LAYOUT.md); they hold no texts of their own, listed so words added to them stay searchable.
+PAGES['power'] += ['SettingsSection', 'SettingsRow', 'SettingsNote']
+PAGES['appearance'] += ['SettingsSectionHeader']
 # Tabbed pages: which tab renders a file. The grouped Settings layout (docs/SETTINGS-LAYOUT.md) opens a hit on the entry of
 # its tab. Additive: entries get an optional "tabs" map (key or text -> tab number); without it a hit has no tab.
 TABS = {'maintenance': {'AccountCategory': 0, 'ExportSystem': 0, 'MaintenanceCategory': 1, 'KernelCategory': 2, 'HybridGpuCard': 2, 'DiagnoseCategory': 3}}
