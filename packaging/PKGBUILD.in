@@ -40,7 +40,7 @@ _license() {
 package_windoesnot-desktop() {
     pkgdesc='WinDoesNot desktop code and new-user defaults'
     install=windoesnot-desktop.install
-    depends=("windoesnot-tools=$pkgver-$pkgrel" "windoesnot-plugins=$pkgver-$pkgrel" "windoesnot-components=$pkgver-$pkgrel" windoesnot-device-manager windoesnot-bluetooth windoesnot-network quickshell hyprland hyprpicker hyprlock hypridle hyprsunset ddcutil imagemagick upower power-profiles-daemon hyprshot ghostty foot nautilus localsend xorg-setxkbmap xorg-xrandr xorg-xsetroot python-gobject python-pycups gtk4 rsync restic ntfs-3g cryptsetup python-cairo python-evdev python-requests python-websockets qt6-5compat qt6-svg qt6-multimedia qt6-virtualkeyboard qt6-imageformats qt6-wayland qt6-declarative gtk4-layer-shell adw-gtk-theme swaync wl-clipboard wl-clip-persist cliphist jq libnotify grim slurp xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-user-dirs squeekboard ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols noto-fonts-emoji fish polkit-gnome network-manager-applet nm-connection-editor pavucontrol blueman nautilus-python swaybg)
+    depends=("windoesnot-tools=$pkgver-$pkgrel" "windoesnot-plugins=$pkgver-$pkgrel" "windoesnot-components=$pkgver-$pkgrel" windoesnot-device-manager windoesnot-bluetooth windoesnot-network quickshell hyprland hyprpicker hyprlock hypridle hyprsunset ddcutil imagemagick upower power-profiles-daemon hyprshot ghostty foot nautilus localsend xorg-setxkbmap xorg-xrandr xorg-xsetroot python-gobject python-pycups gtk4 rsync restic ntfs-3g cryptsetup python-cairo python-evdev python-requests python-websockets qt6-5compat qt6-svg qt6-multimedia qt6-virtualkeyboard qt6-imageformats qt6-wayland qt6-declarative gtk4-layer-shell adw-gtk-theme swaync wl-clipboard wl-clip-persist cliphist jq libnotify grim slurp xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-user-dirs squeekboard ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols noto-fonts-emoji fish polkit-gnome network-manager-applet nm-connection-editor pavucontrol blueman nautilus-python swaybg brightnessctl fprintd)
     if [[ $WINDOESNOT_PLUGIN_PIN == 0 || $WINDOESNOT_COMPONENT_PIN == 0 ]]; then
         local dependency
         local -a optional_components=()
@@ -121,16 +121,34 @@ package_windoesnot-tools() {
     install -Dm644 desktop/lib/windoesnot/browser_theme.py "$pkgdir/usr/lib/windoesnot/browser_theme.py"
     install -Dm755 desktop/lib/windoesnot/recovery.py "$pkgdir/usr/lib/windoesnot/recovery.py"
     install -Dm755 desktop/lib/windoesnot/recovery_env.py "$pkgdir/usr/lib/windoesnot/recovery_env.py"
+    install -Dm755 desktop/lib/windoesnot/rescue.py "$pkgdir/usr/lib/windoesnot/rescue.py"
     install -Dm755 desktop/lib/windoesnot/remove_old_os.py "$pkgdir/usr/lib/windoesnot/remove_old_os.py"
     install -Dm644 desktop/lib/windoesnot/mirror.py "$pkgdir/usr/lib/windoesnot/mirror.py"
     install -Dm755 desktop/lib/windoesnot/mirror_check.py "$pkgdir/usr/lib/windoesnot/mirror_check.py"
     install -Dm644 desktop/lib/windoesnot/update_channel.py "$pkgdir/usr/lib/windoesnot/update_channel.py"
+    install -Dm644 desktop/lib/windoesnot/hardening.py "$pkgdir/usr/lib/windoesnot/hardening.py"
+    install -Dm644 desktop/lib/windoesnot/secureboot.py "$pkgdir/usr/lib/windoesnot/secureboot.py"
+    install -Dm644 desktop/share/windoesnot/hardening/standard.conf "$pkgdir/usr/share/windoesnot/hardening/standard.conf"
+    install -Dm644 desktop/share/windoesnot/hardening/strict.conf "$pkgdir/usr/share/windoesnot/hardening/strict.conf"
+    install -Dm644 desktop/share/windoesnot/hardening/maximum.conf "$pkgdir/usr/share/windoesnot/hardening/maximum.conf"
     install -Dm644 desktop/lib/windoesnot/finder.py "$pkgdir/usr/lib/windoesnot/finder.py"
     install -Dm755 desktop/lib/windoesnot/snapshot_export.py "$pkgdir/usr/lib/windoesnot/snapshot_export.py"
     install -Dm644 desktop/lib/windoesnot/filebackup.py "$pkgdir/usr/lib/windoesnot/filebackup.py"
     install -Dm644 desktop/lib/windoesnot/mirror-packages.py "$pkgdir/usr/lib/windoesnot/mirror-packages.py"
     install -Dm644 desktop/share/systemd/system/windoesnot-mirror-packages.service "$pkgdir/usr/lib/systemd/system/windoesnot-mirror-packages.service"
     install -Dm644 desktop/lib/windoesnot/livedata.py "$pkgdir/usr/lib/windoesnot/livedata.py"
+    install -Dm644 desktop/lib/windoesnot/fingerprint.py "$pkgdir/usr/lib/windoesnot/fingerprint.py"
+    install -Dm644 desktop/lib/windoesnot/display_mode.py "$pkgdir/usr/lib/windoesnot/display_mode.py"
+    install -Dm644 desktop/lib/windoesnot/fnkeys.py "$pkgdir/usr/lib/windoesnot/fnkeys.py"
+    install -Dm644 desktop/lib/windoesnot/idle_config.py "$pkgdir/usr/lib/windoesnot/idle_config.py"
+    install -Dm644 desktop/share/windoesnot/logind/50-windoesnot-lid.conf "$pkgdir/usr/share/windoesnot/logind/50-windoesnot-lid.conf"
+    install -Dm644 desktop/share/windoesnot/idle/hypridle.conf "$pkgdir/usr/share/windoesnot/idle/hypridle.conf"
+    install -Dm644 desktop/lib/windoesnot/hibernate.py "$pkgdir/usr/lib/windoesnot/hibernate.py"
+    install -Dm644 desktop/lib/windoesnot/airplane.py "$pkgdir/usr/lib/windoesnot/airplane.py"
+    install -Dm644 desktop/lib/windoesnot/connectivity.py "$pkgdir/usr/lib/windoesnot/connectivity.py"
+    install -Dm644 desktop/lib/windoesnot/hybrid_gpu.py "$pkgdir/usr/lib/windoesnot/hybrid_gpu.py"
+    install -Dm644 desktop/lib/windoesnot/rtc.py "$pkgdir/usr/lib/windoesnot/rtc.py"
+    install -Dm644 desktop/lib/windoesnot/timezone_geo.py "$pkgdir/usr/lib/windoesnot/timezone_geo.py"
     install -Dm755 desktop/lib/windoesnot/system_tools.py "$pkgdir/usr/lib/windoesnot/system_tools.py"
     install -Dm755 desktop/lib/windoesnot/media_check.py "$pkgdir/usr/lib/windoesnot/media_check.py"
     install -Dm755 desktop/lib/windoesnot/hwcheck.py "$pkgdir/usr/lib/windoesnot/hwcheck.py"
@@ -160,6 +178,11 @@ package_windoesnot-tools() {
     install -Dm644 desktop/share/systemd/system/windoesnot-sdboot-snapshots.path "$pkgdir/usr/lib/systemd/system/windoesnot-sdboot-snapshots.path"
     install -Dm644 desktop/share/systemd/system/windoesnot-sdboot-snapshots.service "$pkgdir/usr/lib/systemd/system/windoesnot-sdboot-snapshots.service"
     install -Dm644 desktop/share/systemd/system/windoesnot-boot-health.service "$pkgdir/usr/lib/systemd/system/windoesnot-boot-health.service"
+    install -Dm755 desktop/lib/windoesnot/boot_fallback.py "$pkgdir/usr/lib/windoesnot/boot_fallback.py"
+    install -Dm644 desktop/share/systemd/system/windoesnot-boot-fallback.service "$pkgdir/usr/lib/systemd/system/windoesnot-boot-fallback.service"
+    install -Dm644 desktop/share/systemd/system/windoesnot-boot-fallback.path "$pkgdir/usr/lib/systemd/system/windoesnot-boot-fallback.path"
+    install -Dm644 desktop/share/systemd/system/windoesnot-boot-fallback-refresh.service "$pkgdir/usr/lib/systemd/system/windoesnot-boot-fallback-refresh.service"
+    install -Dm644 desktop/share/libalpm/hooks/zzzzz-windoesnot-boot-fallback.hook "$pkgdir/usr/share/libalpm/hooks/zzzzz-windoesnot-boot-fallback.hook"
     install -Dm755 desktop/share/NetworkManager/dispatcher.d/90-windoesnot-first-network "$pkgdir/usr/lib/NetworkManager/dispatcher.d/90-windoesnot-first-network"
     # Public verification material for future images; repository setup is explicit.
     install -Dm644 packaging/release-key/RELEASE-KEY.asc "$pkgdir/usr/share/windoesnot/repository/RELEASE-KEY.asc"

@@ -75,6 +75,8 @@ if isolated or primary ~= "" then
     hl.workspace_rule({workspace = "1", monitor = isolated and "WAYLAND-1" or primary, default = true})
 end
 for _, device in ipairs(personal.devices or reference.devices) do hl.device(device) end
+local touchpadFile = io.open(root .. "touchpad.lua", "r")
+if touchpadFile then touchpadFile:close(); dofile(root .. "touchpad.lua")(state) end
 for _, gesture in ipairs(reference.gestures) do hl.gesture(gesture) end
 for _, curve in ipairs(reference.curves) do hl.curve(curve[1], curve[2]) end
 for _, animation in ipairs(reference.animations) do hl.animation(animation) end

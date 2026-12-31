@@ -25,6 +25,8 @@ Item {
     property string ethernetMessage: ""
     property bool ethernetWanted: false
     property bool ethernetNeedsReset: false   // after a failed connect: the next click resets the network card (asks for the password)
+    // Airplane mode (rfkill through windoesnot-airplane): "on", "off" or "unavailable" (no radio switches, e.g. a desktop PC)
+    property string airplaneState: "unavailable"
     property string connectionType: "none"  // "wifi", "ethernet", "none"
     property bool windowVisible: false
     property string currentConnection: ""
@@ -74,6 +76,7 @@ Item {
         if (!getCurrentConnectionProc.running) getCurrentConnectionProc.running = true
         if (!getActiveWifiProc.running) getActiveWifiProc.running = true
         if (!getEthernetStateProc.running) getEthernetStateProc.running = true
+        if (!getAirplaneProc.running) getAirplaneProc.running = true
     }
 
     property bool scanWifiAfterStatus: false
@@ -102,6 +105,26 @@ Item {
     Timer { interval: 7000; repeat: false; running: getCurrentConnectionProc.running; onTriggered: getCurrentConnectionProc.running = false }
     Timer { interval: 7000; repeat: false; running: getActiveWifiProc.running; onTriggered: getActiveWifiProc.running = false }
     Timer { interval: 16000; repeat: false; running: getAvailableNetworksProc.running; onTriggered: getAvailableNetworksProc.running = false }
+
+    // Airplane mode: read the state with the Wi-Fi state (nmcli sees the same rfkill switch, so both tiles agree)
+    Process {
+        id: getAirplaneProc
+        command: ["windoesnot-bounded", "6", "windoesnot-airplane", "status"]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var value = this.text.trim()
+                networkPanel.airplaneState = (value === "on" || value === "off") ? value : "unavailable"
+            }
+        }
+    }
+    Timer { interval: 7000; repeat: false; running: getAirplaneProc.running; onTriggered: getAirplaneProc.running = false }
+    Process {
+        id: toggleAirplaneProc
+        command: ["windoesnot-bounded", "12", "windoesnot-airplane", "toggle"]
+        running: false
+        onRunningChanged: if (!running) Qt.callLater(function() { networkPanel.updateNetworkState(true) })
+    }
 
     // Toggle WiFi
     Process {
@@ -637,6 +660,43 @@ Item {
                 color: networkPanel.accentColor
             }
 
+            // Airplane mode
+            Rectangle {
+                visible: networkPanel.airplaneState !== "unavailable"
+                width: parent.width
+                height: visible ? 32 : 0
+                radius: 8
+                color: darkMode
+                    ? (airplaneMouseArea.containsMouse ? Qt.rgba(0.16, 0.16, 0.16, 0.6) : Qt.rgba(0.12, 0.12, 0.12, 0.4))
+                    : (airplaneMouseArea.containsMouse ? Qt.rgba(0.85, 0.85, 0.85, 0.8) : Qt.rgba(0.88, 0.88, 0.88, 0.7))
+                border.width: networkPanel.airplaneState === "on" ? 2 : 1
+                border.color: networkPanel.airplaneState === "on" ? networkPanel.accentColor : (darkMode ? Qt.rgba(0.23, 0.23, 0.23, 0.5) : Qt.rgba(0.7, 0.7, 0.7, 0.8))
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Lang.get("network.airplane", uiLanguage)
+                    font.pixelSize: UiI.UiScale.px(12)
+                    color: networkPanel.airplaneState === "on" ? networkPanel.accentColor : (darkMode ? "#cccccc" : "#333333")
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Lang.get(networkPanel.airplaneState === "on" ? "network.airplaneOn" : "network.airplaneOff", uiLanguage)
+                    font.pixelSize: UiI.UiScale.px(11)
+                    color: networkPanel.airplaneState === "on" ? networkPanel.accentColor : (darkMode ? "#999999" : "#666666")
+                }
+                MouseArea {
+                    id: airplaneMouseArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (!toggleAirplaneProc.running) toggleAirplaneProc.running = true
+                }
+            }
+
             Rectangle {
                 width: parent.width
                 height: 1
@@ -969,7 +1029,7 @@ Item {
 
                 Rectangle {
                     width: parent.width
-                    height: 130
+                    height: networkPanel.airplaneState === "unavailable" ? 130 : 85
                     radius: 8
                     color: darkMode ? Qt.rgba(0.1, 0.1, 0.1, 0.5) : Qt.rgba(0.9, 0.9, 0.9, 0.8)
                     border.width: 1

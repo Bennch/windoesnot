@@ -14,6 +14,16 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = [
     ('desktop/lib/windoesnot/system_tools.py', '/usr/lib/windoesnot/system_tools.py', 0o755),
     ('desktop/lib/windoesnot/update_channel.py', '/usr/lib/windoesnot/update_channel.py', 0o644),
+    ('desktop/lib/windoesnot/hardening.py', '/usr/lib/windoesnot/hardening.py', 0o644),
+    ('desktop/lib/windoesnot/hibernate.py', '/usr/lib/windoesnot/hibernate.py', 0o644),
+    ('desktop/lib/windoesnot/airplane.py', '/usr/lib/windoesnot/airplane.py', 0o644),
+    ('desktop/lib/windoesnot/connectivity.py', '/usr/lib/windoesnot/connectivity.py', 0o644),
+    ('desktop/lib/windoesnot/hybrid_gpu.py', '/usr/lib/windoesnot/hybrid_gpu.py', 0o644),
+    ('desktop/lib/windoesnot/rtc.py', '/usr/lib/windoesnot/rtc.py', 0o644),
+    ('desktop/lib/windoesnot/boot_fallback.py', '/usr/lib/windoesnot/boot_fallback.py', 0o755),
+    ('desktop/lib/windoesnot/rescue.py', '/usr/lib/windoesnot/rescue.py', 0o644),
+    ('desktop/lib/windoesnot/timezone_geo.py', '/usr/lib/windoesnot/timezone_geo.py', 0o644),
+    ('desktop/lib/windoesnot/secureboot.py', '/usr/lib/windoesnot/secureboot.py', 0o644),
     ('desktop/share/polkit-1/actions/org.windoesnot.system.policy', '/usr/share/polkit-1/actions/org.windoesnot.system.policy', 0o644),
 ]
 

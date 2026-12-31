@@ -24,7 +24,14 @@ import tomllib
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hardening
+import secureboot
 import update_channel
+import fingerprint
+import hibernate
+import rtc
+import connectivity
+import hybrid_gpu
 
 LANGUAGE_SETUP_API = 1
 LOCALE_GEN = Path("/etc/locale.gen")
@@ -53,6 +60,16 @@ SHELLS = ('bash', 'fish', 'zsh')
 DB_LOCK = Path('/var/lib/pacman/db.lck')
 MIRRORS_MARKER = Path('/var/lib/windoesnot/mirrors-ranked')
 LITE_MODE_FLAG = Path('/etc/windoesnot/lite-mode')
+LOGIND_USER_DROPIN = Path('/etc/systemd/logind.conf.d/60-windoesnot-user.conf')
+LOGIND_PRESET_DROPIN = Path('/etc/systemd/logind.conf.d/50-windoesnot-lid.conf')  # copied there by the installer, new installs only
+# systemd's own defaults: what an existing machine does until the user chooses otherwise.
+POWER_POLICY_DEFAULTS = {'lid_battery': 'sleep', 'lid_ac': 'sleep', 'lid_docked': 'nothing', 'power_key': 'shutdown'}
+LID_CHOICES = ('sleep', 'hibernate', 'nothing', 'shutdown')
+POWER_KEY_CHOICES = ('sleep', 'hibernate', 'shutdown', 'ask')
+LOGIND_ACTION = {'sleep': 'suspend', 'hibernate': 'hibernate', 'nothing': 'ignore', 'shutdown': 'poweroff', 'ask': 'ignore'}
+LOGIND_KEYS = {'lid_battery': 'HandleLidSwitch', 'lid_ac': 'HandleLidSwitchExternalPower',
+               'lid_docked': 'HandleLidSwitchDocked', 'power_key': 'HandlePowerKey'}
+POWER_KEY_ASK_MARKER = '# windoesnot-power-key=ask'
 CHANNEL_FILE = update_channel.CHANNEL_FILE
 PACMAN_DROPIN = update_channel.DROPIN_FILE
 REFIND_CONF =Path('/boot/EFI/refind/refind.conf')
@@ -493,7 +510,202 @@ def power_profiles():
 def power_status():
     profiles, current = power_profiles()
     return {'battery': battery_info(), 'profiles': profiles, 'currentProfile': current,
-            'profilesAvailable': available('powerprofilesctl')}
+            'profilesAvailable': available('powerprofilesctl'),
+            'criticalPolicy': critical_policy(), 'criticalAction': critical_upower_action(),
+            'hibernate': hibernate_status()}
+
+
+def critical_policy():
+    """'' on systems that never made a choice: UPower keeps doing whatever it did before."""
+    try:
+        value = hibernate.CRITICAL_POLICY_FILE.read_text().strip()
+    except OSError:
+        return ''
+    return value if value in hibernate.CRITICAL_CHOICES else ''
+
+
+def critical_upower_action():
+    try:
+        return hibernate.parse_upower_conf(hibernate.UPOWER_CONF.read_text()).get('CriticalPowerAction', '')
+    except OSError:
+        return ''
+
+
+def status_run(argv):
+    """Read-only systemctl query for hibernate.status(); (returncode, stdout)."""
+    try:
+        result = subprocess.run(argv, env=ENV, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return 1, ''
+    return result.returncode, result.stdout
+
+
+def hibernate_status():
+    return hibernate.status(run=status_run)
+
+
+def battery_critical_sync(policy=None):
+    """Write the critical action (and thresholds) into UPower.conf for the stored policy and the current hibernate state."""
+    policy = policy or critical_policy()
+    if not policy:
+        return ''   # existing install without an explicit choice: never change UPower silently
+    action = hibernate.critical_action(policy, hibernate_status()['available'])
+    try:
+        text = hibernate.UPOWER_CONF.read_text()
+    except OSError:
+        text = '[UPower]\n'
+    new = hibernate.upower_conf_with(text, action)
+    if new != text:
+        atomic_write(hibernate.UPOWER_CONF, new)
+        command('/usr/bin/systemctl', 'try-restart', 'upower.service', timeout=30)
+    return action
+
+
+def battery_critical_set(payload):
+    atomic_write(hibernate.CRITICAL_POLICY_FILE, payload['action'] + '\n')
+    return {'reboot': False, 'criticalAction': battery_critical_sync(payload['action'])}
+
+
+def root_mount():
+    fields = query('/usr/bin/findmnt', '-n', '-o', 'FSROOT,FSTYPE,UUID,OPTIONS', '--mountpoint', '/', timeout=10).split()
+    if len(fields) < 3:
+        raise ValueError('Cannot read the root filesystem')
+    return {'fsroot': fields[0], 'fstype': fields[1], 'uuid': fields[2] if fields[1] == 'btrfs' else '',
+            'options': fields[3] if len(fields) > 3 else ''}
+
+
+def hibernate_run(argvs):
+    for argv in argvs:
+        command(*argv, timeout=900)
+
+
+def hibernate_enable():
+    info = hibernate_status()
+    if info['enabled']:
+        return {'reboot': False, 'hibernate': info}
+    if info['reason'] != 'not-enabled':
+        raise ValueError(info['reason'])
+    mount = root_mount()
+    if mount['fstype'] == 'btrfs' and mount['fsroot'] != '/@':
+        raise ValueError('Hibernation requires the standard @ root layout')
+    size = info['sizeBytes']
+    hibernate.preflight(info['totalBytes'], info['freeBytes'], size)
+    top = Path('/run/windoesnot-hibernate/top')
+    plan = hibernate.plan_enable(mount['fstype'], size, mount['uuid'], str(top))
+    fstab_path = Path('/etc/fstab')
+    old_fstab = fstab_path.read_text()
+    block = hibernate.fstab_block(mount['fstype'], mount['uuid'], mount['options'])
+    new_fstab = hibernate.fstab_with_block(old_fstab, block)
+    swapfile = plan['swapfile']
+    try:
+        if mount['fstype'] == 'btrfs':
+            top.mkdir(parents=True, mode=0o700, exist_ok=True)
+            hibernate_run(plan['prepare'])
+            try:
+                if not (top / hibernate.SWAP_SUBVOLUME).exists():
+                    command(*plan['subvolume'])
+            finally:
+                hibernate_run(plan['release'])
+            Path(hibernate.BTRFS_SWAP_DIR).mkdir(mode=0o700, exist_ok=True)
+            command('/usr/bin/mount', '-t', 'btrfs', '-o', hibernate.btrfs_mount_options(mount['options']),
+                    'UUID=' + mount['uuid'], hibernate.BTRFS_SWAP_DIR)
+        if Path(swapfile).exists():
+            raise ValueError('A swap file already exists at ' + swapfile)
+        hibernate_run(plan['file'])
+        hibernate_run(hibernate.plan_activate(swapfile))
+        hibernate.write_atomic(fstab_path, new_fstab)
+    except Exception:
+        # Roll back what was created so a failed enable leaves no half-configured swap.
+        try:
+            hibernate_disable(mount)
+        except Exception:
+            pass
+        raise
+    battery_critical_sync()
+    return {'reboot': False, 'hibernate': hibernate_status()}
+
+
+def hibernate_disable(mount=None):
+    mount = mount or root_mount()
+    top = Path('/run/windoesnot-hibernate/top')
+    plan = hibernate.plan_disable(mount['fstype'], str(top), mount['uuid'] or None)
+    swapfile = hibernate.BTRFS_SWAPFILE if mount['fstype'] == 'btrfs' else hibernate.EXT4_SWAPFILE
+    # fstab first: a failed removal below must not leave a boot-time entry for a half deleted file.
+    fstab_path = Path('/etc/fstab')
+    text = fstab_path.read_text()
+    if hibernate.has_fstab_block(text):
+        hibernate.write_atomic(fstab_path, hibernate.fstab_without_block(text))
+    if swapfile in Path('/proc/swaps').read_text():
+        command(*plan['off'][0], timeout=900)
+    if mount['fstype'] == 'btrfs':
+        if os.path.ismount(hibernate.BTRFS_SWAP_DIR):
+            command(*plan['unmount'][0])
+        top.mkdir(parents=True, mode=0o700, exist_ok=True)
+        hibernate_run(plan['prepare'])
+        try:
+            if (top / hibernate.SWAP_SUBVOLUME).exists():
+                command(*plan['subvolume'])
+        finally:
+            hibernate_run(plan['release'])
+        try:
+            Path(hibernate.BTRFS_SWAP_DIR).rmdir()
+        except OSError:
+            pass
+    else:
+        Path(plan['remove']).unlink(missing_ok=True)
+    battery_critical_sync()
+    return {'reboot': False, 'hibernate': hibernate_status()}
+
+
+def can_hibernate():
+    """True when logind says hibernation works (needs swap and a resume setup); read only."""
+    try:
+        return query('/usr/bin/systemctl', 'can-hibernate', allowed=(0, 1), timeout=10) == 'yes'
+    except (RuntimeError, FileNotFoundError, subprocess.TimeoutExpired):
+        return False
+
+
+def power_policy_read(path=None):
+    """What the lid and the power button do now: the user's drop-in over the installer preset over systemd's defaults."""
+    values = dict(POWER_POLICY_DEFAULTS)
+    text = ''
+    for source in ((LOGIND_PRESET_DROPIN, path or LOGIND_USER_DROPIN)):
+        try:
+            text += source.read_text() + '\n'
+        except OSError:
+            pass
+    reverse = {v: k for k, v in LOGIND_ACTION.items() if k != 'ask'}
+    for line in text.splitlines():
+        key, sep, value = line.strip().partition('=')
+        for name, logind_key in LOGIND_KEYS.items():
+            if sep and key == logind_key and value in reverse:
+                values[name] = reverse[value]
+    if POWER_KEY_ASK_MARKER in text.splitlines() and values['power_key'] == 'nothing':
+        values['power_key'] = 'ask'
+    return values
+
+
+def power_policy_status():
+    return {**power_policy_read(), 'canHibernate': can_hibernate()}
+
+
+def power_policy_render(payload):
+    lines = ['# Written by Settings > Power. Overrides 50-windoesnot-lid.conf.']
+    if payload['power_key'] == 'ask':
+        lines.append(POWER_KEY_ASK_MARKER)
+    lines.append('[Login]')
+    for name, logind_key in LOGIND_KEYS.items():
+        lines.append(f'{logind_key}={LOGIND_ACTION[payload[name]]}')
+    return '\n'.join(lines) + '\n'
+
+
+def power_policy_set(payload):
+    if 'hibernate' in payload.values() and not can_hibernate():
+        raise ValueError('Hibernate is not available on this system')
+    atomic_write(LOGIND_USER_DROPIN, power_policy_render(payload), 0o644)
+    # logind rereads its configuration on SIGHUP; no reboot and no restart of the session.
+    command('/usr/bin/systemctl', 'kill', '-s', 'HUP', 'systemd-logind', timeout=20)
+    return {'reboot': False, 'policy': power_policy_read()}
 
 
 def require_online():
@@ -688,6 +900,34 @@ def bootloader_theme_set(payload):
     else:
         raise ValueError('Bootloader theme is not supported for this bootloader')
     return {'reboot': False}
+
+
+def boot_fallback_status():
+    """Limine/rEFInd software fallback (boot_fallback.py) plus the loader, for the Settings card. Unprivileged."""
+    import boot_fallback
+    return boot_fallback.status()
+
+
+def boot_fallback_set(payload):
+    """Opt in to or out of the Limine/rEFInd fallback. Turning it off also restores the normal default."""
+    import boot_fallback
+    try:
+        if payload['enabled']:
+            boot_fallback.enable(Path('/'), require_health_enabled=True)
+        else:
+            boot_fallback.disable(Path('/'))
+    except boot_fallback.Refusal as refusal:
+        raise ValueError('boot-fallback:' + refusal.code) from None
+    return {'reboot': False}
+
+
+def boot_recovery_once():
+    """The next start (only) goes to the recovery image, or to the LTS kernel where there is no image."""
+    import rescue
+    try:
+        return {'reboot': False, **rescue.boot_once_recovery(bootloader=bootloader())}
+    except rescue.RescueError as error:
+        raise ValueError(str(error)) from None
 
 
 def sddm_theme_status():
@@ -888,6 +1128,36 @@ def sddm_write_conf(current, general_extra):
     atomic_write(SDDM_CONF, buffer.getvalue())
 
 
+def sddm_hint_text(text, enabled):
+    """theme.conf.user text with exactly one FingerprintHint line in [General] (removed again when disabled)."""
+    lines = [l for l in text.splitlines() if not re.match(r'\s*FingerprintHint\s*=', l)]
+    if enabled:
+        entry = 'FingerprintHint="true"'
+        for i, line in enumerate(lines):
+            if line.strip() == '[General]':
+                lines.insert(i + 1, entry)
+                break
+        else:
+            lines += ['[General]', entry]
+    return '\n'.join(lines) + '\n'
+
+
+def sddm_apply_fingerprint_hint(enabled, theme=None):
+    """Show/hide the greeter's fingerprint hint line (and let an empty password start fprintd) for the active theme."""
+    theme = theme or sddm_theme_status()['theme']
+    if theme not in SDDM_PRESETS:
+        return False
+    path = SDDM_THEMES_DIR / theme / 'theme.conf.user'
+    try:
+        text = path.read_text()
+    except OSError:
+        return False
+    new = sddm_hint_text(text, bool(enabled))
+    if new != text:
+        atomic_write(path, new)
+    return True
+
+
 def sddm_set_theme(payload):
     theme = payload['theme']
     account = shell_account()
@@ -924,6 +1194,10 @@ def sddm_set_theme(payload):
             'GreeterEnvironment': ('QML2_IMPORT_PATH=/usr/share/sddm/themes/silentsddm/components/,'
                                     'QT_IM_MODULE=qtvirtualkeyboard'),
         })
+    try:  # keep the fingerprint hint across a theme switch (theme.conf.user was just rewritten)
+        sddm_apply_fingerprint_hint(fingerprint.pam_state()['login'], theme)
+    except (OSError, ValueError):
+        pass
     return {'reboot': False}
 
 
@@ -1087,13 +1361,30 @@ def read_stdin_payload(action):
 def validate(action, payload):
     if type(payload) is not dict:
         raise ValueError('Arguments must be an object')
-    if action in ('kernel-status', 'kernel-check', 'eac-tools-install', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
+    if action in ('kernel-status', 'kernel-check', 'eac-tools-install', 'maintenance-status', 'shell-status', 'power-status', 'power-policy-status', 'sddm-theme-status',
                   'bootloader-theme-status',
-                  'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
+                  'hardening-status', 'hibernate-status', 'hibernate-enable', 'hibernate-disable', 'scx-install', 'scx-stop', 'mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove',
                   'drivers-configure', 'printer-service-start', 'firmware-apply',
                   'gaming-next-set', 'gaming-next-clear') + STDIN_ACTIONS:
         if payload:
             raise ValueError('This action takes no arguments')
+    elif action == 'battery-critical-set':
+        if set(payload) != {'action'} or payload['action'] not in hibernate.CRITICAL_CHOICES:
+            raise ValueError('Unsupported critical battery action')
+    elif action == 'rtc-local-set':
+        rtc.validate_payload(payload)
+    elif action == 'connectivity-set':
+        if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
+            raise ValueError('Unsupported connectivity choice')
+    elif action == 'prime-install':
+        if payload:
+            raise ValueError('This action takes no arguments')
+    elif action == 'secureboot-status':
+        if payload:
+            raise ValueError('This action takes no arguments')
+    elif action == 'secureboot-step':
+        if set(payload) != {'step'} or payload['step'] not in ('create-keys', 'enroll-keys', 'sign-all', 'verify'):
+            raise ValueError('Invalid Secure Boot step')
     elif action == 'taskmgr-service-control':
         if (set(payload) != {'unit', 'verb'} or type(payload['unit']) is not str
                 or not TASKMGR_UNIT.fullmatch(payload['unit']) or payload['verb'] not in TASKMGR_VERBS):
@@ -1111,6 +1402,9 @@ def validate(action, payload):
         if (set(payload) != {'name', 'remove_home'} or type(payload['remove_home']) is not bool
                 or type(payload['name']) is not str or not re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', payload['name'])):
             raise ValueError('Invalid account-delete payload')
+    elif action == 'fingerprint-pam-set':
+        if set(payload) != {'sudo', 'lock', 'login'} or any(type(v) is not bool for v in payload.values()):
+            raise ValueError('Invalid fingerprint setting')
     elif action == 'locale-set':
         if set(payload) != {'locale'} or payload.get('locale') not in LANGUAGE_LOCALES:
             raise ValueError('Unsupported language locale')
@@ -1125,6 +1419,12 @@ def validate(action, payload):
     elif action == 'bootloader-theme-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid bootloader-theme-set payload')
+    elif action in ('boot-fallback-status', 'boot-recovery-once'):
+        if payload:
+            raise ValueError('This action takes no arguments')
+    elif action == 'boot-fallback-set':
+        if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
+            raise ValueError('Invalid boot fallback setting')
     elif action == 'sddm-set-theme':
         theme = payload.get('theme')
         if (set(payload) != {'theme', 'preset'} or theme not in SDDM_PRESETS
@@ -1142,6 +1442,9 @@ def validate(action, payload):
                 raise ValueError('Invalid wallpaper request')
         else:
             raise ValueError('Invalid wallpaper mode')
+    elif action == 'hardening-set':
+        if set(payload) != {'level'} or type(payload['level']) is not str or payload['level'] not in hardening.CHOICES:
+            raise ValueError('Unsupported protection level')
     elif action == 'shell-set':
         if set(payload) != {'shell'} or payload['shell'] not in SHELLS:
             raise ValueError('Unsupported shell')
@@ -1165,6 +1468,10 @@ def validate(action, payload):
     elif action == 'firewall-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid firewall setting')
+    elif action == 'power-policy-set':
+        if (set(payload) != set(LOGIND_KEYS) or any(payload[k] not in LID_CHOICES for k in ('lid_battery', 'lid_ac', 'lid_docked'))
+                or payload['power_key'] not in POWER_KEY_CHOICES):
+            raise ValueError('Unsupported lid or power button setting')
     elif action == 'lite-mode-set':
         if set(payload) != {'enabled'} or type(payload['enabled']) is not bool:
             raise ValueError('Invalid lite mode setting')
@@ -1453,7 +1760,43 @@ def set_language_locale(locale):
     return {'locale': locale, 'reboot': False}
 
 
+def secureboot_report():
+    state = secureboot.status()
+    return {'status': state, 'plan': secureboot.plan(state)}
+
+
 def apply(action, payload):
+    if action == 'hibernate-enable':
+        return hibernate_enable()
+    if action == 'hibernate-disable':
+        return hibernate_disable()
+    if action == 'battery-critical-set':
+        return battery_critical_set(payload)
+    if action == 'rtc-local-set':
+        # timedated writes /etc/adjtime and the hardware clock; the argument list is fixed, only 0 or 1 varies.
+        command(*rtc.set_local_argv(payload['local']))
+        return {'reboot': False, 'localRtc': payload['local']}
+    if action == 'connectivity-set':
+        atomic_write(connectivity.DROPIN, connectivity.render(payload['enabled']))
+        command('/usr/bin/nmcli', 'general', 'reload', 'conf', timeout=20)
+        return {'reboot': False, 'enabled': payload['enabled']}
+    if action == 'prime-install':
+        offload = hybrid_gpu.detect()['offload']
+        if not offload['installable'] or offload['package'] != 'nvidia-prime':
+            raise ValueError('No NVIDIA GPU that needs the prime-run helper')
+        update_system([offload['package']])
+        return {'reboot': False}
+    if action == 'secureboot-step':
+        # Re-checks status and refuses when the plan says blocked; fixed argv, never a shell.
+        result = secureboot.run_step(payload['step'], executor=lambda argv, timeout: command(*argv, timeout=timeout))
+        return result
+    if action == 'fingerprint-pam-set':
+        pam = fingerprint.pam_apply(payload)
+        try:
+            sddm_apply_fingerprint_hint(pam['login'])
+        except (OSError, ValueError):
+            pass
+        return {'reboot': False, 'pam': pam}
     if action == 'taskmgr-service-control':
         command('/usr/bin/systemctl', payload['verb'], payload['unit'])
         return {'reboot': False}
@@ -1482,6 +1825,8 @@ def apply(action, payload):
         finally:
             os.close(pidfd)
         return {'reboot': False}
+    if action == 'power-policy-set':
+        return power_policy_set(payload)
     if action == 'lite-mode-set':
         if payload['enabled']:
             LITE_MODE_FLAG.parent.mkdir(parents=True, exist_ok=True)
@@ -1519,6 +1864,10 @@ def apply(action, payload):
         return sddm_set_wallpaper(payload)
     if action == 'bootloader-theme-set':
         return bootloader_theme_set(payload)
+    if action == 'boot-fallback-set':
+        return boot_fallback_set(payload)
+    if action == 'boot-recovery-once':
+        return boot_recovery_once()
     if action in ('mirrors-rank', 'cache-clean', 'keyring-repair', 'lock-remove', 'orphans-remove', 'drivers-configure'):
         return maintenance_apply(action, payload)
     if action == 'printer-service-start':
@@ -1532,6 +1881,9 @@ def apply(action, payload):
         command('/usr/bin/lpadmin', '-p', payload['name'], '-E', '-v', payload['uri'],
                 '-m', 'everywhere', timeout=300)
         return {'reboot': False}
+    if action == 'hardening-set':
+        return hardening.apply_level(payload['level'],
+                                     runner=lambda args: (lambda r: (r.returncode, ''))(command(*args, allowed=(0, 1), timeout=30)))
     if action == 'printer-default':
         names = [p['name'] for p in (printers_status() or {}).get('printers', [])]
         if payload['name'] not in names:
@@ -1614,12 +1966,16 @@ def main():
     action = sys.argv[1]
     payload = json.loads(sys.argv[2]) if len(sys.argv) == 3 else {}
     validate(action, payload)
-    if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'sddm-theme-status',
-                  'bootloader-theme-status'):
-        print(json.dumps({'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
+    if action == 'boot-fallback-status':
+        print(json.dumps(boot_fallback_status())); return
+    if action in ('kernel-status', 'kernel-check', 'maintenance-status', 'shell-status', 'power-status', 'power-policy-status', 'sddm-theme-status',
+                  'bootloader-theme-status', 'hardening-status', 'hibernate-status', 'secureboot-status'):
+        print(json.dumps({'hibernate-status': hibernate_status, 'kernel-status': kernel_status, 'kernel-check': kernel_check, 'maintenance-status': maintenance_status,
                           'shell-status': shell_status, 'power-status': power_status,
+                          'power-policy-status': power_policy_status,
                           'sddm-theme-status': sddm_theme_status,
-                          'bootloader-theme-status': bootloader_theme_status}[action]())); return
+                          'bootloader-theme-status': bootloader_theme_status,
+                          'hardening-status': hardening.status, 'secureboot-status': secureboot_report}[action]())); return
     if os.geteuid() != 0:
         raise PermissionError('Use the authorized pkexec entry point')
     if Path('/etc/windoesnot-image-build').exists():

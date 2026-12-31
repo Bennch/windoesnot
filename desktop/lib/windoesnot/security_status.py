@@ -13,6 +13,10 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hardening
+import secureboot
+
 ROOT = Path('/')
 DAY = 86400
 INTERVALS = {'hourly': 3600, 'daily': DAY, 'weekly': 7 * DAY}
@@ -164,6 +168,21 @@ def check_secure_boot(root):
     return item('secure_boot', 'ok', 'on') if secure[0] == 1 else item('secure_boot', 'warn', 'off')
 
 
+def refine_secure_boot(row, root):
+    """Plain-language state for the Security Center (check_secure_boot itself stays as it was). Off is the supported state
+    today, so it is informational; on is ok only when the firmware trusts a key set of this computer."""
+    if row['detail'] == 'off':
+        return item('secure_boot', 'info', 'off')
+    if row['detail'] != 'on':
+        return row
+    try:
+        keys = secureboot.keys_info(root)
+        managed = keys['present'] and secureboot.guid_in_db(root, keys['guid']) is True
+    except Exception:
+        return row
+    return item('secure_boot', 'ok', 'on-managed') if managed else item('secure_boot', 'warn', 'on-foreign')
+
+
 def check_screen_lock(root, home):
     for path in (Path(home) / '.config/hypr/hypridle.conf', Path(root) / 'etc/hypr/hypridle.conf'):
         text = _text(path)
@@ -198,6 +217,38 @@ def check_password(user, runner=_passwd):
     return item('password', 'unknown', 'unknown')
 
 
+def check_fingerprint(root, detector=None):
+    """Informational. None (no row) when there is no reader. State "info" never changes the overall level."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import fingerprint
+        found = (detector or fingerprint.detect)()
+        pam = fingerprint.pam_state(Path(root) / 'etc/pam.d')
+    except Exception:
+        return None
+    if not found.get('reader'):
+        return None
+    if not found.get('enrolled'):
+        return item('fingerprint', 'info', 'none')
+    return item('fingerprint', 'ok' if pam.get('sudo') else 'info', 'sudo' if pam.get('sudo') else 'enrolled')
+
+
+def check_hardening(root):
+    root = Path(root)
+    state = hardening.status(root / 'usr/share/windoesnot/hardening', root / 'etc/sysctl.d/99-windoesnot-hardening.conf',
+                             root / 'proc/sys')
+    level = state['level']
+    if level == 'default':
+        return item('hardening', 'ok', 'default')
+    if level == 'custom':
+        return item('hardening', 'warn', 'custom')
+    if level not in hardening.LEVELS:
+        return item('hardening', 'unknown', 'unknown')
+    if state['active']:
+        return item('hardening', 'ok', level)
+    return item('hardening', 'warn', 'partial:' + level)
+
+
 def overall(items):
     states = [entry['state'] for entry in items]
     for level in ('bad', 'warn', 'ok'):
@@ -206,13 +257,54 @@ def overall(items):
     return 'unknown'
 
 
-def run_checks(root=ROOT, home=None, cache=None, now=None, user=None, runner=_passwd):
+def _resolvectl():
+    result = subprocess.run(['resolvectl', 'status', '--no-pager'], capture_output=True, text=True, timeout=5, check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def parse_dns_status(text):
+    """DNS over TLS mode from `resolvectl status`: 'strict', 'opportunistic', 'off', or None when nothing is known.
+
+    Each link and the global section print a Protocols line: `+DNSOverTLS` (yes), `DNSOverTLS=opportunistic`, `-DNSOverTLS` (no).
+    The strongest mode of any link wins, because the user chose it for the connection that is in use."""
+    modes = set()
+    for line in (text or '').splitlines():
+        if 'DNSOverTLS' not in line:
+            continue
+        if '+DNSOverTLS' in line:
+            modes.add('strict')
+        elif 'DNSOverTLS=opportunistic' in line:
+            modes.add('opportunistic')
+        elif '-DNSOverTLS' in line or 'DNSOverTLS=no' in line:
+            modes.add('off')
+    for mode in ('strict', 'opportunistic', 'off'):
+        if mode in modes:
+            return mode
+    return None
+
+
+def check_dns(runner=_resolvectl):
+    """Informational (state 'info' never changes the overall level): is DNS encrypted?"""
+    try:
+        mode = parse_dns_status(runner())
+    except (OSError, subprocess.SubprocessError):
+        mode = None
+    if mode is None:
+        return item('dns', 'unknown', 'unknown')
+    return item('dns', 'ok' if mode in ('strict', 'opportunistic') else 'info', mode)
+
+
+def run_checks(root=ROOT, home=None, cache=None, now=None, user=None, runner=_passwd, fingerprint_detector=None, dns_runner=_resolvectl):
     home = Path(home) if home else Path.home()
     cache = Path(cache) if cache else Path(os.environ.get('XDG_CACHE_HOME') or home / '.cache')
     now = time.time() if now is None else now
     user = user or getpass.getuser()
     items = [check_firewall(root), check_updates(root, now), check_backups(home, cache, now), check_restore_points(root),
-             check_encryption(root), check_secure_boot(root), check_screen_lock(root, home), check_password(user, runner)]
+             check_encryption(root), refine_secure_boot(check_secure_boot(root), root), check_screen_lock(root, home), check_password(user, runner),
+             check_hardening(root), check_dns(dns_runner)]
+    fingerprint_item = check_fingerprint(root, fingerprint_detector)
+    if fingerprint_item:
+        items.append(fingerprint_item)
     return {'level': overall(items), 'items': items}
 
 

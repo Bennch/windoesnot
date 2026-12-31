@@ -19,6 +19,38 @@ from display_geometry import window_rules
 import display_profiles
 import threading
 
+# Win+P style runtime display modes (windoesnot-display-mode): optional, the layout watcher works without them.
+for _directory in ('/usr/lib/windoesnot', str(Path(__file__).resolve().parents[1] / 'lib/windoesnot'), str(Path.home() / '.local/lib/windoesnot')):
+    if os.path.isfile(os.path.join(_directory, 'display_mode.py')):
+        sys.path.insert(0, _directory)
+        break
+try:
+    import display_mode
+except ImportError:
+    display_mode = None
+
+
+def display_mode_call(name, *args):
+    """Run a display_mode helper; a failure there must never take the layout watcher down."""
+    if display_mode is None:
+        return None
+    try:
+        return getattr(display_mode, name)(*args)
+    except Exception as error:
+        print('display mode:', error, file=sys.stderr)
+        return None
+
+
+def display_mode_holds():
+    """Our own runtime mode (e.g. PC screen only) switched monitors off: that is not a new monitor setup."""
+    if display_mode is None:
+        return False
+    try:
+        marker = display_mode.read_marker()
+        return display_mode.keeps_profile(marker, [m['name'] for m in display_profiles.hyprctl_monitors()])
+    except Exception:
+        return False
+
 
 def read_settings():
     settings_path = config / 'quickshell/default/settings.txt'
@@ -87,6 +119,8 @@ def ensure_shell():
 
 
 def profile_step(startup=False):
+    if not startup and display_mode_holds():
+        return 'keep'
     try:
         outcome = display_profiles.reconcile(startup=startup)
         if outcome == 'new' and not Path('/run/archiso').exists():
@@ -162,10 +196,14 @@ def main():
             if name in {'monitoradded','monitoraddedv2','monitorremoved','monitorremovedv2'}:
                 # The desktop is about to react: no snapshots of its files from now on until the setup is judged.
                 display_profiles.freeze(12)
+            if name in {'monitorremoved','monitorremovedv2'}:
+                display_mode_call('recover')
             if name in {'monitoradded','monitoraddedv2','monitorremoved','monitorremovedv2','configreloaded'}:
                 # The compositor may need a moment to settle output/reservation state.
                 time.sleep(0.15)
                 refresh()
+            if name == 'configreloaded':
+                display_mode_call('reapply')
             if name in {'monitoradded','monitoraddedv2','monitorremoved','monitorremovedv2'} and time.monotonic() - last_check > 8:
                 # Let Quickshell react first (it often recovers alone), then check once; a cable plugged in
                 # produces a burst of events, so only the first one of a burst waits and checks.

@@ -20,9 +20,12 @@ with tempfile.TemporaryDirectory(prefix='wdn-power-ui-') as temp:
     shutil.copytree(SOURCE / 'i18n', profile / 'i18n')
     shutil.copy2(SOURCE / 'settings/PowerCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/SettingsSpinner.qml', profile / 'settings')
+    shutil.copy2(SOURCE / 'settings/BatteryAlertsCard.qml', profile / 'settings')
+    shutil.copy2(SOURCE / 'settings/HibernateCard.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/SystemCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/DiagnoseCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/KernelCategory.qml', profile / 'settings')
+    shutil.copy2(SOURCE / 'settings/HybridGpuCard.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/MaintenanceCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/AccountCategory.qml', profile / 'settings')
     shutil.copy2(SOURCE / 'settings/ExportSystem.qml', profile / 'settings')
@@ -30,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='wdn-power-ui-') as temp:
     system_fixture.write_text(system_fixture.read_text().replace(
         'id: maintenanceSection\n', 'id: maintenanceSection\n        autoLoad: false\n').replace(
         'id: kernelSection\n', 'id: kernelSection\n        autoLoad: false\n'))
-    for name in ('SegmentedTabs', 'SystemToolsButton', 'SystemToolsChoice', 'SystemToolsToggle', 'SystemToolsConfirm'):
+    for name in ('SettingsSection', 'SettingsRow', 'SettingsNote', 'SettingsSectionHeader', 'SegmentedTabs', 'SystemToolsButton', 'SystemToolsChoice', 'SystemToolsToggle', 'SystemToolsConfirm'):
         shutil.copy2(SOURCE / ('settings/' + name + '.qml'), profile / 'settings')
     (profile / 'shell.qml').write_text('''import QtQuick
 import QtQuick.Window

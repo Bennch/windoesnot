@@ -39,7 +39,7 @@ Item {
                     popup.open();
                 }
             }
-            tooltipText: "Change session"
+            tooltipText: Strings.t("changeSession")
 
             Popup {
                 id: popup
@@ -87,6 +87,7 @@ Item {
                     focus: popup.focus
                     customSessionIndex: menuArea.customSessionIndex
                     onSessionChanged: function (newSessionIndex, sessionIcon, sessionLabel) {
+                        console.log("[sddm-theme] session changed: " + sessionLabel + " (index " + newSessionIndex + ")");
                         if (loginScreen.sessionIndex !== newSessionIndex)
                             loginScreen.sessionIndex = newSessionIndex;
                         sessionButton.icon = sessionIcon;
@@ -136,7 +137,7 @@ Item {
                     popup.open();
                 }
             }
-            tooltipText: "Change keyboard layout"
+            tooltipText: Strings.t("changeLayout")
             label: showLabel ? (keyboard && keyboard.layouts && keyboard.currentLayout >= 0 && keyboard.currentLayout < keyboard.layouts.length ? keyboard.layouts[keyboard.currentLayout].shortName.toUpperCase() : "") : ""
 
             Connections {
@@ -199,6 +200,7 @@ Item {
                 LayoutSelector {
                     focus: popup.focus
                     onLayoutChanged: function (index) {
+                        console.log("[sddm-theme] layout changed: " + (keyboard && keyboard.layouts && keyboard.currentLayout >= 0 && keyboard.currentLayout < keyboard.layouts.length ? keyboard.layouts[keyboard.currentLayout].shortName : index));
                         layoutButton.label = showLabel ? (keyboard && keyboard.layouts && keyboard.currentLayout >= 0 && keyboard.currentLayout < keyboard.layouts.length ? keyboard.layouts[keyboard.currentLayout].shortName.toUpperCase() : "") : "";
                         VirtualKeyboardSettings.locale = Languages.getKBCodeFor(keyboard && keyboard.layouts && keyboard.currentLayout >= 0 && keyboard.currentLayout < keyboard.layouts.length ? keyboard.layouts[keyboard.currentLayout].shortName : "");
                     }
@@ -240,7 +242,7 @@ Item {
             onClicked: {
                 loginScreen.showKeyboard = !loginScreen.showKeyboard;
             }
-            tooltipText: "Toggle virtual keyboard"
+            tooltipText: Strings.t("toggleKeyboard")
         }
     }
 
@@ -270,7 +272,7 @@ Item {
             onClicked: {
                 popup.open();
             }
-            tooltipText: "Power options"
+            tooltipText: Strings.t("powerOptions")
 
             Popup {
                 id: popup

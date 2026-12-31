@@ -76,6 +76,7 @@ FloatingWindow {
             settingsQuery = ""
         } else {
             focusSearchTimer.restart()
+            refreshLayoutOverride()
         }
         syncFocusGrab()
     }
@@ -89,11 +90,27 @@ FloatingWindow {
     }
 
     property string currentCategory: "desktop"
+    // Experimental grouped sidebar (docs/SETTINGS-LAYOUT.md). The classic layout is the default and works without any of this:
+    // when the nav model cannot be loaded, is inconsistent, or ~/.config/windoesnot/settings-layout-override says "classic",
+    // navLayout stays "classic".
+    property string settingsLayout: "classic"
+    property string layoutOverride: ""
+    property string layoutRequest: ""
+    property bool layoutConfirmActive: false
+    property int layoutConfirmSeconds: 0
+    property bool navModelFailed: false
+    property var navModel: null
+    property string currentEntry: ""
+    property int navTab: -1
+    property bool navEntryOpening: false
+    readonly property string navLayout: (navModel !== null && !navModelFailed && layoutOverride !== "classic" && settingsLayout === "grouped") ? "grouped" : "classic"
+    readonly property bool navPageOpen: String(currentCategory).indexOf("nav_") === 0
+    readonly property var navKnownPages: ["desktop", "monitors", "background", "appearance", "alignment", "input", "accessibility", "power", "apps", "winmode", "maintenance", "backups", "security", "updates", "info"]
     // Weather switched on in Apps without a place: turn it on once a place is chosen.
     property bool pendingWeatherOn: false
     // Full-text settings search (sidebar): results come from settings/Search.js.
     property string settingsQuery: ""
-    property var settingsResults: SettingsSearch.search(settingsQuery, uiLanguage, 30)
+    property var settingsResults: navDecorateResults(SettingsSearch.search(settingsQuery, uiLanguage, 30))
     property string searchTargetText: ""
     property int searchTargetTries: 0
     // result.quiet: scroll to the setting but draw no highlight (opened from the tray, not from the search box)
@@ -103,6 +120,11 @@ FloatingWindow {
         searchTargetQuiet = result.quiet === true
         searchTargetRow = null
         currentCategory = result.page
+        // Grouped layout: a hit inside a tab of a tabbed page opens that tab's entry
+        if (navLayout === "grouped" && navModel !== null && typeof result.tab === "number" && result.tab >= 0) {
+            var tabEntry = navModel.entryForPage(result.page, result.tab)
+            if (tabEntry !== null) openNavEntry(tabEntry.id)
+        }
         settingsQuery = ""
         searchTargetText = result.isCategory ? "" : result.text
         searchTargetTries = 0
@@ -120,6 +142,7 @@ FloatingWindow {
         searchLocateTimer.restart()
     }
     function currentPageItem() {
+        if (navPageOpen) return navPageLoader.item
         var loaders = { desktop: desktopLoader, monitors: monitorsLoader, background: backgroundSettingsLoader,
                         appearance: appearanceLoader, alignment: alignmentLoader, input: inputLoader, accessibility: accessibilityLoader,
                         power: powerLoader, apps: appsLoader, winmode: winmodeLoader, maintenance: maintenanceLoader,
@@ -187,6 +210,125 @@ FloatingWindow {
     onCurrentCategoryChanged: {
         if (settingsFlickable) {
             settingsFlickable.contentY = 0
+        }
+        // Jumps from other pages (Security, Diagnosis, search ...) set currentCategory directly: keep the grouped sidebar in step.
+        if (!navEntryOpening) {
+            navTab = -1
+            syncNavEntry()
+        }
+    }
+
+    // ---- Grouped layout (experimental) ----
+    function navFallbackToClassic(reason) {
+        navModelFailed = true
+        console.warn("[settings-nav] grouped layout disabled, using classic:", reason)
+        if (navPageOpen) currentCategory = navModel !== null ? navModel.classicPageFor(currentCategory) : "desktop"
+    }
+    function initNavModel() {
+        try {
+            var component = Qt.createComponent("settings/NavModel.qml")
+            if (component.status !== Component.Ready) throw new Error(component.errorString())
+            var model = component.createObject(settingsMenu)
+            if (model === null) throw new Error("NavModel.qml could not be created")
+            var problems = model.problems(navKnownPages)
+            if (problems.length > 0) throw new Error(problems.join("; "))
+            navModel = model
+            syncNavEntry()
+        } catch (error) {
+            navFallbackToClassic(String(error))
+        }
+    }
+    function syncNavEntry() {
+        if (navModel === null) return
+        var entry = navModel.entryById(currentEntry)
+        if (entry !== null && entry.page === currentCategory) return
+        var found = navModel.entryForPage(currentCategory, -1)
+        currentEntry = found !== null ? found.id : ""
+    }
+    function openNavEntry(id) {
+        if (navModel === null) return
+        var entry = navModel.entryById(id)
+        if (entry === null) {
+            console.warn("[settings-nav] unknown entry", id)
+            return
+        }
+        navEntryOpening = true
+        navTab = -1
+        currentEntry = entry.id
+        currentCategory = entry.page
+        navTab = entry.initialTab
+        navEntryOpening = false
+    }
+    function navDecorateResults(results) {
+        if (navLayout !== "grouped" || navModel === null) return results
+        var decorated = []
+        for (var i = 0; i < results.length; i++) {
+            var hit = results[i]
+            var entry = navModel.entryForPage(hit.page, typeof hit.tab === "number" ? hit.tab : -1)
+            decorated.push({ page: hit.page, tab: hit.tab, pageLabel: entry !== null ? Lang.get(entry.labelKey, uiLanguage) : hit.pageLabel,
+                             text: hit.text, isCategory: hit.isCategory })
+        }
+        return decorated
+    }
+    onNavLayoutChanged: {
+        if (navLayout === "classic") {
+            if (navPageOpen && navModel !== null) currentCategory = navModel.classicPageFor(currentCategory)
+        } else {
+            syncNavEntry()
+        }
+    }
+    function refreshLayoutOverride() {
+        if (!layoutOverrideProbe.running) layoutOverrideProbe.running = true
+    }
+    // Escape hatch: a file containing "classic" wins over the saved value (written by `windoesnot-settings --layout classic`).
+    Process {
+        id: layoutOverrideProbe
+        command: ["bash", "-c", "f=\"${XDG_CONFIG_HOME:-$HOME/.config}/windoesnot/settings-layout-override\"; if [ -r \"$f\" ]; then head -c 32 \"$f\"; fi; true"]
+        running: false
+        stdout: StdioCollector { id: layoutOverrideOut }
+        onExited: settingsMenu.layoutOverride = layoutOverrideOut.text.trim().toLowerCase() === "classic" ? "classic" : ""
+    }
+    onLayoutRequestChanged: {
+        if (layoutRequest === "") return
+        var wanted = layoutRequest
+        layoutRequest = ""
+        applyLayoutRequest(wanted)
+    }
+    function applyLayoutRequest(wanted) {
+        if (wanted === "grouped") {
+            if (settingsLayout === "grouped") return
+            settingsLayout = "grouped"
+            // With the override file in force nothing changes on screen: no confirmation to give.
+            if (layoutOverride !== "classic") {
+                layoutConfirmSeconds = 15
+                layoutConfirmActive = true
+                layoutConfirmTimer.restart()
+            }
+        } else if (wanted === "classic") {
+            layoutConfirmTimer.stop()
+            layoutConfirmActive = false
+            settingsLayout = "classic"
+            saveSettings()
+        }
+    }
+    function confirmLayout() {
+        layoutConfirmTimer.stop()
+        layoutConfirmActive = false
+        saveSettings()
+    }
+    function revertLayout() {
+        layoutConfirmTimer.stop()
+        layoutConfirmActive = false
+        settingsLayout = "classic"
+        saveSettings()
+    }
+    Timer {
+        id: layoutConfirmTimer
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            settingsMenu.layoutConfirmSeconds -= 1
+            if (settingsMenu.layoutConfirmSeconds <= 0) settingsMenu.revertLayout()
         }
     }
 
@@ -330,6 +472,13 @@ FloatingWindow {
     property bool touchpadNaturalScroll: false
     property bool touchpadDisableWhileTyping: true
     property bool touchpadTapToClick: true
+    property string touchpadClickMethod: "areas"       // "areas" or "clickfinger"
+    property bool touchpadMiddleEmulation: false
+    property bool touchpadTapAndDrag: true
+    property bool touchpadDragLock: false
+    property real touchpadScrollFactor: 1.0            // 0.1 to 10
+    property bool touchpadSpeedCustom: false           // false: the touchpad follows the global speed above
+    property real touchpadSpeed: 0.0                   // -1.0 to 1.0, only used with touchpadSpeedCustom
 
     // UI Language
     property string uiLanguage: Qt.locale().name.indexOf("de") === 0 ? "de" : "en"
@@ -957,6 +1106,8 @@ FloatingWindow {
 
     Component.onCompleted: {
         Lang.setCurrent(uiLanguage)
+        initNavModel()
+        refreshLayoutOverride()
         loadSettings()
         // Load themes with a small delay to ensure proper initialization
         Qt.callLater(function() {
@@ -1171,6 +1322,7 @@ FloatingWindow {
             '} ' +
             'else if (key === "startOrbStyle") settingsMenu.startOrbStyle = value; ' +
             'else if (key === "startOrbCustomSource") settingsMenu.startOrbCustomSource = value; ' +
+            'else if (key === "settingsLayout") settingsMenu.settingsLayout = (value === "grouped" ? "grouped" : "classic"); ' +
             'else if (key === "darkMode") settingsMenu.darkMode = (value === "true"); ' +
             'else if (key === "gtkThemeDark") settingsMenu.gtkThemeDark = value; ' +
             'else if (key === "gtkThemeLight") settingsMenu.gtkThemeLight = value; ' +
@@ -1207,6 +1359,13 @@ FloatingWindow {
             'else if (key === "touchpadNaturalScroll") settingsMenu.touchpadNaturalScroll = (value === "true"); ' +
             'else if (key === "touchpadDisableWhileTyping") settingsMenu.touchpadDisableWhileTyping = (value === "true"); ' +
             'else if (key === "touchpadTapToClick") settingsMenu.touchpadTapToClick = (value === "true"); ' +
+            'else if (key === "touchpadClickMethod") settingsMenu.touchpadClickMethod = (value === "clickfinger" ? "clickfinger" : "areas"); ' +
+            'else if (key === "touchpadMiddleEmulation") settingsMenu.touchpadMiddleEmulation = (value === "true"); ' +
+            'else if (key === "touchpadTapAndDrag") settingsMenu.touchpadTapAndDrag = (value === "true"); ' +
+            'else if (key === "touchpadDragLock") settingsMenu.touchpadDragLock = (value === "true"); ' +
+            'else if (key === "touchpadScrollFactor") settingsMenu.touchpadScrollFactor = Math.max(0.1, Math.min(10, parseFloat(value) || 1)); ' +
+            'else if (key === "touchpadSpeedCustom") settingsMenu.touchpadSpeedCustom = (value === "true"); ' +
+            'else if (key === "touchpadSpeed") settingsMenu.touchpadSpeed = Math.max(-1, Math.min(1, parseFloat(value) || 0)); ' +
             'else if (key === "uiLanguage") settingsMenu.uiLanguage = value; ' +
             'else if (key === "systemLocale") settingsMenu.systemLocale = value; ' +
             'else if (key === "timeZone") settingsMenu.timeZone = value; ' +
@@ -1304,6 +1463,15 @@ FloatingWindow {
             settingsMenu.visible = true
             return "monitors"
         }
+        // Settings layout: "classic" | "grouped" (grouped asks for confirmation like the Appearance card does).
+        function setLayout(layout: string): string {
+            if (layout !== "classic" && layout !== "grouped") return "unsupported"
+            settingsMenu.layoutRequest = layout
+            return settingsMenu.navLayout
+        }
+        function layout(): string {
+            return settingsMenu.navLayout
+        }
         function setCategory(category: string): string {
             var valid = ["desktop", "monitors", "background", "appearance", "alignment", "input", "accessibility", "power", "apps", "winmode", "maintenance", "backups", "security", "updates", "info"]
             if (valid.indexOf(category) < 0) return "unsupported"
@@ -1399,6 +1567,13 @@ FloatingWindow {
                       "touchpadNaturalScroll=" + (touchpadNaturalScroll ? "true" : "false") + "\\n" +
                       "touchpadDisableWhileTyping=" + (touchpadDisableWhileTyping ? "true" : "false") + "\\n" +
                       "touchpadTapToClick=" + (touchpadTapToClick ? "true" : "false") + "\\n" +
+                      "touchpadClickMethod=" + touchpadClickMethod + "\\n" +
+                      "touchpadMiddleEmulation=" + (touchpadMiddleEmulation ? "true" : "false") + "\\n" +
+                      "touchpadTapAndDrag=" + (touchpadTapAndDrag ? "true" : "false") + "\\n" +
+                      "touchpadDragLock=" + (touchpadDragLock ? "true" : "false") + "\\n" +
+                      "touchpadScrollFactor=" + touchpadScrollFactor + "\\n" +
+                      "touchpadSpeedCustom=" + (touchpadSpeedCustom ? "true" : "false") + "\\n" +
+                      "touchpadSpeed=" + touchpadSpeed + "\\n" +
                       "uiLanguage=" + uiLanguage + "\\n" +
                       "systemLocale=" + systemLocale + "\\n" +
                       "timeZone=" + timeZone + "\\n" +
@@ -1446,7 +1621,8 @@ FloatingWindow {
                       "traySeparatorNextId=" + traySeparatorNextId + "\\n" +
                       "weatherCity=" + weatherCity + "\\n" +
                       "weatherLatitude=" + weatherLatitude + "\\n" +
-                      "weatherLongitude=" + weatherLongitude
+                      "weatherLongitude=" + weatherLongitude + "\\n" +
+                      "settingsLayout=" + (layoutConfirmActive ? "classic" : settingsLayout)
 
         console.log("Saving settings to:", configPath)
 
@@ -1467,6 +1643,7 @@ FloatingWindow {
             updateSnappySwitcherTheme()
         }
     }
+    onSettingsLayoutChanged: saveSettings()
     onStartOrbStyleChanged: saveSettings()
     onStartOrbCustomSourceChanged: saveSettings()
     onWorkspaceToggleEnabledChanged: saveSettings()
@@ -2064,6 +2241,55 @@ FloatingWindow {
         }
     }
 
+    onTouchpadClickMethodChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadMiddleEmulationChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadTapAndDragChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadDragLockChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadScrollFactorChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadSpeedCustomChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
+    onTouchpadSpeedChanged: {
+        if (!isLoadingSettings) {
+            saveSettings()
+            updateInputSettings()
+        }
+    }
+
     onShowDockerTrayChanged: {
         if (!isLoadingSettings) {
             saveSettings()
@@ -2338,7 +2564,13 @@ FloatingWindow {
             numlock_by_default: numlockByDefault,
             natural_scroll: touchpadNaturalScroll,
             disable_while_typing: touchpadDisableWhileTyping,
-            tap_to_click: touchpadTapToClick
+            tap_to_click: touchpadTapToClick,
+            touchpad_click_method: touchpadClickMethod,
+            touchpad_middle_emulation: touchpadMiddleEmulation,
+            touchpad_tap_and_drag: touchpadTapAndDrag,
+            touchpad_drag_lock: touchpadDragLock,
+            touchpad_scroll_factor: touchpadScrollFactor,
+            touchpad_speed: touchpadSpeedCustom ? touchpadSpeed : null
         })
     }
 
@@ -2689,9 +2921,9 @@ FloatingWindow {
                             rightPadding: 10
                             bottomPadding: 30
 
-                            // Navigation Items
-                            Repeater {
-                        model: ListModel {
+                            // Navigation Items (classic layout; the grouped layout has its own Repeater below)
+                            ListModel {
+                                id: classicNavModel
                             ListElement { category: "desktop";    labelKey: "nav.desktop";    icon: "img/Win11-dark/places/symbolic/user-desktop-symbolic.svg" }
                             ListElement { category: "monitors";   labelKey: "nav.monitors";   icon: "img/Win11-dark/devices/symbolic/video-display-symbolic.svg" }
                             ListElement { category: "background"; labelKey: "nav.background"; icon: "img/Win11-dark/places/symbolic/folder-pictures-symbolic.svg" }
@@ -2707,7 +2939,10 @@ FloatingWindow {
                             ListElement { category: "security";   labelKey: "nav.security";   icon: "img/Win11-dark/places/symbolic/folder-locked-symbolic.svg" }
                             ListElement { category: "updates";    labelKey: "nav.updates";    icon: "img/Win11-dark/actions/symbolic/system-update-symbolic.svg" }
                             ListElement { category: "info";       labelKey: "nav.info";       icon: "img/Win11-dark/actions/symbolic/link-symbolic.svg" }
-                        }
+                            }
+
+                            Repeater {
+                        model: settingsMenu.navLayout === "grouped" ? 0 : classicNavModel
 
                         delegate: Rectangle {
                             id: navItemRect
@@ -2776,6 +3011,95 @@ FloatingWindow {
                             }
                         }
                     }  // End Repeater
+
+                            // Grouped layout (experimental): labelled groups of flat entries, from settings/NavModel.qml
+                            Repeater {
+                                model: settingsMenu.navLayout === "grouped" && settingsMenu.navModel !== null ? settingsMenu.navModel.groupedRows : []
+
+                                delegate: Item {
+                                    id: groupedRow
+                                    readonly property var row: modelData
+                                    readonly property bool isHeader: !!(row && row.kind === "header")
+                                    readonly property bool shown: isHeader || !(row && row.requires === "winmode") || settingsMenu.winmodeEnabled
+                                    readonly property bool isActive: !isHeader && settingsMenu.currentEntry === row.id
+                                    visible: shown
+                                    width: parent.width - 20
+                                    height: shown ? (isHeader ? 30 : 45) : 0
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 10
+
+                                    Text {
+                                        visible: groupedRow.isHeader
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 15
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.bottomMargin: 4
+                                        text: groupedRow.isHeader ? Lang.get(groupedRow.row.headerKey, uiLanguage) : ""
+                                        font.pixelSize: UiI.UiScale.px(12)
+                                        font.bold: true
+                                        color: settingsMenu.accentColor
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Rectangle {
+                                        visible: !groupedRow.isHeader
+                                        anchors.fill: parent
+                                        radius: 6
+                                        color: groupedRow.isActive ? (darkMode ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.11))
+                                                       : groupedMouseArea.containsMouse ? (darkMode ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
+
+                                        Rectangle {
+                                            visible: groupedRow.isActive
+                                            width: 3
+                                            height: 22
+                                            radius: 2
+                                            color: settingsMenu.accentColor
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 4
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+
+                                        Row {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 15
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 12
+
+                                            Image {
+                                                source: groupedRow.isHeader ? "" : groupedRow.row.icon
+                                                width: 20
+                                                height: 20
+                                                sourceSize.width: 20
+                                                sourceSize.height: 20
+                                                fillMode: Image.PreserveAspectFit
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                smooth: true
+                                                antialiasing: true
+                                                mipmap: true
+                                                layer.enabled: !darkMode
+                                                layer.smooth: true
+                                                layer.effect: ColorOverlay { color: "#000000" }
+                                            }
+
+                                            Text {
+                                                text: groupedRow.isHeader ? "" : Lang.get(groupedRow.row.labelKey, uiLanguage)
+                                                font.pixelSize: UiI.UiScale.px(14)
+                                                color: darkMode ? "#aaa" : "#555"
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: groupedMouseArea
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: settingsMenu.openNavEntry(groupedRow.row.id)
+                                        }
+                                    }
+                                }
+                            }  // End grouped Repeater
                 }  // End Column (navColumn)
             }  // End Flickable
             }  // End outer Column
@@ -2836,6 +3160,7 @@ FloatingWindow {
                             if (settingsMenu.currentCategory === "security") return Lang.get("header.security", uiLanguage)
                             if (settingsMenu.currentCategory === "updates") return Lang.get("header.updates", uiLanguage)
                             if (settingsMenu.currentCategory === "info") return Lang.get("header.info", uiLanguage)
+                            if (settingsMenu.navPageOpen) return Lang.get("header." + settingsMenu.currentCategory, uiLanguage)
                             return Lang.get("nav.settings", uiLanguage)
                         }
                         font.pixelSize: UiI.UiScale.px(24)
@@ -2901,6 +3226,7 @@ FloatingWindow {
                                 if (settingsMenu.currentCategory === "updates") return updatesLoader.item ? updatesLoader.item.height + padding : height
                                 if (settingsMenu.currentCategory === "info") return infoLoader.item ? infoLoader.item.height + padding : height
                                 if (settingsMenu.currentCategory === "background") return backgroundSettingsLoader.item ? backgroundSettingsLoader.item.implicitHeight + padding : height
+                                if (settingsMenu.navPageOpen) return navPageLoader.item ? navPageLoader.item.height + padding : height
                                 return height
                             }
 
@@ -3085,6 +3411,18 @@ FloatingWindow {
                             Component.onCompleted: if (active) setSource("settings/InfoCategory.qml", {"settingsMenu": settingsMenu})
                             onActiveChanged: if (active) setSource("settings/InfoCategory.qml", {"settingsMenu": settingsMenu})
                         }
+
+                        // Grouped layout only: small pages that stack existing cards (settings/NavPages.qml)
+                        Loader {
+                            id: navPageLoader
+                            active: settingsMenu.navPageOpen && settingsMenu.visible
+                            visible: settingsMenu.navPageOpen
+                            width: parent.width
+                            asynchronous: false
+                            Component.onCompleted: if (active) setSource("settings/NavPages.qml", {"settingsMenu": settingsMenu})
+                            onActiveChanged: if (active) setSource("settings/NavPages.qml", {"settingsMenu": settingsMenu})
+                            onStatusChanged: if (status === Loader.Error) settingsMenu.navFallbackToClassic("settings/NavPages.qml failed to load")
+                        }
                             }  // Ende contentContainer (Item)
                         }  // Ende Flickable
 
@@ -3141,6 +3479,89 @@ FloatingWindow {
             }
         }
     }  // Ende Item (Clip Container)
+
+    // "Keep the new layout?": the grouped layout reverts to classic by itself when this is not confirmed in time.
+    Rectangle {
+        id: layoutConfirmBar
+        z: 9500
+        visible: settingsMenu.layoutConfirmActive
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        width: Math.min(560, parent.width - 40)
+        height: 60
+        radius: settingsMenu.borderRadius
+        color: darkMode ? "#2a2a2a" : "#f4f4f4"
+        border.width: 1
+        border.color: settingsMenu.accentColor
+
+        Row {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 10
+
+            Column {
+                width: parent.width - keepLayoutButton.width - revertLayoutButton.width - 20
+                anchors.verticalCenter: parent.verticalCenter
+                Text {
+                    width: parent.width
+                    text: Lang.get("layout.keepTitle", uiLanguage)
+                    font.pixelSize: UiI.UiScale.px(14)
+                    font.bold: true
+                    color: darkMode ? "#fff" : "#1a1a1a"
+                    elide: Text.ElideRight
+                }
+                Text {
+                    width: parent.width
+                    text: Lang.get("layout.countdown", uiLanguage).replace("%1", String(settingsMenu.layoutConfirmSeconds))
+                    font.pixelSize: UiI.UiScale.px(12)
+                    color: darkMode ? "#aaa" : "#555"
+                    elide: Text.ElideRight
+                }
+            }
+
+            Rectangle {
+                id: keepLayoutButton
+                width: 100
+                height: 36
+                radius: 6
+                anchors.verticalCenter: parent.verticalCenter
+                color: settingsMenu.accentColor
+                Text {
+                    anchors.centerIn: parent
+                    text: Lang.get("layout.keep", uiLanguage)
+                    font.pixelSize: UiI.UiScale.px(13)
+                    font.bold: true
+                    color: "#ffffff"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: settingsMenu.confirmLayout()
+                }
+            }
+
+            Rectangle {
+                id: revertLayoutButton
+                width: 100
+                height: 36
+                radius: 6
+                anchors.verticalCenter: parent.verticalCenter
+                color: darkMode ? "#3a3a3a" : "#dddddd"
+                Text {
+                    anchors.centerIn: parent
+                    text: Lang.get("layout.revert", uiLanguage)
+                    font.pixelSize: UiI.UiScale.px(13)
+                    color: darkMode ? "#ffffff" : "#1a1a1a"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: settingsMenu.revertLayout()
+                }
+            }
+        }
+    }
 
     Rectangle {
         id: backupAuthenticationOverlay

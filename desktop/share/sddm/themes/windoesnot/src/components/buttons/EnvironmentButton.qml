@@ -16,6 +16,18 @@ ComboBox {
     textRole: "name"
     padding: 0
     hoverEnabled: true
+    enabled: !root.loginBusy
+    visible: config.ShowSessionChooser !== "false"
+
+    // First start without a remembered session (SDDM reports index 0): prefer
+    // the WinDoesNot/Hyprland session. Pattern is configurable (DefaultSession).
+    Component.onCompleted: {
+        const preferred = root.preferredSessionIndex(sessionModel, currentIndex);
+        if (preferred >= 0 && preferred !== currentIndex)
+            currentIndex = preferred;
+        console.log("[sddm-theme] session: " + currentText + " (index " + currentIndex + ")");
+    }
+    onActivated: console.log("[sddm-theme] session changed: " + currentText + " (index " + currentIndex + ")")
     indicator: null
 
     SDDM.TextConstants { id: textConstants }

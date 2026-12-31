@@ -105,6 +105,10 @@ def main():
     for command in (ROOT/'desktop/bin').iterdir():
         if command.is_file():
             changes.append((home/'.local/bin'/command.name,command.read_bytes(),command.stat().st_mode & 0o777))
+    # Idle management: the helper library next to the dev-installed command (hypridle.conf is never seeded here).
+    changes.append((home/'.local/lib/windoesnot/idle_config.py',(ROOT/'desktop/lib/windoesnot/idle_config.py').read_bytes(),0o644))
+    for module in ('display_mode.py','fnkeys.py'):
+        changes.append((home/'.local/lib/windoesnot'/module,(ROOT/'desktop/lib/windoesnot'/module).read_bytes(),0o644))
     # Rebuilt local terminal is deployed with the same source revision as the ISO.
     for source in (ROOT/'build/components/LocalTerminal').glob('*'):
         if source.is_file():changes.append((config/'quickshell/default/widgets/terminalmodule/LocalTerminal'/source.name,source.read_bytes(),source.stat().st_mode & 0o777))

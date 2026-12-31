@@ -37,6 +37,28 @@ The CachyOS live ISO profile and Calamares installer are not stored here. They a
 fetched at the commits pinned in [`sources.json`](sources.json) and modified at build
 time; their licenses apply to the generated image.
 
+## Large components installed from packages
+
+These are not stored in this repository. The image installs them as packages from the Arch Linux and CachyOS
+repositories (the build list is `iso/packages-extra.txt` plus the CachyOS live profile; the generated per-release
+list with versions and the license of each package is `PACKAGES-<release>.txt`, see
+[CONTRIBUTING.md](CONTRIBUTING.md)). The license column is the upstream project's own declaration; the package
+license field is authoritative. Not used: Noctalia.
+
+| Component | Path | Origin | License |
+|---|---|---|---|
+| Hyprland (compositor; our plugins are built against the installed version) | package `hyprland` | [hyprwm/Hyprland](https://github.com/hyprwm/Hyprland) | BSD-3-Clause |
+| Calamares installer (CachyOS fork, patched at build time by `tools/patch-calamares-*.py`; our modules are in `iso/modules/`) | `iso/modules/`, `iso/calamares/`; upstream pinned in `sources.json` | [CachyOS/cachyos-calamares](https://github.com/CachyOS/cachyos-calamares), based on [calamares/calamares](https://github.com/calamares/calamares) | GPL-3.0-or-later (some files BSD-2-Clause and others; per file headers) |
+| CachyOS live ISO profile (modified at build time) | pinned in `sources.json` | [CachyOS/CachyOS-Live-ISO](https://github.com/CachyOS/CachyOS-Live-ISO) | see the repository (not checked here); package licenses differ |
+| CachyOS packages (kernels `linux-cachyos*`, `cachyos-settings`, `chwd`, keyring, mirrorlists and others) | CachyOS repositories | [CachyOS](https://cachyos.org), sources at [CachyOS/CachyOS-PKGBUILDS](https://github.com/CachyOS/CachyOS-PKGBUILDS) and [CachyOS/linux-cachyos](https://github.com/CachyOS/linux-cachyos) | per package; see `PACKAGES-<release>.txt` (the kernel is GPL-2.0-only) |
+| Linux kernel | package `linux-cachyos` and variants | [kernel.org](https://kernel.org) plus CachyOS patches | GPL-2.0-only with the Linux syscall note |
+| Mesa (OpenGL, Vulkan, video drivers) | package `mesa` | [mesa3d.org](https://www.mesa3d.org) | MIT and other permissive licenses per driver |
+| systemd (including systemd-boot, journald, resolved) | package `systemd` | [systemd/systemd](https://github.com/systemd/systemd) | LGPL-2.1-or-later (some parts GPL-2.0-or-later, per file) |
+| GRUB | package `grub` | [gnu.org/software/grub](https://www.gnu.org/software/grub/) | GPL-3.0-or-later |
+| Limine | package `limine` | [limine-bootloader/limine](https://github.com/limine-bootloader/limine) | BSD-2-Clause |
+| rEFInd | package `refind` | [rodsbooks.com/refind](https://www.rodsbooks.com/refind/) | GPL-3.0-or-later (some parts BSD-style, LGPL or GPL-2.0; see the package) |
+| SDDM display manager | package `sddm` | [sddm/sddm](https://github.com/sddm/sddm) | GPL-2.0-or-later (the QML themes shipped here are listed above: thyx-based `windoesnot` and SilentSDDM) |
+
 ## Additional desktop assets
 
 The project maintainer confirms MIT licensing for the following supplied assets:

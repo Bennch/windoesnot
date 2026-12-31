@@ -19,6 +19,7 @@ BASE = Path('/usr/share/windoesnot')
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'software'))
 from repository import install_packages
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import grub_boot_count
 import recovery_entries
 
 BOOT_PACKAGES = {
@@ -276,6 +277,24 @@ def configure_snapshots(bootloader, root):
         subprocess.run(['systemctl', 'enable', 'windoesnot-sdboot-snapshots.path'], check=True, timeout=30)
         subprocess.run(['mkinitcpio', '-P'], check=True, timeout=900)
 
+
+
+def configure_battery_policy(root):
+    """NEW installs only: record the `auto` critical-battery policy and put it into UPower.conf. No swap exists after the
+    installation (hibernation is opt-in in Settings > Power), so auto resolves to PowerOff here; enabling hibernation later
+    switches it to Hibernate. Existing systems get no such file and keep UPower's own behaviour until the user chooses.
+    Never stops the installation."""
+    try:
+        import importlib.util
+        source = next(path for path in (BASE / 'desktop/lib/windoesnot/hibernate.py', Path('/usr/lib/windoesnot/hibernate.py')) if path.is_file())
+        spec = importlib.util.spec_from_file_location('hibernate', source)
+        module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        conf = root / 'etc/UPower/UPower.conf'
+        if conf.is_file():
+            conf.write_text(module.upower_conf_with(conf.read_text(), module.critical_action('auto', False)))
+            write_target(root, 'etc/windoesnot/battery-critical', 'auto\n')
+    except Exception as error:
+        print('Critical battery policy not configured:', error, file=sys.stderr)
 
 
 def validate_choice(bootloader, firmware, mode):
@@ -557,6 +576,7 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
         subprocess.run(['/usr/lib/windoesnot/grub_quiet.py', 'filter'], check=False, timeout=30)
     if bootloader == 'limine':
         subprocess.run(['limine-update'], check=True)
+    configure_battery_policy(root)
     install_recovery(firmware, root)
     # The live image needs the same JSON helper after installation. Keep this
     # independent of the installed package version during offline installs.
@@ -568,7 +588,10 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
         target.chmod(0o755)
     locale_file = root / 'etc/locale.conf'
     found = re.search(r'(?m)^LANG=(\S*)', locale_file.read_text() if locale_file.is_file() else '')
-    if recovery_entries.configure(bootloader, firmware, root, selected_locale or (found[1] if found else None)) and bootloader == 'grub':
+    # The counter drop-in is written after the recovery entry so the fallback detection sees the image; both need a regenerated grub.cfg.
+    recovery_changed = recovery_entries.configure(bootloader, firmware, root, selected_locale or (found[1] if found else None))
+    counter_changed = grub_boot_count.configure(bootloader, firmware, root)
+    if (recovery_changed or counter_changed) and bootloader == 'grub':
         # The drop-in only takes effect in a regenerated grub.cfg; failures here must never stop the installation.
         try:
             subprocess.run(['grub-mkconfig', '-o', '/boot/grub/grub.cfg'], check=False, timeout=300)
@@ -584,6 +607,15 @@ def finish(bootloader, firmware, mode, root=Path('/'), selected_locale=None):
             print('Initial boot counting:', boot_entry_migration.arm_boot_count(root))
         except Exception as error:  # an optional counter must never fail the install
             print('Initial boot counting skipped:', error, file=sys.stderr)
+    if bootloader in ('limine', 'refind') and firmware == 'efi':
+        # Software fallback for the two loaders without a boot counter (boot_fallback.py). New installations only; the helper
+        # checks the opt-out file, the layout and Limine's config hash/Secure Boot itself and then just says why it did nothing.
+        try:
+            sys.path.insert(0, str(root / 'usr/lib/windoesnot'))
+            import boot_fallback
+            print('Boot fallback:', boot_fallback.configure(bootloader, firmware, root) or 'not configured')
+        except Exception as error:  # an optional fallback must never fail the install
+            print('Boot fallback skipped:', error, file=sys.stderr)
     subprocess.run(['/usr/lib/windoesnot/boot_language.py', 'finish'], check=True)
     subprocess.run(['systemctl', 'enable', 'windoesnot-boot-language.path'], check=True, timeout=30)
     (root / 'var/lib/pacman/sync/windoesnot-apps.db').unlink(missing_ok=True)

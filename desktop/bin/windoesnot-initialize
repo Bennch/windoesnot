@@ -148,6 +148,13 @@ if not state_path.exists() or args.adopt_system:
     state = read_state(config / 'hypr/lua') if state_path.exists() else json.loads((source / 'desktop/defaults/hypr-state.json').read_text())
     state['options'].update(defaults['options'])
     atomic_write(state_path, encode(state))
+# Automatic lock and screen-off: only a newly installed account gets the recommended times. An existing account keeps
+# what it has and turns them on itself in Settings > Power (nothing starts locking by itself after an update).
+idle_default = Path('/usr/share/windoesnot/idle/hypridle.conf')
+idle_target = config / 'hypr/hypridle.conf'
+if args.adopt_system and idle_default.is_file() and not idle_target.exists() and not idle_target.is_symlink():
+    idle_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(idle_default, idle_target)
 settings_path = config / 'quickshell/default/settings.txt'
 if not settings_path.exists() or args.adopt_system:
     settings = dict(line.split('=', 1) for line in settings_path.read_text().splitlines() if '=' in line) if settings_path.exists() else {'borderRadius': '10'}

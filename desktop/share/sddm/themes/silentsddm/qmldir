@@ -1,2 +1,3 @@
 singleton Config components/Config.qml
 singleton Languages components/Languages.qml
+singleton Strings components/Strings.qml

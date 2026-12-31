@@ -36,7 +36,8 @@ Rectangle {
     readonly property bool canLogin: {
         const u = String(usernameField.text || "");
         const p = String(passwordField.text || "");
-        return u.length > 0 && p.length > 0;
+        // FingerprintHint=true: an empty password is allowed and starts the PAM (pam_fprintd) attempt.
+        return u.length > 0 && (p.length > 0 || root.fingerprintHint);
     }
 
     function normalizedUser() {
@@ -45,11 +46,14 @@ Rectangle {
     }
 
     function doLogin() {
-        if (!canLogin)
+        // busy: already submitted, wait for loginFailed/loginSucceeded (no double submit)
+        if (!canLogin || root.loginBusy)
             return;
 
         const userName = normalizedUser();
         const pwd = String(passwordField.text || "");
+        root.loginBusy = true;
+        root.loginError = false;
         sddm.login(userName, pwd, environmentIndex);
     }
 
@@ -59,7 +63,8 @@ Rectangle {
         running: true
         repeat: false
         onTriggered: {
-            if (config.AutoFingerprintOnLoad == "true" || config.AutoFingerprintOnLoad === true) {
+            if ((config.AutoFingerprintOnLoad == "true" || config.AutoFingerprintOnLoad === true) && !root.loginBusy) {
+                root.loginBusy = true;
                 const userName = normalizedUser();
                 sddm.login(userName, "", authenticationControl.environmentIndex);
             }
@@ -89,8 +94,11 @@ Rectangle {
         width: parent.width
         anchors.centerIn: parent
         radius: 24
-        opacity: 1
+        opacity: root.loginBusy ? 0.6 : 1
         color: baseColor
+        enabled: !root.loginBusy
+        Accessible.role: Accessible.Button
+        Accessible.name: authLabel.text
         activeFocusOnTab: true
         border.width: activeFocus ? 2 : 0
         border.color: config.LoginButtonTextColor
@@ -106,14 +114,15 @@ Rectangle {
             id: authClickArea
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            enabled: !root.loginBusy
+            cursorShape: root.loginBusy ? Qt.BusyCursor : Qt.PointingHandCursor
             onClicked: authenticationControl.doLogin()
         }
 
         Text {
             id: authLabel
             anchors.centerIn: parent
-            text: root.systemLocale.text("login")
+            text: root.loginBusy ? root.systemLocale.text("loggingIn") : root.systemLocale.text("login")
             font {
                 pointSize: root.font.pointSize
                 family: root.font.family

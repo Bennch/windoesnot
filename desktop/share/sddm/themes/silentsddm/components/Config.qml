@@ -11,6 +11,33 @@ QtObject {
     property real generalScale: config.realValue("scale") || 1.0 // @desc:Overall UI scale multiplier applied after Qt's automatic per-display high-DPI scale. This option can cause the UI to break, so it is recommended to use the individual width/height/size options instead.
     property bool enableAnimations: config['enable-animations'] === "false" ? false : true // @desc:Enable or disable all animations.
 
+    // WinDoesNot login functions. Every switch defaults to ON; set the key to false in [General] to turn it off.
+    property bool fingerprintHint: config.stringValue("FingerprintHint") === "true" // @desc:Show the hint "Touch the fingerprint reader or enter your password" and let an empty password start the PAM fingerprint attempt. Set by the Fingerprint settings when fingerprint login is enabled.
+    property bool showPasswordToggle: config['show-password-toggle'] === "false" ? false : true // @desc:Show/hide button (eye) in the password field.
+    property bool capsLockWarning: config['capslock-warning'] === "false" ? false : true // @desc:Warn while Caps Lock is on.
+    property bool shakeOnFailure: config['shake-on-failure'] === "false" ? false : true // @desc:Shake the password field after a failed login (needs enable-animations).
+    property bool showOtherUser: config['show-other-user'] === "false" ? false : true // @desc:Offer "Other user…" (manual user name entry) when several accounts exist.
+    property bool showHibernate: config['show-hibernate'] === "false" ? false : true // @desc:Offer hibernate in the power menu when SDDM supports it (sddm.canHibernate).
+    property bool showLoginClock: config['show-login-clock'] === "false" ? false : true // @desc:Small clock and date at the top of the login screen (the lock screen has its own big one).
+    property string defaultSession: config.stringValue("default-session") || "windoesnot|hyprland" // @desc:Case-insensitive regular expression: this session is preselected when SDDM has no remembered session.
+
+    // Index of the preferred session when SDDM reports no remembered one (index 0), else the remembered index.
+    function preferredSessionIndex(model, current) {
+        if (!model || typeof model.rowCount !== "function" || model.rowCount() < 2 || current > 0)
+            return current;
+        var pattern;
+        try {
+            pattern = new RegExp(defaultSession, "i");
+        } catch (e) {
+            return current;
+        }
+        for (var i = 0; i < model.rowCount(); ++i) {
+            if (pattern.test(String(model.data(model.index(i, 0), 260) || "")))
+                return i;
+        }
+        return current;
+    }
+
     function automaticScale(devicePixelRatio) {
         return generalScale * devicePixelRatio;
     }

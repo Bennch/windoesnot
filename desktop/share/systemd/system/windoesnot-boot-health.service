@@ -1,6 +1,7 @@
 [Unit]
 Description=Bless counted WinDoesNot boot after a stable graphical login
-ConditionPathExists=/sys/firmware/efi
+ConditionPathExists=|/sys/firmware/efi
+ConditionPathExists=|/etc/grub.d/08_windoesnot_bootcount
 After=display-manager.service graphical.target
 Before=boot-complete.target
 

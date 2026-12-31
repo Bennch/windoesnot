@@ -1,2 +1,3 @@
 singleton Config Config.qml
 singleton Languages Languages.qml
+singleton Strings Strings.qml

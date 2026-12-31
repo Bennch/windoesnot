@@ -24,6 +24,8 @@ Rectangle {
             sddm.reboot();
         else if (powerControl.idx === 2)
             sddm.suspend();
+        else if (powerControl.idx === 3 && typeof sddm.hibernate === "function")
+            sddm.hibernate();
     }
 
     Column {
@@ -43,6 +45,7 @@ Rectangle {
                 case 1:
                     return Qt.resolvedUrl("../../../icons/restart.svg");
                 case 2:
+                case 3:
                     return Qt.resolvedUrl("../../../icons/sleep.svg");
                 default:
                     return Qt.resolvedUrl("../../../icons/shutdown.svg");

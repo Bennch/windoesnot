@@ -47,4 +47,6 @@ case ${LC_MESSAGES:-${LANG:-}} in
     *) export WDN_LOCK_HINT="Type your password to unlock" WDN_LOCK_PLACEHOLDER="Password" ;;
 esac
 export WDN_LOCK_BG="$tmp_png"
+# The idle service and the sleep lock can both ask at once; taking the picture above takes a moment.
+pidof -q hyprlock && exit 0
 exec hyprlock -c "$conf"

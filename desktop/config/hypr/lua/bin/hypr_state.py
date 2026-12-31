@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 
 from hypr_bridge import checked_run, lua, require_ok
+import touchpad_options
 
 MARKER = '-- state-json:'
 
@@ -73,6 +74,7 @@ def update(state, payload):
                 'input.touchpad.disable_while_typing': boolean(values['disable_while_typing']),
                 'input.touchpad.tap_to_click': boolean(values['tap_to_click']),
             })
+            touchpad_options.apply(state, values)
         elif group == 'window_mode':
             state['window_mode'] = text(values, r'floating|tiling')
             options['general.resize_on_border'] = values == 'floating'

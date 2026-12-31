@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""windoesnot-display-mode: Win+P for Hyprland (PC screen only, duplicate, extend, second screen only).
+
+  set <pc-only|duplicate|extend|second-only>   switch now (runtime only, not saved; see display_mode.py)
+  get                                          print the active mode as JSON
+  pick                                         open the picker of the shell (XF86Display, Super+Shift+P)
+  recover                                      bring the saved layout back if the monitors of the mode are gone
+Prints one JSON line; exit status 1 on errors.
+"""
+import json
+import os
+import subprocess
+import sys
+
+for directory in ('/usr/lib/windoesnot', os.path.join(os.path.dirname(os.path.realpath(__file__)), '../lib/windoesnot'),
+                  os.path.expanduser('~/.local/lib/windoesnot')):
+    if os.path.isfile(os.path.join(directory, 'display_mode.py')):
+        sys.path.insert(0, directory)
+        break
+import display_mode
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else ''
+    try:
+        if command == 'set' and len(argv) == 3:
+            result = display_mode.apply(argv[2])
+        elif command == 'get' and len(argv) == 2:
+            result = {'ok': True, 'mode': display_mode.current()}
+        elif command == 'pick' and len(argv) == 2:
+            run = subprocess.run(['/usr/bin/qs', '-c', 'default', 'ipc', 'call', 'windoesnot-displaymode', 'toggle'],
+                                 capture_output=True, text=True, timeout=5)
+            result = {'ok': run.returncode == 0}
+        elif command == 'recover' and len(argv) == 2:
+            result = {'ok': True, 'recovered': display_mode.recover()}
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
+    except (display_mode.DisplayModeError, OSError, subprocess.SubprocessError) as error:
+        print(json.dumps({'ok': False, 'error': str(error)}))
+        return 1
+    print(json.dumps(result))
+    return 0 if result.get('ok') else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

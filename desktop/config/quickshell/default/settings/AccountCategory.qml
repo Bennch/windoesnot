@@ -115,7 +115,78 @@ Item {
         deleteTarget = null; deleteHome = false
         accountDelete.running = true
     }
-    Component.onCompleted: loadAccounts()
+    // Fingerprint: reader detection, enrollment and delete need no root (fprintd allows them for your own prints).
+    // Only the PAM wiring (sudo, lock screen, login) goes through the pkexec helper.
+    readonly property var fingerIds: ["right-index-finger", "left-index-finger", "right-thumb", "left-thumb", "right-middle-finger", "left-middle-finger",
+                                      "right-ring-finger", "left-ring-finger", "right-little-finger", "left-little-finger"]
+    property bool fpReader: false
+    property bool fpModule: false
+    property var fpEnrolled: []
+    property var fpPam: ({sudo: false, lock: false, login: false})
+    property bool fpEnrolling: false
+    property string fpProgress: ""
+    property int fpFinger: 0
+    function fingerName(id) { return tr("fingerprint.finger." + id) }
+    function loadFingerprint() { fpStatus.running = true }
+    function startEnroll() {
+        if (fpEnrolling) return
+        fpEnrolling = true; fpProgress = tr("fingerprint.touch"); resultKey = ""; errorText = ""; logPath = ""
+        fpEnroll.command = ["python3", "-I", "/usr/lib/windoesnot/fingerprint.py", "enroll", fingerIds[fpFinger]]
+        fpEnroll.running = true
+    }
+    function setPam(key, value) {
+        var next = {sudo: fpPam.sudo === true, lock: fpPam.lock === true, login: fpPam.login === true}
+        next[key] = value
+        fpPam = next
+        busy = true; resultKey = ""; errorText = ""; logPath = ""
+        fpPamWorker.command = ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/windoesnot/system_tools.py", "fingerprint-pam-set", JSON.stringify(next)]
+        fpPamWorker.running = true
+    }
+    Process {
+        id: fpStatus
+        command: ["python3", "-I", "/usr/lib/windoesnot/fingerprint.py", "status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var data = JSON.parse(this.text)
+                    page.fpReader = data.reader === true; page.fpModule = data.module === true
+                    page.fpEnrolled = data.enrolled || []; page.fpPam = data.pam || ({sudo: false, lock: false, login: false})
+                } catch (error) { page.fpReader = false }
+            }
+        }
+    }
+    Process {
+        id: fpEnroll
+        stdout: SplitParser {
+            onRead: function(line) {
+                var event = {}
+                try { event = JSON.parse(line) } catch (error) { return }
+                if (event.event === "stage") page.fpProgress = page.tr("fingerprint.touchAgain").replace("%1", event.count)
+                else if (event.event === "retry") page.fpProgress = page.tr("fingerprint.retry")
+                else if (event.event === "done") {
+                    if (event.ok) page.resultKey = "fingerprint.enrolled"
+                    else page.errorText = page.tr("fingerprint.fail." + event.reason)
+                }
+            }
+        }
+        onExited: { page.fpEnrolling = false; page.fpProgress = ""; page.loadFingerprint() }
+    }
+    Process {
+        id: fpDelete
+        command: ["python3", "-I", "/usr/lib/windoesnot/fingerprint.py", "delete"]
+        onExited: (code) => {
+            page.busy = false
+            if (code === 0) page.resultKey = "fingerprint.deleted"; else page.errorText = page.tr("fingerprint.deleteFailed")
+            page.loadFingerprint()
+        }
+    }
+    Process {
+        id: fpPamWorker
+        stdout: StdioCollector { id: fpPamOutput }
+        stderr: StdioCollector { id: fpPamErrors }
+        onExited: (code) => { page.finish(code, fpPamOutput.text, fpPamErrors.text, "fingerprint.pamDone"); page.loadFingerprint() }
+    }
+    Component.onCompleted: { loadAccounts(); loadFingerprint() }
 
     // Current picture for the preview, same lookup order as the start menu. Prints the
     // path (empty when none is set) and the user name for the placeholder letter.
@@ -192,6 +263,67 @@ Item {
                     onClicked: {
                         page.busy = true; page.resultKey = ""; page.errorText = ""; page.logPath = ""
                         passwordWorker.running = true
+                    }
+                }
+            }
+        }
+
+        // Fingerprint: only when a reader was found. The password always keeps working next to it.
+        Rectangle {
+            id: fingerprintCard
+            visible: page.fpReader
+            width: content.width; height: fingerprintContent.implicitHeight + 32
+            radius: settingsMenu ? settingsMenu.borderRadius : 10
+            color: page.dark ? "#141414" : "#f5f5f5"
+            border.width: 1; border.color: page.lineColor
+            Column {
+                id: fingerprintContent; x: 16; y: 16; width: parent.width - 32; spacing: 10
+                Text { width: parent.width; text: page.tr("fingerprint.title"); color: page.foreground; font.pixelSize: UiI.UiScale.px(15); font.bold: true; wrapMode: Text.WordWrap }
+                Note { text: page.tr("fingerprint.hint") }
+                Note {
+                    text: page.fpEnrolled.length > 0
+                          ? page.tr("fingerprint.enrolledList") + " " + page.fpEnrolled.map(function(id) { return page.fingerName(id) }).join(", ")
+                          : page.tr("fingerprint.none")
+                }
+                Row {
+                    spacing: 10
+                    ComboBox {
+                        id: fingerPick
+                        width: 220; height: 35
+                        enabled: !page.fpEnrolling && !page.busy
+                        model: page.fingerIds.map(function(id) { return page.fingerName(id) })
+                        onActivated: page.fpFinger = currentIndex
+                    }
+                    Tools.SystemToolsButton {
+                        settingsMenu: page.settingsMenu
+                        primary: true
+                        enabled: !page.fpEnrolling && !page.busy
+                        text: page.tr("fingerprint.enroll")
+                        onClicked: page.startEnroll()
+                    }
+                    Tools.SystemToolsButton {
+                        settingsMenu: page.settingsMenu
+                        enabled: !page.fpEnrolling && !page.busy && page.fpEnrolled.length > 0
+                        text: page.tr("fingerprint.delete")
+                        onClicked: { page.busy = true; page.resultKey = ""; page.errorText = ""; page.logPath = ""; fpDelete.running = true }
+                    }
+                }
+                Note { visible: page.fpEnrolling; text: page.fpProgress; color: page.foreground; font.bold: true }
+                Note { visible: !page.fpModule; text: page.tr("fingerprint.noModule"); color: "#e8a020" }
+                Repeater {
+                    model: [{key: "sudo", warn: false}, {key: "lock", warn: false}, {key: "login", warn: true}]
+                    delegate: Column {
+                        required property var modelData
+                        width: fingerprintContent.width; spacing: 2
+                        CheckBox {
+                            id: pamBox
+                            enabled: !page.busy && page.fpEnrolled.length > 0 && page.fpModule
+                            onToggled: page.setPam(modelData.key, checked)
+                            text: page.tr("fingerprint.use." + modelData.key)
+                            contentItem: Text { leftPadding: pamBox.indicator.width + 8; text: pamBox.text; wrapMode: Text.Wrap; color: page.foreground; font.pixelSize: UiI.UiScale.px(13); verticalAlignment: Text.AlignVCenter }
+                            Binding { target: pamBox; property: "checked"; value: page.fpPam[modelData.key] === true }
+                        }
+                        Note { leftPadding: 30; text: page.tr("fingerprint.warn." + modelData.key); color: modelData.warn ? "#e8a020" : page.secondary; font.pixelSize: UiI.UiScale.px(12) }
                     }
                 }
             }

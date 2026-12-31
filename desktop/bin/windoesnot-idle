@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""windoesnot-idle: idle management (dim, lock, screen off, sleep) on top of hypridle.
+
+  run                     start hypridle for this session if ~/.config/hypr/hypridle.conf exists (one instance)
+  guard <source> <step>   run an idle step only on that power source (battery|ac|any); called by hypridle
+  get                     print the saved settings as JSON (Settings > Power)
+  set '<json>'            validate, write the config atomically and restart hypridle (Settings > Power)
+"""
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import time
+
+for directory in ('/usr/lib/windoesnot', str(Path(__file__).resolve().parents[1] / 'lib/windoesnot'), str(Path.home() / '.local/lib/windoesnot')):
+    if os.path.isfile(os.path.join(directory, 'idle_config.py')):
+        sys.path.insert(0, directory)
+        break
+import idle_config
+
+
+def run():
+    # No config file means the user has not turned automatic lock on: nothing is started, nothing changes.
+    binary = shutil.which('hypridle')
+    if not binary or not idle_config.default_path().is_file():
+        return 0
+    runtime = os.environ.get('XDG_RUNTIME_DIR') or '/tmp'
+    lock = open(os.path.join(runtime, 'windoesnot-idle.lock'), 'a')
+    deadline = time.monotonic() + 6
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if time.monotonic() > deadline:
+                return 0  # another instance is running
+            time.sleep(0.2)
+    os.set_inheritable(lock.fileno(), True)  # the lock lives as long as hypridle does
+    os.execv(binary, [binary, '-c', str(idle_config.default_path())])
+
+
+def main(argv):
+    if argv[:1] == ['run']:
+        return run()
+    if len(argv) == 3 and argv[0] == 'guard':
+        idle_config.guard(argv[1], argv[2])
+        return 0
+    if argv == ['get']:
+        print(json.dumps(idle_config.read()))
+        return 0
+    if len(argv) == 2 and argv[0] == 'set':
+        idle_config.write(idle_config.validate(json.loads(argv[1])))  # also the "turn on automatic lock" action
+        idle_config.reload_hypridle()
+        print(json.dumps(idle_config.read()))
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (ValueError, OSError) as error:
+        print(f'windoesnot-idle: {error}', file=sys.stderr)
+        sys.exit(1)

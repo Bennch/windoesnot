@@ -1,11 +1,56 @@
 #!/usr/bin/env python3
-"""User-independent entry point for persistent desktop settings."""
+"""User-independent entry point for persistent desktop settings.
+
+`windoesnot-settings --layout classic|grouped|status` switches the Settings window between the classic and the experimental
+grouped sidebar (docs/SETTINGS-LAYOUT.md). `--layout classic` is the escape hatch: it writes
+~/.config/windoesnot/settings-layout-override, which wins over the saved choice, and never needs the shell to be running.
+"""
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 
 root = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config')))
+
+
+def layout_command(argv):
+    action = argv[1] if len(argv) > 1 else 'status'
+    override = root / 'windoesnot/settings-layout-override'
+    saved = root / 'quickshell/default/settings.txt'
+    if action not in ('classic', 'grouped', 'status'):
+        print('usage: windoesnot-settings --layout classic|grouped|status', file=sys.stderr)
+        return 2
+    if action == 'status':
+        forced = override.read_text().strip().lower() == 'classic' if override.is_file() else False
+        value = 'classic'
+        if saved.is_file():
+            for line in saved.read_text().splitlines():
+                if line.startswith('settingsLayout='):
+                    value = line.split('=', 1)[1].strip()
+        print('override: ' + ('classic (forced)' if forced else 'none') + '\nsaved: ' + value)
+        return 0
+    if action == 'classic':
+        override.parent.mkdir(parents=True, exist_ok=True)
+        override.write_text('classic\n')
+    elif override.is_file():
+        override.unlink()
+    # The saved choice follows, so the next start agrees with the override. A running shell is told best-effort.
+    if saved.is_file():
+        lines = [line for line in saved.read_text().splitlines() if not line.startswith('settingsLayout=')]
+        lines.append('settingsLayout=' + action)
+        saved.write_text('\n'.join(lines) + '\n')
+    try:
+        subprocess.run(['qs', '-c', 'default', 'ipc', 'call', 'windoesnot-settings', 'setLayout', action],
+                       timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    print('Settings layout: ' + action + ('' if action == 'classic' else ' (the Settings window asks to keep it)'))
+    return 0
+
+
+if len(sys.argv) > 1 and sys.argv[1] == '--layout':
+    sys.exit(layout_command(sys.argv[1:]))
 module = root / 'hypr/lua/bin/hypr_state.py'
 sys.path.insert(0, str(module.parent))
 runpy.run_path(str(module), run_name='__main__')

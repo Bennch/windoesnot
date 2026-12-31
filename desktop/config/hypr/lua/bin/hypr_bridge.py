@@ -113,6 +113,15 @@ def dispatch(name, args=""):
             props['window'] = selector(win)
         method = 'resize' if name.startswith('resize') else 'move'
         return f"hl.dsp.window.{method}({lua(props)})"
+    if name == 'dpms':
+        # Screen off/on for idle management: "off", "on" or "toggle", optionally followed by one monitor name.
+        action, _, monitor = args.partition(' ')
+        if action not in ('on', 'off', 'toggle') or (monitor.strip() and not re.fullmatch(r'[\w.:-]{1,64}', monitor.strip())):
+            raise ValueError('Unsupported dpms arguments')
+        props = {'action': action}
+        if monitor.strip():
+            props['monitor'] = monitor.strip()
+        return f"hl.dsp.dpms({lua(props)})"
     if name == 'setprop':
         win, prop, value = args.split(maxsplit=2)
         return f"hl.dsp.window.set_prop({lua({'window': selector(win), 'prop': prop, 'value': value})})"

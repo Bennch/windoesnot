@@ -10,8 +10,46 @@ ColumnLayout {
 
     signal close
 
+    // An action is only offered when SDDM/logind allow it (hidden items are skipped by KeyNavigation).
+    // canHibernate does not exist in older SDDM, hence the typeof guards.
+    readonly property bool canSuspend: typeof sddm.canSuspend !== "undefined" && sddm.canSuspend
+    readonly property bool canHibernate: Config.showHibernate && typeof sddm.canHibernate !== "undefined" && sddm.canHibernate
+    readonly property bool canReboot: typeof sddm.canReboot !== "undefined" && sddm.canReboot
+    readonly property bool canPowerOff: typeof sddm.canPowerOff !== "undefined" && sddm.canPowerOff
+
     KeyNavigation.up: shutdownButton
     KeyNavigation.down: suspendButton
+
+    IconButton {
+        id: hibernateButton
+
+        preferredWidth: Layout.preferredWidth
+        Layout.preferredHeight: Config.menuAreaPopupsItemHeight * Config.automaticScale(Screen.devicePixelRatio)
+        Layout.preferredWidth: Config.powerPopupWidth * Config.automaticScale(Screen.devicePixelRatio)
+
+        visible: selector.canHibernate
+        focus: selector.visible && !suspendButton.visible
+        width: Layout.preferredWidth
+        enabled: selector.canHibernate
+        icon: Config.getIcon("power-suspend.svg")
+        contentColor: Config.menuAreaPopupsContentColor
+        activeContentColor: Config.menuAreaPopupsActiveContentColor
+        fontFamily: Config.menuAreaPopupsFontFamily
+        backgroundColor: "transparent"
+        activeBackgroundColor: Config.menuAreaPopupsActiveOptionBackgroundColor
+        activeBackgroundOpacity: Config.menuAreaPopupsActiveOptionBackgroundOpacity
+        iconSize: Config.menuAreaPopupsIconSize
+        fontSize: Config.menuAreaPopupsFontSize
+        onClicked: {
+            selector.close();
+            if (typeof sddm.hibernate === "function")
+                sddm.hibernate();
+        }
+        label: Strings.t("hibernate")
+
+        KeyNavigation.up: shutdownButton
+        KeyNavigation.down: suspendButton
+    }
 
     IconButton {
         id: suspendButton
@@ -20,9 +58,10 @@ ColumnLayout {
         Layout.preferredHeight: Config.menuAreaPopupsItemHeight * Config.automaticScale(Screen.devicePixelRatio)
         Layout.preferredWidth: Config.powerPopupWidth * Config.automaticScale(Screen.devicePixelRatio)
 
+        visible: selector.canSuspend
         focus: selector.visible
         width: Layout.preferredWidth
-        enabled: sddm.canSuspend
+        enabled: selector.canSuspend
         icon: Config.getIcon("power-suspend.svg")
         contentColor: Config.menuAreaPopupsContentColor
         activeContentColor: Config.menuAreaPopupsActiveContentColor
@@ -38,7 +77,7 @@ ColumnLayout {
         }
         label: textConstants.suspend
 
-        KeyNavigation.up: shutdownButton
+        KeyNavigation.up: hibernateButton
         KeyNavigation.down: rebootButton
     }
 
@@ -49,9 +88,10 @@ ColumnLayout {
         Layout.preferredHeight: Config.menuAreaPopupsItemHeight * Config.automaticScale(Screen.devicePixelRatio)
         Layout.preferredWidth: Config.powerPopupWidth * Config.automaticScale(Screen.devicePixelRatio)
 
+        visible: selector.canReboot
         focus: selector.visible
         width: Layout.preferredWidth
-        enabled: sddm.canReboot
+        enabled: selector.canReboot
         icon: Config.getIcon("power-reboot.svg")
         contentColor: Config.menuAreaPopupsContentColor
         activeContentColor: Config.menuAreaPopupsActiveContentColor
@@ -78,9 +118,10 @@ ColumnLayout {
         Layout.preferredHeight: Config.menuAreaPopupsItemHeight * Config.automaticScale(Screen.devicePixelRatio)
         Layout.preferredWidth: Config.powerPopupWidth * Config.automaticScale(Screen.devicePixelRatio)
 
+        visible: selector.canPowerOff
         focus: selector.visible
         width: Layout.preferredWidth
-        enabled: sddm.canPowerOff
+        enabled: selector.canPowerOff
         icon: Config.getIcon("power.svg")
         contentColor: Config.menuAreaPopupsContentColor
         activeContentColor: Config.menuAreaPopupsActiveContentColor
@@ -97,14 +138,15 @@ ColumnLayout {
         label: textConstants.shutdown
 
         KeyNavigation.up: rebootButton
-        KeyNavigation.down: suspendButton
+        KeyNavigation.down: hibernateButton
     }
 
     Keys.onPressed: function (event) {
         if (event.key == Qt.Key_Return || event.key == Qt.Key_Enter || event.key === Qt.Key_Space) {
             selector.close();
         } else if (event.key === Qt.Key_CapsLock) {
-            root.capsLockOn = !root.capsLockOn;
+            if (typeof keyboard === "undefined" || !keyboard || typeof keyboard.capsLock === "undefined")
+                root.capsLockOn = !root.capsLockOn;
         }
     }
 }

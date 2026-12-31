@@ -5,6 +5,7 @@ swaybg
 hyprpicker
 hyprlock
 hypridle
+brightnessctl
 hyprsunset
 squeekboard
 ddcutil
@@ -174,6 +175,7 @@ ghostty-terminfo
 cachyos-recovery
 efibootmgr
 kexec-tools
+sbctl
 sushi
 wf-recorder
 restic
@@ -199,3 +201,4 @@ virt-firmware
 freerdp
 libisoburn
 ntfsprogs
+fprintd

@@ -89,6 +89,8 @@ mit eigenem API-Schlüssel sprechen kann. Ohne deine Einrichtung wird nichts ges
 | Secure Boot, AMD-Grafik, andere Laptops | **Noch nicht getestet** |
 | Öffentlicher ISO-Download | [Download-Seite](https://windoesnot.me/download/) · aktuelle Version 0.2.1 |
 
+**Secure Boot.** Schalte Secure Boot für das Live-Image aus; auch das installierte System läuft damit ausgeschaltet. Nach der Installation auf einem UEFI-Rechner mit systemd-boot kann Einstellungen > Sicherheit es optional mit Schlüsseln einrichten, die auf deinem eigenen Computer erzeugt werden (es passiert nichts, bis du jeden Schritt bestätigst). **Dual-Boot mit Windows:** Ändern sich die Secure-Boot-Schlüssel, kann BitLocker beim nächsten Windows-Start nach dem 48-stelligen Wiederherstellungsschlüssel fragen. Halte ihn bereit (account.microsoft.com/recoverykey), bevor du etwas in der Firmware änderst.
+
 ## Bauen
 
 Voraussetzungen auf einem Arch-basierten System: `archiso`, `arch-install-scripts`,
@@ -148,6 +150,8 @@ Du möchtest die Vorschau ausprobieren? [Hier steht der kurze Testablauf](CONTRI
 oder [beschreibe einen Fehler](https://github.com/Bennch/windoesnot/issues/new?template=bug_report.yml).
 Deutsch und Englisch sind willkommen.
 Was bisher getestet ist, zeigt die [Hardware-Kompatibilitätsmatrix](docs/HARDWARE.md) (englisch).
+Wie sich WinDoesNot von CachyOS unterscheidet: [docs/DIFFERENCES-FROM-CACHYOS.md](docs/DIFFERENCES-FROM-CACHYOS.md) (englisch).
+Was fertig, offen oder zurückgestellt ist: [ROADMAP.md](ROADMAP.md) (mit deutscher Kurzfassung).
 
 Fehlermeldungen und Ideen sind willkommen. Das Projekt wird von einer Person mit Hilfe
 von KI-Programmieragenten (Claude Code und Codex) entwickelt.

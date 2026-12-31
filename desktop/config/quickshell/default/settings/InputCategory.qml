@@ -411,6 +411,9 @@ Column {
                 }
             }
         }
+
+        Tools.TimezoneDetectCard { settingsMenu: inputRoot.settingsMenu }
+        Tools.RtcCard { settingsMenu: inputRoot.settingsMenu }
     }
 
     Rectangle {
@@ -1046,6 +1049,297 @@ Column {
                     onClicked: settingsMenu.touchpadTapToClick = !settingsMenu.touchpadTapToClick
                 }
             }
+        }
+
+        // Click method
+        Column {
+            width: parent.width
+            spacing: 10
+            Text {
+                text: Lang.get("input.clickMethod", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+            }
+            Row {
+                spacing: 10
+                Repeater {
+                    model: ListModel {
+                        ListElement { value: "areas"; labelKey: "input.clickAreas" }
+                        ListElement { value: "clickfinger"; labelKey: "input.clickFinger" }
+                    }
+                    delegate: Rectangle {
+                        width: 220
+                        height: 40
+                        radius: 6
+                        color: (settingsMenu && settingsMenu.touchpadClickMethod === value) ? settingsMenu.accentColor : (settingsMenu.darkMode ? "#2a2a2a" : "#f0f0f0")
+                        border.width: 1
+                        border.color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Text {
+                            anchors.centerIn: parent
+                            width: parent.width - 12
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: Lang.get(labelKey, _lang)
+                            color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+                            font.pixelSize: UiI.UiScale.px(12)
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: { if (settingsMenu) settingsMenu.touchpadClickMethod = value }
+                        }
+                    }
+                }
+            }
+        }
+
+        // input.middleEmulation
+        Row {
+            width: parent.width
+            spacing: 15
+            Text {
+                text: Lang.get("input.middleEmulation", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+                width: parent.width - 65
+                wrapMode: Text.WordWrap
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                width: 50
+                height: 30
+                radius: 15
+                color: (settingsMenu && settingsMenu.touchpadMiddleEmulation) ? settingsMenu.accentColor : (settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0")
+                Behavior on color { ColorAnimation { duration: 150 } }
+                Rectangle {
+                    x: (settingsMenu && settingsMenu.touchpadMiddleEmulation) ? parent.width - width - 3 : 3
+                    y: 3
+                    width: 24
+                    height: 24
+                    radius: 12
+                    color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+                    Behavior on x { NumberAnimation { duration: 150 } }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { if (settingsMenu) settingsMenu.touchpadMiddleEmulation = !settingsMenu.touchpadMiddleEmulation }
+                }
+            }
+        }
+
+        // input.tapAndDrag
+        Row {
+            width: parent.width
+            spacing: 15
+            Text {
+                text: Lang.get("input.tapAndDrag", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+                width: parent.width - 65
+                wrapMode: Text.WordWrap
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                width: 50
+                height: 30
+                radius: 15
+                color: (settingsMenu && settingsMenu.touchpadTapAndDrag) ? settingsMenu.accentColor : (settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0")
+                Behavior on color { ColorAnimation { duration: 150 } }
+                Rectangle {
+                    x: (settingsMenu && settingsMenu.touchpadTapAndDrag) ? parent.width - width - 3 : 3
+                    y: 3
+                    width: 24
+                    height: 24
+                    radius: 12
+                    color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+                    Behavior on x { NumberAnimation { duration: 150 } }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { if (settingsMenu) settingsMenu.touchpadTapAndDrag = !settingsMenu.touchpadTapAndDrag }
+                }
+            }
+        }
+
+        // input.dragLock
+        Row {
+            width: parent.width
+            spacing: 15
+            Text {
+                text: Lang.get("input.dragLock", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+                width: parent.width - 65
+                wrapMode: Text.WordWrap
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                width: 50
+                height: 30
+                radius: 15
+                color: (settingsMenu && settingsMenu.touchpadDragLock) ? settingsMenu.accentColor : (settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0")
+                Behavior on color { ColorAnimation { duration: 150 } }
+                Rectangle {
+                    x: (settingsMenu && settingsMenu.touchpadDragLock) ? parent.width - width - 3 : 3
+                    y: 3
+                    width: 24
+                    height: 24
+                    radius: 12
+                    color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+                    Behavior on x { NumberAnimation { duration: 150 } }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { if (settingsMenu) settingsMenu.touchpadDragLock = !settingsMenu.touchpadDragLock }
+                }
+            }
+        }
+
+        // input.touchpadScroll
+        Column {
+            width: parent.width
+            spacing: 10
+            Text {
+                text: Lang.get("input.touchpadScroll", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+            }
+            Row {
+                width: parent.width
+                spacing: 12
+                Slider {
+                    id: touchpadScrollSlider
+                    width: parent.width - 60
+                    from: 0.1; to: 5; stepSize: 0.1
+                    value: settingsMenu ? settingsMenu.touchpadScrollFactor : 0.1
+                    background: Rectangle {
+                        x: touchpadScrollSlider.leftPadding
+                        y: touchpadScrollSlider.topPadding + touchpadScrollSlider.availableHeight / 2 - height / 2
+                        implicitWidth: 200; implicitHeight: 4
+                        width: touchpadScrollSlider.availableWidth; height: implicitHeight
+                        radius: 2; color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
+                        Rectangle {
+                            width: touchpadScrollSlider.visualPosition * parent.width
+                            height: parent.height; radius: 2
+                            color: settingsMenu ? settingsMenu.accentColor : "#FE6F2D"
+                        }
+                    }
+                    handle: Rectangle {
+                        x: touchpadScrollSlider.leftPadding + touchpadScrollSlider.visualPosition * (touchpadScrollSlider.availableWidth - width)
+                        y: touchpadScrollSlider.topPadding + touchpadScrollSlider.availableHeight / 2 - height / 2
+                        implicitWidth: 20; implicitHeight: 20; radius: 10
+                        color: touchpadScrollSlider.pressed ? Qt.darker(settingsMenu ? settingsMenu.accentColor : "#FE6F2D", 1.2) : (settingsMenu ? settingsMenu.accentColor : "#FE6F2D")
+                        border.color: settingsMenu.darkMode ? "#2a2a2a" : "#f0f0f0"; border.width: 2
+                    }
+                    // The compositor reloads its configuration for every change: apply when the handle is let go.
+                    onPressedChanged: { if (!pressed && settingsMenu) settingsMenu.touchpadScrollFactor = value }
+                }
+                Text {
+                    text: touchpadScrollSlider.value.toFixed(1)
+                    font.pixelSize: UiI.UiScale.px(14)
+                    color: settingsMenu.darkMode ? "#999" : "#666"
+                    width: 48; horizontalAlignment: Text.AlignRight
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+
+        // input.touchpadOwnSpeed
+        Row {
+            width: parent.width
+            spacing: 15
+            Text {
+                text: Lang.get("input.touchpadOwnSpeed", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+                width: parent.width - 65
+                wrapMode: Text.WordWrap
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                width: 50
+                height: 30
+                radius: 15
+                color: (settingsMenu && settingsMenu.touchpadSpeedCustom) ? settingsMenu.accentColor : (settingsMenu.darkMode ? "#3a3a3a" : "#c0c0c0")
+                Behavior on color { ColorAnimation { duration: 150 } }
+                Rectangle {
+                    x: (settingsMenu && settingsMenu.touchpadSpeedCustom) ? parent.width - width - 3 : 3
+                    y: 3
+                    width: 24
+                    height: 24
+                    radius: 12
+                    color: settingsMenu.darkMode ? "#fff" : "#1a1a1a"
+                    Behavior on x { NumberAnimation { duration: 150 } }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { if (settingsMenu) settingsMenu.touchpadSpeedCustom = !settingsMenu.touchpadSpeedCustom }
+                }
+            }
+        }
+
+        // input.touchpadSpeed
+        Column {
+            width: parent.width
+            spacing: 10
+            visible: !!(settingsMenu && settingsMenu.touchpadSpeedCustom)
+            Text {
+                text: Lang.get("input.touchpadSpeed", _lang)
+                font.pixelSize: UiI.UiScale.px(14)
+                color: settingsMenu.darkMode ? "#aaa" : "#555"
+            }
+            Row {
+                width: parent.width
+                spacing: 12
+                Slider {
+                    id: touchpadSpeedSlider
+                    width: parent.width - 60
+                    from: -1; to: 1; stepSize: 0.01
+                    value: settingsMenu ? settingsMenu.touchpadSpeed : 0
+                    background: Rectangle {
+                        x: touchpadSpeedSlider.leftPadding
+                        y: touchpadSpeedSlider.topPadding + touchpadSpeedSlider.availableHeight / 2 - height / 2
+                        implicitWidth: 200; implicitHeight: 4
+                        width: touchpadSpeedSlider.availableWidth; height: implicitHeight
+                        radius: 2; color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
+                        Rectangle {
+                            width: touchpadSpeedSlider.visualPosition * parent.width
+                            height: parent.height; radius: 2
+                            color: settingsMenu ? settingsMenu.accentColor : "#FE6F2D"
+                        }
+                    }
+                    handle: Rectangle {
+                        x: touchpadSpeedSlider.leftPadding + touchpadSpeedSlider.visualPosition * (touchpadSpeedSlider.availableWidth - width)
+                        y: touchpadSpeedSlider.topPadding + touchpadSpeedSlider.availableHeight / 2 - height / 2
+                        implicitWidth: 20; implicitHeight: 20; radius: 10
+                        color: touchpadSpeedSlider.pressed ? Qt.darker(settingsMenu ? settingsMenu.accentColor : "#FE6F2D", 1.2) : (settingsMenu ? settingsMenu.accentColor : "#FE6F2D")
+                        border.color: settingsMenu.darkMode ? "#2a2a2a" : "#f0f0f0"; border.width: 2
+                    }
+                    // The compositor reloads its configuration for every change: apply when the handle is let go.
+                    onPressedChanged: { if (!pressed && settingsMenu) settingsMenu.touchpadSpeed = value }
+                }
+                Text {
+                    text: touchpadSpeedSlider.value.toFixed(2)
+                    font.pixelSize: UiI.UiScale.px(14)
+                    color: settingsMenu.darkMode ? "#999" : "#666"
+                    width: 48; horizontalAlignment: Text.AlignRight
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+
+        Text {
+            visible: !!(settingsMenu && settingsMenu.touchpadSpeedCustom)
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: Lang.get("input.touchpadSpeedHint", _lang)
+            font.pixelSize: UiI.UiScale.px(11)
+            color: settingsMenu.darkMode ? "#666" : "#6e6e6e"
         }
     }
 

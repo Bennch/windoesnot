@@ -21,6 +21,7 @@ Column {
         color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
     }
 
+    SettingsSectionHeader { settingsMenu: parent.settingsMenu; text: Lang.get("appearance.section.colors", _lang) }
     // Dark/Light Mode
     Row {
         width: parent.width
@@ -138,6 +139,7 @@ Column {
         color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
     }
 
+    SettingsSectionHeader { settingsMenu: parent.settingsMenu; text: Lang.get("appearance.section.windows", _lang) }
     // Window Mode (Tiling/Floating)
     Column {
         width: parent.width
@@ -653,6 +655,7 @@ Column {
         }
     }
 
+    SettingsSectionHeader { settingsMenu: parent.settingsMenu; text: Lang.get("appearance.section.themes", _lang) }
     // GTK Theme
     Column {
         width: parent.width
@@ -1198,6 +1201,7 @@ Column {
         color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
     }
 
+    SettingsSectionHeader { settingsMenu: parent.settingsMenu; text: Lang.get("appearance.section.titlebar", _lang) }
     // Titlebar (Complete Enable/Disable)
     Column {
         width: parent.width
@@ -2572,4 +2576,13 @@ Column {
         }
 
 }
+
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: settingsMenu.darkMode ? "#3a3a3a" : "#d0d0d0"
+    }
+
+    // Experimental regrouped sidebar (classic stays the default); see docs/SETTINGS-LAYOUT.md
+    SettingsLayoutCard { settingsMenu: parent.settingsMenu }
 }

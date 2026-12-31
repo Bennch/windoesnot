@@ -10,6 +10,10 @@ timeout --kill-after=2 30 systemctl disable windoesnot-live-language.service 2>/
 # windoesnot-old-gpu.service stays enabled in the installed system: it frees nouveau for legacy NVIDIA
 # cards at every boot. Relying on chwd alone left a 2010 laptop without a GPU driver (2026-11-14).
 rm -f /etc/polkit-1/rules.d/49-nopasswd_global.rules
+# Windows-like lid and power button behaviour (sleep on lid close and power button) for new installations only.
+if [[ -f /usr/share/windoesnot/logind/50-windoesnot-lid.conf && ! -e /etc/systemd/logind.conf.d/50-windoesnot-lid.conf ]]; then
+    install -Dm644 /usr/share/windoesnot/logind/50-windoesnot-lid.conf /etc/systemd/logind.conf.d/50-windoesnot-lid.conf
+fi
 rm -f /etc/systemd/system/etc-pacman.d-gnupg.mount
 timeout --kill-after=2 30 systemctl disable pacman-init.service windoesnot-super-tap@liveuser.service serial-getty@ttyS0.service 2>/dev/null || true
 timeout --kill-after=2 30 systemctl disable systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service 2>/dev/null || true
@@ -21,6 +25,12 @@ timeout --kill-after=2 30 systemctl enable windoesnot-boot-health.service 2>/dev
 timeout --kill-after=2 30 systemctl enable "windoesnot-super-tap@$install_user.service"
 # Keep Avahi as the only mDNS responder. Existing drop-ins are preserved.
 bash /usr/share/windoesnot/iso/configure-mdns.sh
+# DNS goes through systemd-resolved on installed systems (encrypted DNS in the Network app). Never stops the installation.
+bash /usr/share/windoesnot/iso/configure-dns.sh || echo 'DNS configuration was not applied' >&2
+# Captive portal detection: NetworkManager connectivity check (installed systems only, once; Settings can switch it off).
+bash /usr/share/windoesnot/iso/configure-connectivity.sh || echo 'Connectivity check was not configured' >&2
+# Dual boot: Windows keeps the hardware clock in local time. Only when the Windows boot manager is on this disk (no-op otherwise).
+bash /usr/share/windoesnot/iso/configure-rtc.sh || echo 'Hardware clock was not adjusted' >&2
 # sddm writes /etc/sddm.conf itself on its first run, with a stray, broken
 # [Autologin] Session=hyprland (no matching session, no User=, so autologin
 # never actually triggers) that only causes a spurious "Autologin failed"

@@ -100,6 +100,8 @@ provides access to common applications and setup information.
 | Secure Boot, AMD graphics, other laptops | **Not tested yet** |
 | Public ISO download | [Download page](https://windoesnot.me/en/download/) · current version 0.2.1 |
 
+**Secure Boot.** Turn Secure Boot off to start the live image; the installed system also runs with it off. After installing on a UEFI computer with systemd-boot, Settings > Security can optionally set it up with keys created on your own computer (nothing happens until you confirm each step). **Dual boot with Windows:** changing Secure Boot keys can make BitLocker ask for the 48-digit recovery key at the next Windows start. Know your key (account.microsoft.com/recoverykey) before you change anything in the firmware.
+
 ## Building
 
 Requirements on an Arch-based host: `archiso`, `arch-install-scripts`,
@@ -158,6 +160,8 @@ Want to help test? [Start with the short testing guide](CONTRIBUTING.md),
 or [report a bug](https://github.com/Bennch/windoesnot/issues/new?template=bug_report.yml).
 English and German are both welcome.
 See the [hardware compatibility matrix](docs/HARDWARE.md) for what is tested so far.
+How WinDoesNot differs from stock CachyOS: [docs/DIFFERENCES-FROM-CACHYOS.md](docs/DIFFERENCES-FROM-CACHYOS.md).
+What is done, open or postponed: [ROADMAP.md](ROADMAP.md).
 
 Issues and ideas are welcome. The project is developed by one person with the help
 of AI coding agents (Claude Code and Codex).

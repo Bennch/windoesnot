@@ -1,0 +1,8 @@
+[Unit]
+Description=Re-check the armed WinDoesNot loader fallback after a boot menu change
+ConditionPathExists=/var/lib/windoesnot/boot-fallback.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/windoesnot/boot_fallback.py refresh
+TimeoutStartSec=60

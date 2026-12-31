@@ -174,8 +174,22 @@ def remove_stale(esp, keep_numbers, keep_dirs):
     return removed
 
 
-def copy_store(esp, kernel, initrd, release):
-    """Copy kernel + initramfs into <ESP>/windoesnot-restore/<release>-<hash>/ (atomic rename); None if the ESP is too full."""
+def secure_boot_signer():
+    """Signer for new kernel copies, or None. Active ONLY when Secure Boot is on and sbctl has a key set
+    (see secureboot.restore_signing_active); on every other system nothing changes."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import secureboot
+        if secureboot.restore_signing_active():
+            return secureboot.sign_restore_copy
+    except Exception:
+        pass
+    return None
+
+
+def copy_store(esp, kernel, initrd, release, signer=None):
+    """Copy kernel + initramfs into <ESP>/windoesnot-restore/<release>-<hash>/ (atomic rename); None if the ESP is too full.
+    signer(path) -> bool signs the kernel copy under Secure Boot; a failure is only reported, the copy stays."""
     name = f'{release}-{digest(kernel, initrd)}'
     target = Path(esp) / STORE / name
     if (target / 'vmlinuz').is_file() and (target / 'initramfs.img').is_file():
@@ -188,12 +202,14 @@ def copy_store(esp, kernel, initrd, release):
     temporary.mkdir(parents=True)
     shutil.copyfile(kernel, temporary / 'vmlinuz')
     shutil.copyfile(initrd, temporary / 'initramfs.img')
+    if signer and not signer(temporary / 'vmlinuz'):
+        print(f'WinDoesNot restore point kernel {release} could not be signed for Secure Boot', file=sys.stderr)
     shutil.rmtree(target, ignore_errors=True)
     os.rename(temporary, target)
     return name
 
 
-def sync(esp, snapshots_dir, uuid, root_subvolume, base='', limit=MAX_ENTRIES):
+def sync(esp, snapshots_dir, uuid, root_subvolume, base='', limit=MAX_ENTRIES, signer=None):
     """Make the ESP match the newest snapshots. Returns {'added': [...], 'removed': [...], 'skipped': [...]}."""
     esp = Path(esp)
     snapshots = read_snapshots(snapshots_dir)
@@ -213,7 +229,7 @@ def sync(esp, snapshots_dir, uuid, root_subvolume, base='', limit=MAX_ENTRIES):
         if directory:
             continue
         release, kernel, initrd = pick_kernel(snapshot['path'], esp)
-        stored = copy_store(esp, kernel, initrd, release)
+        stored = copy_store(esp, kernel, initrd, release, signer)
         if not stored:
             result['skipped'].append(snapshot['number'])
             continue
@@ -248,7 +264,8 @@ def main(argv):
             uuid = run(['findmnt', '-n', '-o', 'UUID', '--target', '/'])
             subvolume = run(['findmnt', '-n', '-o', 'FSROOT', '--target', '/'])
             cmdline = Path('/proc/cmdline').read_text()
-            result = sync(esp, '/.snapshots', uuid, re.sub(r'\[.*\]', '', subvolume), base_options(esp, cmdline))
+            result = sync(esp, '/.snapshots', uuid, re.sub(r'\[.*\]', '', subvolume), base_options(esp, cmdline),
+                          signer=secure_boot_signer())
             for key in ('added', 'removed', 'skipped'):
                 if result[key]:
                     print(f'WinDoesNot restore points, {key}: {", ".join(map(str, result[key]))}')

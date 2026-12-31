@@ -36,6 +36,16 @@ bash -n "$project/desktop/bin/windoesnot-gaming-session"
 
 install -Dm755 "$project/desktop/lib/windoesnot/system_tools.py" "$helper"
 install -Dm644 "$project/desktop/lib/windoesnot/update_channel.py" "$(dirname "$helper")/update_channel.py"  # imported by system_tools.py
+install -Dm644 "$project/desktop/lib/windoesnot/hardening.py" "$(dirname "$helper")/hardening.py"  # imported by system_tools.py
+install -Dm644 "$project/desktop/lib/windoesnot/hibernate.py" "$(dirname "$helper")/hibernate.py"  # imported by system_tools.py
+install -Dm644 "$project/desktop/lib/windoesnot/airplane.py" "$(dirname "$helper")/airplane.py"
+install -Dm644 "$project/desktop/lib/windoesnot/connectivity.py" "$(dirname "$helper")/connectivity.py"
+install -Dm644 "$project/desktop/lib/windoesnot/hybrid_gpu.py" "$(dirname "$helper")/hybrid_gpu.py"
+install -Dm644 "$project/desktop/lib/windoesnot/rtc.py" "$(dirname "$helper")/rtc.py"
+install -Dm755 "$project/desktop/lib/windoesnot/boot_fallback.py" "$(dirname "$helper")/boot_fallback.py"
+install -Dm644 "$project/desktop/lib/windoesnot/rescue.py" "$(dirname "$helper")/rescue.py"
+install -Dm644 "$project/desktop/lib/windoesnot/timezone_geo.py" "$(dirname "$helper")/timezone_geo.py"
+install -Dm644 "$project/desktop/lib/windoesnot/secureboot.py" "$(dirname "$helper")/secureboot.py"
 install -Dm644 "$project/desktop/share/polkit-1/actions/org.windoesnot.system.policy" "$policy"
 install -Dm755 "$project/desktop/bin/windoesnot-gaming-session" "$launcher"
 install -Dm644 "$project/desktop/share/wayland-sessions/windoesnot-gaming.desktop" "$session"

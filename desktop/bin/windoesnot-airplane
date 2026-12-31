@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""windoesnot-airplane: airplane mode and radio keys (rfkill).
+
+    windoesnot-airplane status [--json]      on | off | unavailable
+    windoesnot-airplane on|off|toggle [--notify]
+    windoesnot-airplane radio wlan|bluetooth|wwan [--notify]    flip one radio (the XF86WLAN / XF86Bluetooth / XF86WWAN keys)
+
+--notify shows a short on-screen message through the notification daemon (one message that is replaced, not stacked).
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+LIB = Path('/usr/lib/windoesnot')
+if not (LIB / 'airplane.py').is_file():
+    LIB = Path(__file__).resolve().parent.parent / 'lib/windoesnot'
+sys.path.insert(0, str(LIB))
+import airplane
+
+TEXT = {
+    'de': {'on': ('Flugmodus an', 'WLAN, Bluetooth und Mobilfunk sind aus.'),
+           'off': ('Flugmodus aus', 'Die vorher aktiven Funkverbindungen sind wieder an.'),
+           'unavailable': ('Flugmodus nicht verfügbar', 'Dieser Computer meldet keine Funkschalter.'),
+           'failed': ('Funk konnte nicht umgeschaltet werden', 'Fehlende Berechtigung für /dev/rfkill oder ein Hardware-Schalter ist aus.'),
+           'radio': {'wlan': 'WLAN', 'bluetooth': 'Bluetooth', 'wwan': 'Mobilfunk'},
+           'radio_on': '{name} an', 'radio_blocked': '{name} aus', 'radio_hardblocked': '{name} ist per Hardware-Schalter aus',
+           'radio_unavailable': '{name} nicht vorhanden'},
+    'en': {'on': ('Airplane mode on', 'Wi-Fi, Bluetooth and mobile data are off.'),
+           'off': ('Airplane mode off', 'The radios that were on before are back on.'),
+           'unavailable': ('Airplane mode unavailable', 'This computer reports no radio switches.'),
+           'failed': ('Could not switch the radios', 'No permission for /dev/rfkill, or a hardware switch is off.'),
+           'radio': {'wlan': 'Wi-Fi', 'bluetooth': 'Bluetooth', 'wwan': 'Mobile data'},
+           'radio_on': '{name} on', 'radio_blocked': '{name} off', 'radio_hardblocked': '{name} is off (hardware switch)',
+           'radio_unavailable': '{name} not available'},
+}
+
+
+def language(env=None):
+    env = os.environ if env is None else env
+    code = env.get('LC_MESSAGES') or env.get('LANG') or ''
+    return 'de' if code.lower().startswith('de') else 'en'
+
+
+def notify(title, body, icon, env=None):
+    """Replace one notification instead of stacking: synchronous hint plus the remembered id."""
+    id_file = airplane.state_path(env).with_name('airplane-notify-id')
+    argv = ['notify-send', '-a', 'WinDoesNot', '-i', icon, '-t', '2500', '-p',
+            '-h', 'string:x-canonical-private-synchronous:windoesnot-airplane']
+    try:
+        previous = id_file.read_text().strip()
+    except OSError:
+        previous = ''
+    if previous.isdigit():
+        argv += ['-r', previous]
+    code, out = airplane.run(argv + [title, body], timeout=5)
+    if code == 0 and out.strip().isdigit():
+        try:
+            id_file.parent.mkdir(parents=True, exist_ok=True)
+            id_file.write_text(out.strip())
+        except OSError:
+            pass
+
+
+def message_for_airplane(result, lang):
+    texts = TEXT[lang]
+    if result['failed']:
+        return texts['failed'] + ('network-wireless-offline-symbolic',)
+    kind = result['status'] if result['status'] in ('on', 'off', 'unavailable') else 'off'
+    return texts[kind] + ('airplane-mode-symbolic' if kind == 'on' else 'network-wireless-symbolic',)
+
+
+def main(argv):
+    args = [a for a in argv if a != '--notify']
+    want_notify = len(args) != len(argv)
+    lang = language()
+    if not args or args[0] not in ('status', 'on', 'off', 'toggle', 'radio'):
+        print(__doc__, file=sys.stderr)
+        return 2
+    command = args[0]
+    if command == 'status':
+        devices = airplane.list_devices()
+        if '--json' in args:
+            print(json.dumps({'status': airplane.status(devices),
+                              'radios': {kind: airplane.radio_state(devices, kind) for kind in airplane.RADIOS}}))
+        else:
+            print(airplane.status(devices))
+        return 0
+    if command == 'radio':
+        if len(args) != 2 or args[1] not in airplane.RADIOS:
+            print('Usage: windoesnot-airplane radio wlan|bluetooth|wwan', file=sys.stderr)
+            return 2
+        result = airplane.toggle_radio(args[1])
+        if want_notify:
+            name = TEXT[lang]['radio'][args[1]]
+            title = TEXT[lang]['radio_' + (result['state'] if result['state'] in ('on', 'blocked', 'hardblocked', 'unavailable') else 'on')].format(name=name)
+            notify(title, '', 'network-wireless-symbolic' if result['state'] == 'on' else 'network-wireless-offline-symbolic')
+        print(result['state'])
+        return 1 if result['failed'] else 0
+    result = {'on': lambda: airplane.set_airplane(True), 'off': lambda: airplane.set_airplane(False), 'toggle': airplane.toggle}[command]()
+    if want_notify:
+        title, body, icon = message_for_airplane(result, lang)
+        notify(title, body, icon)
+    print(result['status'])
+    return 1 if result['failed'] else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

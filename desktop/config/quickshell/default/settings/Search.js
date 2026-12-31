@@ -20,13 +20,13 @@ function allLanguages(key, extra) {
 function entriesFor(lang) {
     if (cache[lang]) return cache[lang]
     var list = [], seen = {}
-    function add(page, text, isTitle, extra, key) {
+    function add(page, text, isTitle, extra, key, tab) {
         if (!text || text.length > 400) return
         var id = page + "|" + text
         if (seen[id]) return
         seen[id] = true
         var pageLabel = Lang.get("nav." + page, lang)
-        list.push({ page: page, pageLabel: pageLabel, text: text,
+        list.push({ page: page, tab: tab === undefined ? -1 : tab, pageLabel: pageLabel, text: text,
                     hay: (key ? allLanguages(key, extra) : fold(text) + " " + fold(extra)) + " " + allLanguages("nav." + page),
                     isCategory: key === "nav." + page, words: fold(text).split(/[^a-z0-9]+/),
                     title: isTitle || text.length <= 48 })
@@ -34,8 +34,10 @@ function entriesFor(lang) {
     for (var i = 0; i < Index.PAGES.length; i++) {
         var page = Index.PAGES[i]
         add(page.page, Lang.get("nav." + page.page, lang), true, "", "nav." + page.page)
-        for (var k = 0; k < page.keys.length; k++) add(page.page, Lang.get(page.keys[k], lang), false, page.extra[page.keys[k]], page.keys[k])
-        for (var t = 0; t < page.texts.length; t++) add(page.page, page.texts[t], false)
+        // page.tabs is optional (older index files have none): the tab of a tabbed page a setting sits on
+        var tabs = page.tabs || {}
+        for (var k = 0; k < page.keys.length; k++) add(page.page, Lang.get(page.keys[k], lang), false, page.extra[page.keys[k]], page.keys[k], tabs[page.keys[k]])
+        for (var t = 0; t < page.texts.length; t++) add(page.page, page.texts[t], false, "", "", tabs[page.texts[t]])
     }
     cache[lang] = list
     return list
@@ -61,6 +63,6 @@ function search(query, lang, limit) {
     }
     hits.sort(function (a, b) { return b.score - a.score })
     return hits.slice(0, limit || 30).map(function (h) {
-        return { page: h.entry.page, pageLabel: h.entry.pageLabel, text: h.entry.text, isCategory: h.entry.isCategory }
+        return { page: h.entry.page, tab: h.entry.tab, pageLabel: h.entry.pageLabel, text: h.entry.text, isCategory: h.entry.isCategory }
     })
 }

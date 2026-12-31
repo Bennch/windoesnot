@@ -4,6 +4,14 @@
 Idea after CachyOS-Live-ISO testcases (wait for text, then act). Run with the OCR venv:
   build/host-tools/ocr-venv/bin/python tools/vm-test/ocr-install.py VM --lang de [--loader systemd-boot]
 Exit 0: the installer reports it is done. Every dialog is logged; screenshots land in vm/VM/ocr/.
+
+Extra axes used by tools/vm-test/run-matrix.py (added for the matrix; the labels are UNVERIFIED until the first run on a
+KVM host, a label that cannot be found ends with exit 4, never with a guess):
+  --mode erase|alongside   partition choice (manual partitioning is not automated: the matrix reports it as skipped)
+  --filesystem btrfs|ext4  btrfs is the installer default and needs no click
+  --encrypt                tick the encrypt box and type the passphrase
+  --expect-refusal         end with exit 5 when the installer says the machine does not meet the requirements
+Exit codes: 0 installed, 1 installer failed, 2 stuck, 3 timeout, 4 axis not expressible, 5 installer refused.
 """
 import argparse
 import difflib
@@ -20,10 +28,14 @@ PASSWORD = 'Test12345'
 TEXT = {
     'de': dict(icon='installier', next=['Weiter'], install=['Jetzt installieren', 'Installieren'], erase='Festplatte löschen', alongside='Parallel dazu',
                ok=['OK'], failed=['fehlgeschlagen'], done=['Alle Schritte', 'wurde auf Ihrem', 'wurde auf deinem', 'Jetzt neu starten', 'abgeschlossen'],
-               users='Vor- und Nachname', fields=['Dein vollständiger Name', 'Passwort', 'Passwort wiederholen'], summary='bersicht', partitions='Speichermedium', boot='Startmenü'),
-    'en': dict(icon='Install', next=['Next'], install=['Install now', 'Install'], erase='Erase disk', alongside='Install alongside',
+               users='Vor- und Nachname', fields=['Dein vollständiger Name', 'Passwort', 'Passwort wiederholen'], summary='bersicht', partitions='Speichermedium', boot='Bootmenü',
+               alongside='Neben', encrypt='verschlüsseln', passphrase=['Passphrase', 'Passwort'], passphrase_again=['bestätigen', 'wiederholen'], filesystem='Dateisystem',
+               refuse=['Mindestanforderungen', 'nicht erfüllt']),
+    'en': dict(icon='Install', next=['Next'], install=['Install now', 'Install'], erase='Erase disk',
                ok=['OK'], failed=['Installation Failed'], done=['All done', 'has been installed', 'Restart now'],
-               users='What is your name', fields=['Your Full Name', 'Password', 'Repeat Password'], summary='This is an overview', partitions='Select storage', boot='Boot menu'),
+               users='What is your name', fields=['Your Full Name', 'Password', 'Repeat Password'], summary='This is an overview', partitions='Select storage', boot='Boot menu',
+               alongside='alongside', encrypt='Encrypt', passphrase=['Passphrase'], passphrase_again=['Confirm', 'Repeat'], filesystem='File system',
+               refuse=['minimum requirements', 'does not meet']),
 }
 
 
@@ -95,6 +107,10 @@ def main():
     parser.add_argument('--loader', help='boot menu entry to pick, e.g. rEFInd; default keeps the preselected one')
     parser.add_argument('--alongside', action='store_true', help='install next to the existing system instead of erasing')
     parser.add_argument('--timeout', type=int, default=1500)
+    parser.add_argument('--mode', choices=('erase', 'alongside'), default='erase')
+    parser.add_argument('--filesystem', choices=('btrfs', 'ext4'), default='btrfs')
+    parser.add_argument('--encrypt', action='store_true')
+    parser.add_argument('--expect-refusal', action='store_true')
     args = parser.parse_args()
     words, screen = TEXT[args.lang], Screen(args.vm)
     if args.alongside:
@@ -104,6 +120,7 @@ def main():
                     'Hyprland >/dev/null 2>&1; do sleep 4; done'], cwd=ROOT, check=True)
     time.sleep(20)
     erased = picked = named = started = False
+    options_done = not (args.filesystem != 'btrfs' or args.encrypt)
     last, same = None, 0
     while time.time() < end:
         lines = screen.read()
@@ -112,6 +129,9 @@ def main():
         if any(find(lines, w) for w in words['failed']):
             print('FAILED:', joined[:600])
             return 1
+        if args.expect_refusal and any(find(lines, w) for w in words['refuse']):
+            print('REFUSED:', joined[:600])
+            return 5
         ok = button(lines, words['ok'])
         if ok:
             print('DIALOG:', ' '.join(t for t, x, y in lines if ok[1] - 220 < y < ok[1])[:500])
@@ -137,8 +157,42 @@ def main():
             else:
                 time.sleep(5)
         elif find(lines, words['partitions']) and not erased and find(lines, words['erase']):
-            screen.click(*find(lines, words['erase']), wait=4)
+            choice = find(lines, words['erase'] if args.mode == 'erase' else words['alongside'])
+            if not choice:
+                print('AXIS NOT FOUND: install mode', args.mode)
+                return 4
+            screen.click(*choice, wait=4)
             erased = True
+        elif erased and not options_done and find(lines, words['partitions']):
+            if args.encrypt:
+                box, rows = find(lines, words['encrypt']), screen.read()
+                first = next((find(rows, w) for w in words['passphrase'] if find(rows, w)), None)
+                if not box:
+                    print('AXIS NOT FOUND: encrypt checkbox')
+                    return 4
+                if not first:
+                    screen.click(*box, wait=2)
+                    rows = screen.read()
+                    first = next((find(rows, w) for w in words['passphrase'] if find(rows, w)), None)
+                again = next((find(rows, w) for w in words['passphrase_again'] if find(rows, w)), None)
+                if not first or not again:
+                    print('AXIS NOT FOUND: passphrase fields')
+                    return 4
+                for spot in (first, again):
+                    screen.click(*spot, wait=0.5)
+                    screen.ctl('type', PASSWORD)
+            if args.filesystem != 'btrfs':
+                combo = find(screen.read(), words['filesystem'])
+                if not combo:
+                    print('AXIS NOT FOUND: file system selector')
+                    return 4
+                screen.click(*combo, wait=1)
+                entry = find(screen.read(), args.filesystem)
+                if not entry:
+                    print('AXIS NOT FOUND: file system', args.filesystem)
+                    return 4
+                screen.click(*entry, wait=1)
+            options_done = True
         elif args.loader and not picked and loader_label(lines, args.loader):
             screen.click(*loader_label(lines, args.loader), wait=2)
             picked = True

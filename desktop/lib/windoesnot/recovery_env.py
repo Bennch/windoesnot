@@ -14,6 +14,14 @@ import tempfile
 from contextlib import contextmanager
 
 import recovery
+try:
+    import rescue
+    RescueError = rescue.RescueError
+except ImportError:  # a copy of this file next to an older package without rescue.py
+    rescue = None
+
+    class RescueError(Exception):
+        pass
 
 
 def point_id(item):
@@ -113,7 +121,7 @@ def info():
     return {'ok': True, 'reason': 'failed_boots' if failed else 'manual',
             'tries': failures, 'kernel': kernel, 'version': release, 'keyboard': keyboard,
             'restore_points': output, 'recommended': point_id(recommended) if recommended else None,
-            'can': {'safe_mode': False, 'check_disk': True, 'report': True, 'reset': False}}
+            'can': {'safe_mode': False, 'check_disk': True, 'report': True, 'reset': False, 'rescue': rescue is not None}}
 
 
 def check_disk():
@@ -142,6 +150,34 @@ def report():
     return {'ok': True, 'path': str(target)}
 
 
+def read_password(stream=None):
+    """One line from stdin, never from argv. The newline is not part of the password."""
+    line = (stream or sys.stdin).readline(256)
+    return line[:-1] if line.endswith('\n') else line
+
+
+def rescue_dispatch(argv, env=None, stream=None):
+    """Rescue commands for installed systems (see rescue.py). Returns None when `argv` is not a rescue command."""
+    if rescue is None:
+        return None
+    env = env or rescue.Env()
+    if argv == ['rescue-systems']:
+        return rescue.list_systems(env)
+    if argv == ['rescue-destinations']:
+        return {'ok': True, 'destinations': rescue.filter_destinations(env.findmnt(), rescue.live_user_home())}
+    if len(argv) == 2 and argv[0] == 'rescue-list':
+        return rescue.list_homes(env, argv[1])
+    if len(argv) == 2 and argv[0] == 'diagnose':
+        return rescue.diagnose(env, argv[1])
+    if len(argv) == 3 and argv[0] == 'repair-boot':
+        return rescue.repair_boot(env, argv[1], argv[2])
+    if len(argv) == 3 and argv[0] == 'reset-password':
+        return rescue.reset_password(env, argv[1], argv[2], read_password(stream))
+    if len(argv) >= 5 and argv[0] == 'rescue-files':
+        return rescue.rescue_files(env, argv[1], argv[2], argv[3], argv[4:], rescue.live_user_home())
+    return None
+
+
 def dispatch(argv):
     if not Path('/etc/windoesnot-image-build').exists() or 'windoesnot.recovery=1' not in Path('/proc/cmdline').read_text():
         raise RuntimeError('Recovery commands require the live recovery session')
@@ -165,6 +201,9 @@ def dispatch(argv):
     if argv in (['reboot'], ['poweroff']):
         subprocess.run(['systemctl', argv[0]], check=True, timeout=30)
         return {'ok': True}
+    result = rescue_dispatch(argv)
+    if result is not None:
+        return result
     if argv == ['safe-mode']:
         raise RuntimeError('Safe mode is not available on this installation')
     raise ValueError('Unknown command')
@@ -175,7 +214,7 @@ def main(argv):
         if os.geteuid() != 0:
             raise PermissionError('Run as root')
         result = dispatch(argv)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, RuntimeError, RescueError, subprocess.SubprocessError) as error:
         result = {'ok': False, 'error': str(error)}
     print(json.dumps(result, ensure_ascii=False, separators=(',', ':')), flush=True)
     return 0 if result.get('ok') else 1

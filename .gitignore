@@ -42,9 +42,21 @@
 !/docs/screenshots/
 !/docs/HARDWARE.md
 !/docs/ENCRYPTION-AUDIT.md
+!/docs/LAPTOP-AUDIT.md
+!/docs/SECURE-BOOT-PLAN.md
+!/docs/SOURCE-OFFER.template.md
+!/docs/DIFFERENCES-FROM-CACHYOS.md
+!/docs/RESCUE-AUDIT.md
+!/docs/SETTINGS-MAP.md
+!/docs/SETTINGS-LAYOUT.md
+!/docs/ROLLBACK-PARITY.md
 igloo-windoesnot/
 
 # Local only: marketing drafts, reports and videos, internal helper scripts
 /deliverables/
 /tools/auto-bugfix-watch.sh
 /tools/systemd/
+
+# VM matrix evidence (tools/vm-test/run-matrix.py)
+/test-results/
+!/docs/WORKSTATION-TEST-PLAN.md

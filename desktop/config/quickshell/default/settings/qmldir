@@ -11,6 +11,9 @@ CustomWebApp 1.0 CustomWebApp.qml
 DesktopCategory 1.0 DesktopCategory.qml
 DiagnoseCategory 1.0 DiagnoseCategory.qml
 FileBackupCard 1.0 FileBackupCard.qml
+BatteryAlertsCard 1.0 BatteryAlertsCard.qml
+HibernateCard 1.0 HibernateCard.qml
+BootFallbackCard 1.0 BootFallbackCard.qml
 ExportSystem 1.0 ExportSystem.qml
 FlatpakPermissions 1.0 FlatpakPermissions.qml
 HelpCategory 1.0 HelpCategory.qml
@@ -39,3 +42,14 @@ ThemePresets 1.0 ThemePresets.qml
 UpdateCategory 1.0 UpdateCategory.qml
 VmClipboardSettings 1.0 VmClipboardSettings.qml
 SegmentedTabs 1.0 SegmentedTabs.qml
+HybridGpuCard 1.0 HybridGpuCard.qml
+RtcCard 1.0 RtcCard.qml
+TimezoneDetectCard 1.0 TimezoneDetectCard.qml
+ConnectivityCard 1.0 ConnectivityCard.qml
+SettingsLayoutCard 1.0 SettingsLayoutCard.qml
+NavPages 1.0 NavPages.qml
+NavModel 1.0 NavModel.qml
+SettingsSection 1.0 SettingsSection.qml
+SettingsRow 1.0 SettingsRow.qml
+SettingsNote 1.0 SettingsNote.qml
+SettingsSectionHeader 1.0 SettingsSectionHeader.qml

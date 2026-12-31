@@ -36,6 +36,13 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">account-delete</annotate>
   </action>
+  <action id="org.windoesnot.system.fingerprint-pam-set">
+    <description>Use the fingerprint reader for sudo, the lock screen or login</description><description xml:lang="de">Fingerabdruck für sudo, Bildschirmsperre oder Anmeldung verwenden</description>
+    <message>Please confirm: Use the fingerprint reader for sudo, the lock screen or login</message><message xml:lang="de">Bitte bestätigen: Fingerabdruck für sudo, Bildschirmsperre oder Anmeldung verwenden</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">fingerprint-pam-set</annotate>
+  </action>
   <action id="org.windoesnot.system.update-channel-set">
     <description>Change the update channel</description><description xml:lang="de">Update-Kanal ändern</description>
     <message>Please confirm: Change the update channel</message><message xml:lang="de">Bitte bestätigen: Update-Kanal ändern</message>
@@ -224,6 +231,16 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">sddm-set-wallpaper</annotate>
+  </action>
+  <action id="org.windoesnot.system.hardening-set">
+    <description>Change the security protection level</description>
+    <description xml:lang="de">Sicherheits-Schutzstufe ändern</description>
+    <message>Confirm changing the security protection level</message>
+    <message xml:lang="de">Änderung der Sicherheits-Schutzstufe bestätigen</message>
+    <icon_name>system-lock-screen</icon_name>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">hardening-set</annotate>
   </action>
   <action id="org.windoesnot.system.shell-set">
     <description>Change your login shell</description>
@@ -429,5 +446,75 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">bootloader-theme-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.power-policy-set">
+    <description>Change what the lid and the power button do</description><description xml:lang="de">Verhalten von Deckel und Ein-/Aus-Taste ändern</description>
+    <message>Please confirm: Change what the lid and the power button do</message><message xml:lang="de">Bitte bestätigen: Verhalten von Deckel und Ein-/Aus-Taste ändern</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">power-policy-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.hibernate-enable">
+    <description>Enable hibernation (creates a swap file)</description><description xml:lang="de">Ruhezustand aktivieren (legt eine Auslagerungsdatei an)</description>
+    <message>Please confirm: Enable hibernation (creates a swap file)</message><message xml:lang="de">Bitte bestätigen: Ruhezustand aktivieren (legt eine Auslagerungsdatei an)</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">hibernate-enable</annotate>
+  </action>
+  <action id="org.windoesnot.system.hibernate-disable">
+    <description>Disable hibernation (removes the swap file)</description><description xml:lang="de">Ruhezustand deaktivieren (entfernt die Auslagerungsdatei)</description>
+    <message>Please confirm: Disable hibernation (removes the swap file)</message><message xml:lang="de">Bitte bestätigen: Ruhezustand deaktivieren (entfernt die Auslagerungsdatei)</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">hibernate-disable</annotate>
+  </action>
+  <action id="org.windoesnot.system.battery-critical-set">
+    <description>Change the action at a critical battery level</description><description xml:lang="de">Aktion bei kritischem Akkustand ändern</description>
+    <message>Please confirm: Change the action at a critical battery level</message><message xml:lang="de">Bitte bestätigen: Aktion bei kritischem Akkustand ändern</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">battery-critical-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.rtc-local-set">
+    <description>Set the hardware clock to local time or UTC</description><description xml:lang="de">Hardware-Uhr auf Ortszeit oder UTC stellen</description>
+    <message>Please confirm: Change how the hardware clock is kept (Windows and Linux)</message><message xml:lang="de">Bitte bestätigen: Hardware-Uhr umstellen (Windows und Linux)</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">rtc-local-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.connectivity-set">
+    <description>Switch the network connectivity check (sign-in page detection) on or off</description><description xml:lang="de">Anmeldeseiten-Erkennung im Netzwerk ein- oder ausschalten</description>
+    <message>Please confirm: Change the network connectivity check</message><message xml:lang="de">Bitte bestätigen: Verbindungsprüfung des Netzwerks ändern</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">connectivity-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.prime-install">
+    <description>Install the prime-run helper</description><description xml:lang="de">Hilfsprogramm prime-run installieren</description>
+    <message>Please confirm: Install prime-run (nvidia-prime)</message><message xml:lang="de">Bitte bestätigen: prime-run (nvidia-prime) installieren</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">prime-install</annotate>
+  </action>
+  <action id="org.windoesnot.system.secureboot-step">
+    <description>Set up Secure Boot with keys of this computer</description><description xml:lang="de">Secure Boot mit Schlüsseln dieses Computers einrichten</description>
+    <message>Please confirm: Change Secure Boot keys or sign boot files</message><message xml:lang="de">Bitte bestätigen: Secure-Boot-Schlüssel ändern oder Startdateien signieren</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">secureboot-step</annotate>
+  </action>
+  <action id="org.windoesnot.system.boot-fallback-set">
+    <description>Turn the automatic boot fallback on or off</description><description xml:lang="de">Automatische Boot-Rückfalloption ein- oder ausschalten</description>
+    <message>Please confirm: Change the automatic fallback after failed starts</message><message xml:lang="de">Bitte bestätigen: Automatischen Rückfall nach fehlgeschlagenen Starts ändern</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">boot-fallback-set</annotate>
+  </action>
+  <action id="org.windoesnot.system.boot-recovery-once">
+    <description>Start the recovery environment once at the next boot</description><description xml:lang="de">Beim nächsten Start einmalig die Wiederherstellung starten</description>
+    <message>Please confirm: Start the recovery environment at the next boot</message><message xml:lang="de">Bitte bestätigen: Beim nächsten Start die Wiederherstellung starten</message>
+    <icon_name>system-lock-screen</icon_name><defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/windoesnot/system_tools.py</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">boot-recovery-once</annotate>
   </action>
 </policyconfig>

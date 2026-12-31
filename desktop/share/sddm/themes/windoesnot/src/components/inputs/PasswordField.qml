@@ -13,7 +13,15 @@ Rectangle {
 
     property alias password: secureInput
     property Item nextDown
+    property bool busy: false
+    property bool revealed: false
+    readonly property bool toggleEnabled: config.ShowPasswordToggle !== "false"
     signal accepted(string password)
+
+    // Short horizontal shake after a failed login (shown by Main.qml).
+    function shake() {
+        shakeAnimation.restart();
+    }
 
     SDDM.TextConstants {
         id: authConstants
@@ -29,6 +37,19 @@ Rectangle {
         border.width: secureInput.activeFocus ? 2 : 0
         border.color: "transparent"
 
+        transform: Translate {
+            id: shakeOffset
+        }
+
+        SequentialAnimation {
+            id: shakeAnimation
+            NumberAnimation { target: shakeOffset; property: "x"; to: -12; duration: 50 }
+            NumberAnimation { target: shakeOffset; property: "x"; to: 12; duration: 70 }
+            NumberAnimation { target: shakeOffset; property: "x"; to: -8; duration: 60 }
+            NumberAnimation { target: shakeOffset; property: "x"; to: 8; duration: 60 }
+            NumberAnimation { target: shakeOffset; property: "x"; to: 0; duration: 50 }
+        }
+
         layer.enabled: true
         layer.effect: DropShadow {
             horizontalOffset: 0
@@ -41,8 +62,9 @@ Rectangle {
         TextInput {
             id: secureInput
             anchors.centerIn: parent
-            width: parent.width - 16
+            width: parent.width - (secureInputContainer.toggleEnabled ? revealButton.width + 24 : 16)
             height: parent.height
+            enabled: !secureInputContainer.busy
             horizontalAlignment: TextInput.AlignHCenter
             verticalAlignment: TextInput.AlignVCenter
 
@@ -57,13 +79,13 @@ Rectangle {
             activeFocusOnTab: true
             renderType: Text.QtRendering
 
-            echoMode: TextInput.Password
+            echoMode: secureInputContainer.revealed ? TextInput.Normal : TextInput.Password
             passwordCharacter: "•"
             passwordMaskDelay: undefined
 
             onAccepted: secureInputContainer.accepted(secureInput.text)
             KeyNavigation.down: secureInputContainer.nextDown
-            KeyNavigation.tab: secureInputContainer.nextDown
+            KeyNavigation.tab: (secureInputContainer.toggleEnabled && !secureInputContainer.busy) ? revealButton : secureInputContainer.nextDown
 
             Rectangle {
                 id: placeholder
@@ -78,6 +100,52 @@ Rectangle {
                     font: secureInput.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+
+        // Show/hide password toggle (config: ShowPasswordToggle="false" removes it).
+        Rectangle {
+            id: revealButton
+            visible: secureInputContainer.toggleEnabled
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            width: revealLabel.implicitWidth + 16
+            height: parent.height * 0.7
+            radius: height / 2
+            color: "transparent"
+            border.width: activeFocus ? 2 : 0
+            border.color: config.HoverSystemButtonsIconsColor
+            activeFocusOnTab: false
+            Accessible.role: Accessible.Button
+            Accessible.name: secureInputContainer.revealed ? root.systemLocale.text("hidePassword") : root.systemLocale.text("showPassword")
+            KeyNavigation.tab: secureInputContainer.nextDown
+            KeyNavigation.backtab: secureInput
+            function toggle() {
+                secureInputContainer.revealed = !secureInputContainer.revealed;
+            }
+            Keys.onReturnPressed: toggle()
+            Keys.onEnterPressed: toggle()
+            Keys.onSpacePressed: toggle()
+
+            Text {
+                id: revealLabel
+                anchors.centerIn: parent
+                text: secureInputContainer.revealed ? root.systemLocale.text("hideShort") : root.systemLocale.text("showShort")
+                color: revealArea.containsMouse || revealButton.activeFocus ? config.HoverSystemButtonsIconsColor : config.PlaceholderTextColor
+                font.pointSize: root.font.pointSize * 0.8
+                font.family: root.font.family
+            }
+
+            MouseArea {
+                id: revealArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    revealButton.toggle();
+                    secureInput.forceActiveFocus();
                 }
             }
         }

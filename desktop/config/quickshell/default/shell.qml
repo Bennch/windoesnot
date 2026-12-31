@@ -211,6 +211,17 @@ SnapLayouts {
     settingsMenu: settingsMenu
 }
 
+// Win+P style display mode picker (XF86Display, Super+Shift+P) and the on-screen display of the laptop function keys.
+DisplayModePicker {
+    id: displayModePicker
+    settingsMenu: settingsMenu
+}
+
+Osd {
+    id: functionKeyOsd
+    settingsMenu: settingsMenu
+}
+
 Connections {
     target: snapManager
     function onLayoutPickerRequested(monitorName, anchorX, anchorY) {
@@ -8007,7 +8018,17 @@ FloatingWindow {
     // Wider and two more rows when Big Picture can be started
     implicitWidth: 220 + (gamingReady ? 50 : 0)
     // Two more rows when the gaming session can be started (Steam + gamescope + session installed)
-    implicitHeight: 156 + (gamingReady ? 72 : 0)
+    implicitHeight: 156 + (gamingReady ? 72 : 0) + (hibernateReady ? 36 : 0)
+    // Hibernate only shows when the system reports it works (opt-in in Settings > Power)
+    property bool hibernateReady: false
+    onVisibleChanged: if (visible) hibernateProbe.running = true
+    Process {
+        id: hibernateProbe
+        command: ["/usr/bin/python3", "-I", "/usr/lib/windoesnot/system_tools.py", "hibernate-status", "{}"]
+        stdout: StdioCollector {
+            onStreamFinished: { try { powerSubMenu.hibernateReady = JSON.parse(this.text).available === true } catch (error) { powerSubMenu.hibernateReady = false } }
+        }
+    }
     property bool gamingReady: false
     property bool gamingArmed: false
     property bool gamingThenReboot: false
@@ -8113,6 +8134,28 @@ FloatingWindow {
                     onClicked: {
                         powerMenu.visible = false; powerSubMenu.visible = false
                         Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-bounded", "8", "systemctl", "suspend"]; running: true }', powerSubMenu)
+                    }
+                }
+            }
+
+            // Ruhezustand (only when hibernation is set up and works)
+            Rectangle {
+                visible: powerSubMenu.hibernateReady
+                width: parent.width; height: visible ? 36 : 0
+                radius: 6
+                property bool hovered: false
+                color: hovered ? UiI.Glass.hover(settingsMenu.accentColor) : "transparent"
+                Text {
+                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: Lang.get("power.hibernateMenu", settingsMenu.uiLanguage)
+                    color: settingsMenu.darkMode ? "white" : "#1a1a1a"; font.pixelSize: UiI.UiScale.px(13)
+                }
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: parent.hovered = true; onExited: parent.hovered = false
+                    onClicked: {
+                        powerMenu.visible = false; powerSubMenu.visible = false
+                        Qt.createQmlObject('import Quickshell.Io; Process { command: ["windoesnot-bounded", "8", "systemctl", "hibernate"]; running: true }', powerSubMenu)
                     }
                 }
             }

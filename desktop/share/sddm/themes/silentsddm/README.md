@@ -308,3 +308,29 @@ There are some extra tips on how to customize the theme on the [snippets page](h
 - [MoeWalls](https://moewalls.com/anime/ken-kaneki-tokyo-ghoul-re-3-live-wallpaper/): background;
 - [MoeWalls](https://moewalls.com/anime/anime-girl-nissan-silvia-live-wallpaper/): background;
 - [iconify.design](https://iconify.design/): icons
+
+# WinDoesNot login functions
+
+Added on top of SilentSDDM (SDDM only reports `loginFailed()`, so the message covers a wrong password and other PAM failures).
+Texts are German/English via `components/Strings.qml` (follows `/etc/locale.conf`; SDDM's own `textConstants` are still used for the stock labels).
+For the VM test (`sddm-greeter-qt6 --test-mode --theme <dir>`) the theme logs `[sddm-theme]` lines (login failed/succeeded, session changed, layout changed, user selected).
+
+| Function | Before | Now |
+|---|---|---|
+| Wrong password feedback | "Login failed" (SDDM text), field cleared | clear message "Wrong password or login failed. Please try again.", shake (`shake-on-failure`), focus kept in the password field, message hidden when typing starts |
+| Busy state | spinner replaced the form | + text "Logging in…" (German too), `login()` ignores a second submit while authenticating |
+| Enter submits | yes | yes |
+| Show/hide password | no | eye button in the password field (`show-password-toggle`) |
+| Caps Lock warning | yes, tracked by key presses | now follows `keyboard.capsLock` (key press only as fallback), `capslock-warning` |
+| Keyboard layout | popup with indicator | unchanged, logs changes |
+| User selection | avatars, no manual entry | + "Other user…" / "Back to the user list" when several accounts exist (`show-other-user`); single user unchanged |
+| Session chooser | yes | + preselects WinDoesNot/Hyprland when SDDM has no remembered session (`default-session`, regexp) |
+| Power menu | shutdown/restart/suspend, unavailable ones greyed | only the allowed ones are shown; hibernate if `sddm.canHibernate` exists (`show-hibernate`) |
+| Clock and date | lock screen only | + small clock at the top of the login screen (`show-login-clock`) |
+| On-screen keyboard | toggle button + qtvirtualkeyboard (set up by `sddm-set-theme`) | unchanged |
+| Tab order / focus | focus ring on buttons | eye button and "Other user…" are reachable with Tab |
+| Fingerprint hint | none | `FingerprintHint = true` shows "Touch the fingerprint reader or enter your password"; an empty password goes to PAM (pam_fprintd). Written by the `fingerprint-pam-set` action when login fingerprint is on, kept across theme switches |
+
+Keys in `[General]` of the config (default on): `show-password-toggle`, `capslock-warning`, `shake-on-failure`,
+`show-other-user`, `show-hibernate`, `show-login-clock`, `default-session` (regexp, default `windoesnot|hyprland`).
+`FingerprintHint` (default off) is set by the settings, not by hand. Colours, radius and fonts come from the existing options.
