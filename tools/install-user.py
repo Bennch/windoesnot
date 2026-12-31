@@ -104,6 +104,9 @@ def main():
     # them in dry-run, atomic writes and the recovery manifest as well.
     for command in (ROOT/'desktop/bin').iterdir():
         if command.is_file():
+            # A hand-written host wrapper (Windows mode using the system backend) stays as it is.
+            installed=home/'.local/bin'/command.name
+            if installed.is_file() and b'WINDOESNOT_WINMODE_LIB' in installed.read_bytes()[:400]:continue
             changes.append((home/'.local/bin'/command.name,command.read_bytes(),command.stat().st_mode & 0o777))
     # Idle management: the helper library next to the dev-installed command (hypridle.conf is never seeded here).
     changes.append((home/'.local/lib/windoesnot/idle_config.py',(ROOT/'desktop/lib/windoesnot/idle_config.py').read_bytes(),0o644))
